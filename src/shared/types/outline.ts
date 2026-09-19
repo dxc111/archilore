@@ -19,6 +19,7 @@ export interface OutlineTree {
  */
 export interface OutlineNode {
   id: string;
+  projectId: string;
   /** 节点标题 */
   title: string;
   /** 节点层级类型 */

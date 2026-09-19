@@ -1,0 +1,65 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* 胶囊 Mention 标签样式 */
+.mention-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 9999px;
+  background-color: #e0f2fe;
+  color: #0369a1;
+  font-weight: 500;
+  font-size: 0.875rem;
+  border: 1px solid #bae6fd;
+  user-select: none;
+}
+
+.dark .mention-capsule {
+  background-color: #0c4a6e;
+  color: #bae6fd;
+  border-color: #0369a1;
+}
+
+/* TipTap 编辑器 Prose 样式 */
+.ProseMirror {
+  outline: none;
+  min-height: 400px;
+  line-height: 1.8;
+  font-size: 1.05rem;
+}
+
+.ProseMirror p {
+  margin-bottom: 1.25rem;
+  text-indent: 2em;
+}
+
+.ProseMirror h1,
+.ProseMirror h2,
+.ProseMirror h3 {
+  font-weight: 700;
+  margin-top: 1.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.ProseMirror h1 {
+  font-size: 1.75rem;
+}
+
+.ProseMirror h2 {
+  font-size: 1.4rem;
+}
+
+.ProseMirror h3 {
+  font-size: 1.15rem;
+}
+
+/* 设定冲突波浪线 */
+.conflict-squiggly {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: #ef4444;
+  text-underline-offset: 4px;
+}

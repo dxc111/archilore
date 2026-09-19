@@ -1,0 +1,59 @@
+// ============================================================================
+// ArchiLore — Zustand Store: Editor & Block Content
+// ============================================================================
+
+import { create } from 'zustand';
+import type { ContentBlock } from '@shared/types/index.js';
+
+interface EditorState {
+  blocks: ContentBlock[];
+  isSaving: boolean;
+  isLoading: boolean;
+  lastSavedAt: string | null;
+  totalWordCount: number;
+
+  loadBlocks: (projectId: string, nodeId: string) => Promise<void>;
+  saveBlocks: (projectId: string, nodeId: string, blocks: ContentBlock[]) => Promise<void>;
+  setBlocks: (blocks: ContentBlock[]) => void;
+}
+
+export const useEditorStore = create<EditorState>((set) => ({
+  blocks: [],
+  isSaving: false,
+  isLoading: false,
+  lastSavedAt: null,
+  totalWordCount: 0,
+
+  loadBlocks: async (projectId: string, nodeId: string) => {
+    set({ isLoading: true });
+    try {
+      const blocks = await window.api.content.loadBlocks(projectId, nodeId);
+      const totalWords = blocks.reduce((sum, b) => sum + (b.wordCount || 0), 0);
+      set({ blocks, totalWordCount: totalWords });
+    } catch (err) {
+      console.error('Failed to load blocks:', err);
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+
+  saveBlocks: async (projectId: string, nodeId: string, blocks: ContentBlock[]) => {
+    set({ isSaving: true });
+    try {
+      const res = await window.api.content.saveBlocks(projectId, nodeId, blocks);
+      if (res.success) {
+        set({
+          blocks,
+          totalWordCount: res.totalWordCount,
+          lastSavedAt: new Date().toLocaleTimeString(),
+        });
+      }
+    } catch (err) {
+      console.error('Failed to save blocks:', err);
+    } finally {
+      set({ isSaving: false });
+    }
+  },
+
+  setBlocks: (blocks: ContentBlock[]) => set({ blocks }),
+}));

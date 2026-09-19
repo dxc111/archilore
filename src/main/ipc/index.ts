@@ -1,0 +1,434 @@
+// ============================================================================
+// ArchiLore — IPC Handlers 统一注册
+// ============================================================================
+
+import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { v4 as uuidv4 } from 'uuid';
+import { getDatabase } from '../storage/database.js';
+import { loadBlocks, saveBlocks } from '../storage/block-store.js';
+import {
+  saveApiKey,
+  getConfiguredProviders,
+} from '../agent/llm-client.js';
+import {
+  executeStoryWizard,
+  streamCowrite,
+  createAuditTool,
+} from '../agent/pi-agent.js';
+import { IPC_CHANNELS } from '@shared/constants.js';
+import type {
+  Project,
+  Axiom,
+  Character,
+  OutlineNode,
+  ContentBlock,
+} from '@shared/types/index.js';
+
+export function registerIpcHandlers(): void {
+  const db = getDatabase();
+
+  // ==========================================================================
+  // 项目管理 (Project)
+  // ==========================================================================
+
+  ipcMain.handle(IPC_CHANNELS.PROJECT_LIST, async () => {
+    return db
+      .prepare('SELECT * FROM projects ORDER BY updated_at DESC')
+      .all();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.PROJECT_CREATE, async (_, data: Partial<Project>) => {
+    const id = data.id || uuidv4();
+    const name = data.name || '未命名作品';
+    const description = data.description || '';
+    const template = data.template || 'novel';
+    const now = new Date().toISOString();
+
+    db.prepare(`
+      INSERT INTO projects (id, name, description, template, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(id, name, description, template, now, now);
+
+    return db.prepare('SELECT * FROM projects WHERE id = ?').get(id);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.PROJECT_OPEN, async (_, projectId: string) => {
+    const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
+    if (!project) return null;
+
+    const axioms = db
+      .prepare('SELECT * FROM axioms WHERE project_id = ? ORDER BY sort_order')
+      .all(projectId);
+
+    return { ...project, axioms };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.PROJECT_DELETE, async (_, projectId: string) => {
+    db.prepare('DELETE FROM projects WHERE id = ?').run(projectId);
+    return { success: true };
+  });
+
+  // ==========================================================================
+  // 大纲树 (Outline)
+  // ==========================================================================
+
+  ipcMain.handle(IPC_CHANNELS.OUTLINE_LOAD, async (_, projectId: string) => {
+    const nodes = db
+      .prepare('SELECT * FROM outline_nodes WHERE project_id = ? ORDER BY sort_order ASC')
+      .all(projectId) as OutlineNode[];
+
+    // 构建父子树结构
+    const nodeMap = new Map<string, OutlineNode>();
+    nodes.forEach((n) => {
+      nodeMap.set(n.id, { ...n, childIds: [] });
+    });
+
+    const roots: OutlineNode[] = [];
+    nodes.forEach((n) => {
+      const node = nodeMap.get(n.id)!;
+      if (n.parentId && nodeMap.has(n.parentId)) {
+        nodeMap.get(n.parentId)!.childIds.push(n.id);
+      } else {
+        roots.push(node);
+      }
+    });
+
+    return { roots, projectId };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.OUTLINE_CREATE_NODE, async (_, data: Partial<OutlineNode>) => {
+    const id = data.id || uuidv4();
+    const projectId = data.projectId!;
+    const parentId = data.parentId || null;
+    const title = data.title || '新章节';
+    const level = data.level || 'chapter';
+    const order = data.order || 0;
+    const now = new Date().toISOString();
+
+    db.prepare(`
+      INSERT INTO outline_nodes (id, project_id, parent_id, title, level, sort_order, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, projectId, parentId, title, level, order, now, now);
+
+    return db.prepare('SELECT * FROM outline_nodes WHERE id = ?').get(id);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.OUTLINE_UPDATE_NODE, async (_, data: Partial<OutlineNode> & { id: string }) => {
+    const { id, title, synopsis, status, location } = data;
+    const now = new Date().toISOString();
+
+    db.prepare(`
+      UPDATE outline_nodes
+      SET title = COALESCE(?, title),
+          synopsis = COALESCE(?, synopsis),
+          status = COALESCE(?, status),
+          location = COALESCE(?, location),
+          updated_at = ?
+      WHERE id = ?
+    `).run(title, synopsis, status, location, now, id);
+
+    return db.prepare('SELECT * FROM outline_nodes WHERE id = ?').get(id);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.OUTLINE_DELETE_NODE, async (_, nodeId: string) => {
+    db.prepare('DELETE FROM outline_nodes WHERE id = ?').run(nodeId);
+    return { success: true };
+  });
+
+  // ==========================================================================
+  // 角色卡片 (Character)
+  // ==========================================================================
+
+  ipcMain.handle(IPC_CHANNELS.CHARACTER_LIST, async (_, projectId: string) => {
+    const rows = db
+      .prepare('SELECT * FROM characters WHERE project_id = ? ORDER BY created_at ASC')
+      .all(projectId) as Array<Record<string, unknown>>;
+
+    return rows.map((r) => ({
+      ...r,
+      aliases: JSON.parse((r.aliases as string) || '[]'),
+      personality: JSON.parse((r.personality as string) || '[]'),
+      weaknesses: JSON.parse((r.weaknesses as string) || '[]'),
+      abilities: JSON.parse((r.abilities as string) || '[]'),
+      constraints: JSON.parse((r.constraints as string) || '[]'),
+    }));
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CHARACTER_CREATE, async (_, data: Partial<Character>) => {
+    const id = data.id || uuidv4();
+    const projectId = data.projectId!;
+    const name = data.name || '新角色';
+    const role = data.role || 'supporting';
+    const summary = data.summary || '';
+    const appearance = data.appearance || '';
+    const visualAnchorPrompt = data.visualAnchorPrompt || '';
+    const now = new Date().toISOString();
+
+    db.prepare(`
+      INSERT INTO characters (
+        id, project_id, name, aliases, role, summary, appearance,
+        visual_anchor_prompt, personality, backstory, motivation,
+        abilities, constraints, created_at, updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      projectId,
+      name,
+      JSON.stringify(data.aliases || []),
+      role,
+      summary,
+      appearance,
+      visualAnchorPrompt,
+      JSON.stringify(data.personality || []),
+      data.backstory || '',
+      data.motivation || '',
+      JSON.stringify(data.abilities || []),
+      JSON.stringify(data.constraints || []),
+      now,
+      now
+    );
+
+    // 同步到 L1 知识图谱实体表
+    db.prepare(`
+      INSERT INTO knowledge_entities (id, project_id, type, name, summary)
+      VALUES (?, ?, 'character', ?, ?)
+      ON CONFLICT(id) DO UPDATE SET name = excluded.name, summary = excluded.summary
+    `).run(id, projectId, name, summary);
+
+    return db.prepare('SELECT * FROM characters WHERE id = ?').get(id);
+  });
+
+  // ==========================================================================
+  // 公理管理 (Axioms)
+  // ==========================================================================
+
+  ipcMain.handle(IPC_CHANNELS.AXIOM_LIST, async (_, projectId: string) => {
+    return db
+      .prepare('SELECT * FROM axioms WHERE project_id = ? ORDER BY sort_order ASC')
+      .all(projectId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.AXIOM_CREATE, async (_, data: Partial<Axiom> & { projectId: string }) => {
+    const id = data.id || uuidv4();
+    const projectId = data.projectId;
+    const title = data.title || '新公理';
+    const content = data.content || '';
+    const category = data.category || 'custom';
+    const now = new Date().toISOString();
+
+    db.prepare(`
+      INSERT INTO axioms (id, project_id, title, content, category, enabled, created_at)
+      VALUES (?, ?, ?, ?, ?, 1, ?)
+    `).run(id, projectId, title, content, category, now);
+
+    return db.prepare('SELECT * FROM axioms WHERE id = ?').get(id);
+  });
+
+  // ==========================================================================
+  // 内容分块存储 (Content Blocks)
+  // ==========================================================================
+
+  ipcMain.handle(
+    IPC_CHANNELS.CONTENT_LOAD_BLOCKS,
+    async (_, { projectId, nodeId }: { projectId: string; nodeId: string }) => {
+      return loadBlocks(projectId, nodeId);
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.CONTENT_SAVE_BLOCKS,
+    async (
+      _,
+      {
+        projectId,
+        nodeId,
+        blocks,
+      }: { projectId: string; nodeId: string; blocks: ContentBlock[] }
+    ) => {
+      const res = saveBlocks(projectId, nodeId, blocks);
+      if (res.success) {
+        db.prepare('UPDATE outline_nodes SET word_count = ?, updated_at = ? WHERE id = ?').run(
+          res.totalWordCount,
+          new Date().toISOString(),
+          nodeId
+        );
+      }
+      return res;
+    }
+  );
+
+  // ==========================================================================
+  // Pi Agent (Microkernel)
+  // ==========================================================================
+
+  /**
+   * 创作向导：一句话脑洞 → 自动拆解并入库项目、公理、角色、大纲树
+   */
+  ipcMain.handle(
+    IPC_CHANNELS.AGENT_WIZARD,
+    async (_, { prompt, provider }: { prompt: string; provider?: string }) => {
+      const wizardData = await executeStoryWizard(prompt, provider || 'openai');
+      const projectId = uuidv4();
+      const now = new Date().toISOString();
+
+      // 1. 创建项目
+      db.prepare(`
+        INSERT INTO projects (id, name, description, template, created_at, updated_at)
+        VALUES (?, ?, ?, 'novel', ?, ?)
+      `).run(projectId, wizardData.projectName, prompt, now, now);
+
+      // 2. 插入世界观公理
+      wizardData.axioms.forEach((ax, idx) => {
+        const axId = uuidv4();
+        db.prepare(`
+          INSERT INTO axioms (id, project_id, title, content, category, enabled, sort_order, created_at)
+          VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+        `).run(axId, projectId, ax.title, ax.content, ax.category, idx, now);
+      });
+
+      // 3. 插入主角卡片
+      const charId = uuidv4();
+      const p = wizardData.protagonist;
+      db.prepare(`
+        INSERT INTO characters (
+          id, project_id, name, aliases, role, summary, appearance,
+          visual_anchor_prompt, personality, backstory, motivation,
+          abilities, created_at, updated_at
+        )
+        VALUES (?, ?, ?, ?, 'protagonist', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        charId,
+        projectId,
+        p.name,
+        JSON.stringify(p.aliases || []),
+        p.summary || '',
+        p.appearance || '',
+        p.visualAnchorPrompt || '',
+        JSON.stringify(p.personality || []),
+        p.backstory || '',
+        p.motivation || '',
+        JSON.stringify(p.abilities || []),
+        now,
+        now
+      );
+
+      // 4. 插入知识图谱实体
+      db.prepare(`
+        INSERT INTO knowledge_entities (id, project_id, type, name, summary)
+        VALUES (?, ?, 'character', ?, ?)
+      `).run(charId, projectId, p.name, p.summary || '');
+
+      // 5. 插入卷与前三章
+      const volumeId = uuidv4();
+      db.prepare(`
+        INSERT INTO outline_nodes (id, project_id, parent_id, title, level, sort_order, created_at, updated_at)
+        VALUES (?, ?, NULL, ?, 'volume', 0, ?, ?)
+      `).run(volumeId, projectId, wizardData.outline.volumeTitle, now, now);
+
+      wizardData.outline.chapters.forEach((chap, idx) => {
+        const chapterId = uuidv4();
+        db.prepare(`
+          INSERT INTO outline_nodes (id, project_id, parent_id, title, level, sort_order, synopsis, created_at, updated_at)
+          VALUES (?, ?, ?, ?, 'chapter', ?, ?, ?, ?)
+        `).run(chapterId, projectId, volumeId, chap.title, idx, chap.synopsis, now, now);
+
+        // 默认关联主角到各章
+        db.prepare(`
+          INSERT INTO node_characters (node_id, character_id) VALUES (?, ?)
+        `).run(chapterId, charId);
+
+        // 初始化正文 Block
+        const initialBlocks: ContentBlock[] = [
+          {
+            id: uuidv4(),
+            nodeId: chapterId,
+            type: 'heading',
+            content: chap.title,
+            order: 0,
+            wordCount: chap.title.length,
+            hash: '',
+            mentionedCharacterIds: [charId],
+            updatedAt: now,
+          },
+          {
+            id: uuidv4(),
+            nodeId: chapterId,
+            type: 'paragraph',
+            content: `【本章大纲】${chap.synopsis}`,
+            order: 1,
+            wordCount: chap.synopsis.length,
+            hash: '',
+            mentionedCharacterIds: [],
+            updatedAt: now,
+          },
+        ];
+        saveBlocks(projectId, chapterId, initialBlocks);
+      });
+
+      return {
+        projectId,
+        projectName: wizardData.projectName,
+        protagonistName: p.name,
+      };
+    }
+  );
+
+  /**
+   * 伴写续写：支持打字机式实时流式推送到渲染进程
+   */
+  ipcMain.handle(
+    IPC_CHANNELS.AGENT_GENERATE,
+    async (
+      event: IpcMainInvokeEvent,
+      {
+        projectId,
+        activeNodeId,
+        prompt,
+        provider,
+      }: {
+        projectId: string;
+        activeNodeId?: string;
+        prompt: string;
+        provider?: string;
+      }
+    ) => {
+      return streamCowrite(
+        { projectId, activeNodeId, provider },
+        prompt,
+        (chunk) => {
+          // 将流式数据通过 webContents 发给渲染进程
+          event.sender.send(IPC_CHANNELS.AGENT_STREAM, chunk);
+        }
+      );
+    }
+  );
+
+  /**
+   * 设定审计
+   */
+  ipcMain.handle(
+    IPC_CHANNELS.AGENT_AUDIT,
+    async (_, { projectId, text }: { projectId: string; text: string }) => {
+      const tool = createAuditTool(projectId);
+      const res = await tool.execute('call_manual_audit', { text });
+      return res.details;
+    }
+  );
+
+  // ==========================================================================
+  // 安全与 BYOK (safeStorage)
+  // ==========================================================================
+
+  ipcMain.handle(
+    IPC_CHANNELS.BYOK_SAVE_KEY,
+    async (_, { provider, key }: { provider: string; key: string }) => {
+      saveApiKey(provider, key);
+      return { success: true };
+    }
+  );
+
+  ipcMain.handle(IPC_CHANNELS.BYOK_GET_PROVIDERS, async () => {
+    return getConfiguredProviders();
+  });
+}

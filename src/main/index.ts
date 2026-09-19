@@ -5,6 +5,7 @@
 import { app, BrowserWindow, shell } from 'electron';
 import { join } from 'path';
 import { electronApp, optimizer, is } from '@electron-toolkit/utils';
+import { registerIpcHandlers } from './ipc/index.js';
 
 function createWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
@@ -48,6 +49,9 @@ function createWindow(): BrowserWindow {
 app.whenReady().then(() => {
   // Set app user model id for Windows
   electronApp.setAppUserModelId('com.archilore.app');
+
+  // Register IPC channels
+  registerIpcHandlers();
 
   // Dev: open DevTools with F12, ignore Cmd+R in production
   app.on('browser-window-created', (_, window) => {

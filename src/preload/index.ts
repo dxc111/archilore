@@ -46,15 +46,20 @@ contextBridge.exposeInMainWorld('api', {
 
   // ---- 内容 ----
   content: {
-    loadBlocks: (nodeId: string) => ipcRenderer.invoke('content:load-blocks', nodeId),
-    saveBlocks: (data: unknown) => ipcRenderer.invoke('content:save-blocks', data),
+    loadBlocks: (projectId: string, nodeId: string) =>
+      ipcRenderer.invoke('content:load-blocks', { projectId, nodeId }),
+    saveBlocks: (projectId: string, nodeId: string, blocks: unknown[]) =>
+      ipcRenderer.invoke('content:save-blocks', { projectId, nodeId, blocks }),
   },
 
   // ---- Pi Agent ----
   agent: {
-    generate: (data: unknown) => ipcRenderer.invoke('agent:generate', data),
-    audit: (data: unknown) => ipcRenderer.invoke('agent:audit', data),
-    wizard: (data: unknown) => ipcRenderer.invoke('agent:wizard', data),
+    generate: (data: { projectId: string; activeNodeId?: string; prompt: string; provider?: string }) =>
+      ipcRenderer.invoke('agent:generate', data),
+    audit: (data: { projectId: string; text: string }) =>
+      ipcRenderer.invoke('agent:audit', data),
+    wizard: (data: { prompt: string; provider?: string }) =>
+      ipcRenderer.invoke('agent:wizard', data),
     cancel: () => ipcRenderer.invoke('agent:cancel'),
     onStream: (callback: (chunk: string) => void) => {
       const listener = (_event: unknown, chunk: string) => callback(chunk);
@@ -66,7 +71,7 @@ contextBridge.exposeInMainWorld('api', {
   // ---- 安全 ----
   byok: {
     saveKey: (provider: string, key: string) =>
-      ipcRenderer.invoke('byok:save-key', provider, key),
+      ipcRenderer.invoke('byok:save-key', { provider, key }),
     getProviders: () => ipcRenderer.invoke('byok:get-providers'),
   },
 
