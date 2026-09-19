@@ -4,7 +4,6 @@
 // ============================================================================
 
 import React, { useEffect } from 'react';
-import { Building2, Sparkles } from 'lucide-react';
 import { useProjectStore } from './stores/project.store';
 import { useOutlineStore } from './stores/outline.store';
 import { useUIStore } from './stores/ui.store';
@@ -16,15 +15,21 @@ import { SettingsModal } from './components/settings/SettingsModal';
 import { CommandPalette } from './components/common/CommandPalette';
 import { WorldGraphModal } from './components/graph/WorldGraphModal';
 import { StatusBar } from './components/common/StatusBar';
+import { WelcomeHub } from './components/welcome/WelcomeHub';
+import { PanelResizer } from './components/common/PanelResizer';
 import { Toaster } from 'sonner';
 
 export default function App(): React.JSX.Element {
-  const { currentProject, projects, fetchProjects, openProject, setIsWizardOpen } =
+  const { currentProject, projects, fetchProjects, openProject } =
     useProjectStore();
   const { loadOutline } = useOutlineStore();
   const {
     isLeftSidebarOpen,
     isRightSidebarOpen,
+    leftSidebarWidth,
+    rightSidebarWidth,
+    setLeftSidebarWidth,
+    setRightSidebarWidth,
     isZenMode,
     paperMode,
     toggleLeftSidebar,
@@ -41,9 +46,6 @@ export default function App(): React.JSX.Element {
         openProject(first.id).then(() => {
           loadOutline(first.id);
         });
-      } else {
-        // 如果没有项目，自动打开创世向导
-        setIsWizardOpen(true);
       }
     });
   }, []);
@@ -90,37 +92,29 @@ export default function App(): React.JSX.Element {
     >
       {/* 顶部主工作台三栏布局 */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* 1. 左侧栏：大纲树与项目切换 (流体平滑折叠容器) */}
+        {/* 1. 左侧栏：大纲树与作品档案 (支持鼠标拖拽调宽) */}
         <div
-          className={`h-full transition-all duration-300 ease-in-out overflow-hidden flex-shrink-0 ${
-            isLeftSidebarOpen ? 'w-64 opacity-100' : 'w-0 opacity-0 pointer-events-none'
-          }`}
+          style={{ width: isLeftSidebarOpen ? leftSidebarWidth : 0 }}
+          className="h-full overflow-hidden flex-shrink-0 relative transition-[width] duration-75"
         >
           <OutlineSidebar />
         </div>
 
-        {/* 2. 中间主区域：TipTap 复合画布编辑器 */}
+        {/* 拖拽调宽器：左侧栏 */}
+        {isLeftSidebarOpen && (
+          <PanelResizer
+            side="left"
+            currentWidth={leftSidebarWidth}
+            minWidth={180}
+            maxWidth={480}
+            onResize={setLeftSidebarWidth}
+            onReset={() => setLeftSidebarWidth(260)}
+          />
+        )}
+
+        {/* 2. 中间主区域：TipTap 复合画布编辑器 或 筑界欢迎与创世中心 */}
         <main className="flex-1 flex flex-col h-full overflow-hidden relative min-w-0">
-          {currentProject ? (
-            <TipTapEditor />
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
-              <div className="w-16 h-16 rounded-2xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 flex items-center justify-center text-sky-600 dark:text-sky-400 shadow-sm">
-                <Building2 className="w-8 h-8" />
-              </div>
-              <h2 className="text-2xl font-bold">欢迎来到筑界 (ArchiLore)</h2>
-              <p className="text-sm text-gray-500 max-w-md leading-relaxed">
-                个人创作者的「全模态 IP 创世工坊」。以 Pi Agent 为微内核，开启你的跨媒介创作之旅。
-              </p>
-              <button
-                onClick={() => setIsWizardOpen(true)}
-                className="px-6 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm rounded-xl shadow-lg shadow-sky-500/20 transition flex items-center gap-2"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>一句话开始创世</span>
-              </button>
-            </div>
-          )}
+          {currentProject ? <TipTapEditor /> : <WelcomeHub />}
 
           {/* 专注模式常驻悬浮退出药丸 (Zen Mode Exit Badge) */}
           {isZenMode && (
@@ -135,14 +129,27 @@ export default function App(): React.JSX.Element {
           )}
         </main>
 
-        {/* 3. 右侧栏：Pi Agent 伴写助手、世界观公理与设定审计 (流体平滑折叠容器) */}
-        <div
-          className={`h-full transition-all duration-300 ease-in-out overflow-hidden flex-shrink-0 ${
-            isRightSidebarOpen ? 'w-80 opacity-100' : 'w-0 opacity-0 pointer-events-none'
-          }`}
-        >
-          <PiAgentPanel />
-        </div>
+        {/* 拖拽调宽器：右侧栏 */}
+        {currentProject && isRightSidebarOpen && (
+          <PanelResizer
+            side="right"
+            currentWidth={rightSidebarWidth}
+            minWidth={260}
+            maxWidth={600}
+            onResize={setRightSidebarWidth}
+            onReset={() => setRightSidebarWidth(340)}
+          />
+        )}
+
+        {/* 3. 右侧栏：Pi Agent 伴写助手 (仅在有具体作品时激活展示，支持鼠标拖拽调宽) */}
+        {currentProject && (
+          <div
+            style={{ width: isRightSidebarOpen ? rightSidebarWidth : 0 }}
+            className="h-full overflow-hidden flex-shrink-0 relative transition-[width] duration-75"
+          >
+            <PiAgentPanel />
+          </div>
+        )}
       </div>
 
       {/* 底部常驻状态栏 */}

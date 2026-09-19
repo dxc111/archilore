@@ -20,6 +20,8 @@ import {
   Trash2,
   Key,
   Network,
+  Home,
+  BookOpen,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useProjectStore } from '../../stores/project.store';
@@ -89,42 +91,43 @@ export const OutlineSidebar: React.FC = () => {
   const filteredRoots = useMemo(() => filterNodes(roots), [roots, searchQuery]);
 
   return (
-    <aside className="w-64 border-r border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex flex-col h-full select-none shrink-0 transition-all duration-200">
-      {/* 顶栏：macOS 避让红绿灯按钮 (pt-8) + 窗口拖拽区域 */}
-      <div className="pt-8 pb-3 px-3 border-b border-gray-200 dark:border-gray-800 relative app-drag-region bg-gray-50/50 dark:bg-gray-900/50">
-        <div className="flex items-center justify-between">
+    <aside className="w-full h-full border-r border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex flex-col select-none shrink-0 transition-all duration-200">
+      {/* 顶栏：macOS 避让红绿灯按钮 (pt-7) + 窗口拖拽区域 */}
+      <div className="pt-7 pb-2.5 px-3 border-b border-gray-200 dark:border-gray-800 relative app-drag-region bg-gray-50/50 dark:bg-gray-900/50">
+        <div className="flex items-center justify-between gap-1">
           <button
             onClick={() => setIsProjectDropdownOpen(!isProjectDropdownOpen)}
-            className="app-no-drag flex items-center gap-1.5 text-left font-bold text-sm truncate hover:opacity-80 transition"
+            className="app-no-drag flex items-center gap-1.5 text-left font-bold text-sm truncate hover:opacity-80 transition flex-1 min-w-0 mr-1"
           >
             <Building2 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-            <span className="truncate max-w-[110px]">
-              {currentProject ? currentProject.name : '筑界 (ArchiLore)'}
+            <span className="truncate">
+              {currentProject ? currentProject.name : '作品档案库'}
             </span>
             <ChevronDown className="w-3.5 h-3.5 text-gray-400 shrink-0" />
           </button>
-          <div className="flex items-center gap-1 app-no-drag">
-            <Tooltip content="世界观与关系图谱" side="bottom">
-              <button
-                onClick={() => setIsGraphModalOpen(true)}
-                className="p-1 text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/40 rounded transition"
-              >
-                <Network className="w-3.5 h-3.5" />
-              </button>
-            </Tooltip>
+          <div className="flex items-center gap-0.5 app-no-drag shrink-0">
+            {currentProject && (
+              <Tooltip content="世界观与关系图谱" side="bottom">
+                <button
+                  onClick={() => setIsGraphModalOpen(true)}
+                  className="p-1.5 text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/40 rounded-lg transition"
+                >
+                  <Network className="w-3.5 h-3.5" />
+                </button>
+              </Tooltip>
+            )}
             <Tooltip content="一句话创世向导" side="bottom">
               <button
                 onClick={() => setIsWizardOpen(true)}
-                className="px-2 py-1 bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400 text-xs font-semibold rounded-md hover:bg-sky-100 dark:hover:bg-sky-900 transition flex items-center gap-1 shadow-xs"
+                className="p-1.5 text-gray-400 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 rounded-lg transition"
               >
-                <Sparkles className="w-3 h-3" />
-                <span>创世</span>
+                <Sparkles className="w-3.5 h-3.5" />
               </button>
             </Tooltip>
-            <Tooltip content="收起大纲侧边栏" shortcut="⌘+Shift+L" side="bottom">
+            <Tooltip content="收起侧边栏" shortcut="⌘+Shift+L" side="bottom">
               <button
                 onClick={toggleLeftSidebar}
-                className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200/50 dark:hover:bg-gray-700/50 rounded transition"
+                className="p-1.5 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition"
               >
                 <PanelLeftClose className="w-3.5 h-3.5" />
               </button>
@@ -140,16 +143,29 @@ export const OutlineSidebar: React.FC = () => {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -4, scale: 0.98 }}
               transition={{ duration: 0.12 }}
-              className="app-no-drag absolute left-3 right-3 top-20 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl z-30 p-1.5 space-y-1"
+              className="app-no-drag absolute left-3 right-3 top-16 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl z-30 p-1.5 space-y-1"
             >
-              <div className="text-[10px] uppercase font-semibold tracking-wider text-gray-400 px-2 py-1">
-                历史作品库
+              {currentProject && (
+                <button
+                  onClick={() => {
+                    useProjectStore.setState({ currentProject: null });
+                    setIsProjectDropdownOpen(false);
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 text-xs text-sky-600 dark:text-sky-400 font-medium hover:bg-sky-50 dark:hover:bg-sky-950/40 rounded-lg flex items-center gap-1.5 border-b border-gray-100 dark:border-gray-700/80 mb-1 pb-1.5"
+                >
+                  <Home className="w-3.5 h-3.5" />
+                  <span>返回欢迎与创世中心</span>
+                </button>
+              )}
+              <div className="text-[10px] uppercase font-semibold tracking-wider text-gray-400 px-2 py-1 flex items-center justify-between">
+                <span>历史作品库</span>
+                <span className="text-[9px] font-normal">{projects.length} 部</span>
               </div>
               {projects.map((p) => (
                 <button
                   key={p.id}
                   onClick={() => {
-                    openProject(p.id);
+                    openProject(p.id).then(() => useOutlineStore.getState().loadOutline(p.id));
                     setIsProjectDropdownOpen(false);
                   }}
                   className={`w-full text-left px-2.5 py-1.5 text-xs rounded-lg truncate transition flex items-center justify-between ${
@@ -162,18 +178,18 @@ export const OutlineSidebar: React.FC = () => {
                 </button>
               ))}
               {projects.length === 0 && (
-                <div className="text-xs text-gray-400 px-2 py-2 text-center">暂无项目</div>
+                <div className="text-xs text-gray-400 px-2 py-2 text-center">暂无历史项目</div>
               )}
               <div className="border-t border-gray-100 dark:border-gray-700 pt-1 mt-1">
                 <button
                   onClick={() => {
-                    setIsWizardOpen(true);
+                    useProjectStore.getState().createBlankProject('未命名小说', 'novel');
                     setIsProjectDropdownOpen(false);
                   }}
                   className="w-full text-left px-2.5 py-1.5 text-xs text-sky-600 dark:text-sky-400 font-medium hover:bg-sky-50 dark:hover:bg-sky-950 rounded-lg flex items-center gap-1.5"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>新建一句话故事</span>
+                  <span>新建空白作品</span>
                 </button>
               </div>
             </motion.div>
@@ -181,117 +197,168 @@ export const OutlineSidebar: React.FC = () => {
         </AnimatePresence>
       </div>
 
-      {/* 搜索过滤与快捷新建 */}
-      <div className="p-2 border-b border-gray-100 dark:border-gray-800 space-y-1.5">
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2 top-2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="搜索章节或卷名..."
-            className="w-full pl-7 pr-6 py-1 text-xs bg-gray-50 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:ring-1 focus:ring-sky-500 transition placeholder:text-gray-400"
-          />
-          {searchQuery && (
+      {!currentProject ? (
+        /* 无当前项目时：呈现清晰的作品导航 */
+        <div className="flex-1 overflow-y-auto p-2 space-y-1">
+          <div className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider px-2 py-1.5 flex items-center justify-between">
+            <span>我的作品 ({projects.length})</span>
             <button
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2 top-2 text-gray-400 hover:text-gray-600"
+              onClick={() => useProjectStore.getState().createBlankProject('未命名长篇', 'novel')}
+              className="text-sky-600 dark:text-sky-400 hover:underline normal-case flex items-center gap-0.5 text-[11px]"
             >
-              <X className="w-3 h-3" />
+              <Plus className="w-3 h-3" />
+              <span>新建</span>
             </button>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between text-[11px] text-gray-500 px-1 pt-0.5">
-          <span className="font-semibold uppercase tracking-wider text-[10px] text-gray-400">
-            大纲树 ({roots.length} 卷/章)
-          </span>
-          {currentProject && (
-            <div className="flex items-center gap-1">
-              <Tooltip content="新建卷 (Volume)" side="bottom">
-                <button
-                  onClick={() => handleOpenAdd(null, 'volume')}
-                  className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 hover:bg-sky-50 hover:text-sky-600 dark:hover:bg-sky-950/60 rounded text-[10px] font-medium transition flex items-center gap-0.5"
-                >
-                  <Plus className="w-2.5 h-2.5" />
-                  <span>卷</span>
-                </button>
-              </Tooltip>
-              <Tooltip content="新建章 (Chapter)" side="bottom">
-                <button
-                  onClick={() => handleOpenAdd(roots[0]?.id || null, 'chapter')}
-                  className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 hover:bg-sky-50 hover:text-sky-600 dark:hover:bg-sky-950/60 rounded text-[10px] font-medium transition flex items-center gap-0.5"
-                >
-                  <Plus className="w-2.5 h-2.5" />
-                  <span>章</span>
-                </button>
-              </Tooltip>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* 节点新增内嵌表单 */}
-      <AnimatePresence>
-        {isAddingNode && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="p-2.5 mx-2 my-1.5 bg-sky-50/60 dark:bg-sky-950/40 rounded-xl border border-sky-200 dark:border-sky-800 space-y-1.5 overflow-hidden"
-          >
-            <div className="flex items-center justify-between text-[11px] font-semibold text-sky-700 dark:text-sky-300">
-              <span>新增{newNodeLevel === 'volume' ? '卷节点' : '章节正文'}</span>
-              <span className="text-[10px] text-gray-400">
-                {newNodeParentId ? '所属卷' : '根目录'}
-              </span>
-            </div>
-            <input
-              type="text"
-              autoFocus
-              placeholder={newNodeLevel === 'volume' ? '例如：第一卷 雾夜迷案' : '例如：第 1 章 齿轮鸣响'}
-              value={newNodeTitle}
-              onChange={(e) => setNewNodeTitle(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleCreateConfirm();
-                if (e.key === 'Escape') setIsAddingNode(false);
-              }}
-              className="w-full text-xs px-2 py-1 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:ring-1 focus:ring-sky-500"
-            />
-            <div className="flex justify-end gap-1.5 pt-0.5">
-              <button
-                onClick={() => setIsAddingNode(false)}
-                className="px-2 py-0.5 text-[10px] text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-800 rounded"
-              >
-                取消
-              </button>
-              <button
-                onClick={handleCreateConfirm}
-                disabled={!newNodeTitle.trim()}
-                className="px-2.5 py-0.5 text-[10px] bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white rounded font-medium transition"
-              >
-                确定
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* 树形节点主列表 */}
-      <div className="flex-1 overflow-y-auto p-2 space-y-1">
-        {filteredRoots.length === 0 ? (
-          <div className="p-6 text-center text-xs text-gray-400 space-y-2">
-            <p>{searchQuery ? '无匹配章节' : '尚未建立大纲树'}</p>
-            {!searchQuery && (
-              <button
-                onClick={() => setIsWizardOpen(true)}
-                className="text-sky-600 hover:underline font-medium text-xs block mx-auto"
-              >
-                点击通过向导初始化 ➔
-              </button>
-            )}
           </div>
-        ) : (
+          {projects.map((p) => (
+            <div
+              key={p.id}
+              onClick={() => openProject(p.id).then(() => useOutlineStore.getState().loadOutline(p.id))}
+              className="p-2.5 rounded-xl border border-gray-100 dark:border-gray-800/80 hover:border-sky-300 dark:hover:border-sky-700 bg-gray-50/50 dark:bg-gray-800/30 hover:bg-sky-50/50 dark:hover:bg-sky-950/30 cursor-pointer transition flex items-center justify-between group"
+            >
+              <div className="truncate mr-2">
+                <div className="font-semibold text-xs text-gray-800 dark:text-gray-200 truncate group-hover:text-sky-600 dark:group-hover:text-sky-400">
+                  {p.name}
+                </div>
+                <div className="text-[10px] text-gray-400 truncate mt-0.5">
+                  {p.template === 'screenplay' ? '影视剧本' : '长篇小说'}
+                </div>
+              </div>
+              <ChevronRight className="w-3.5 h-3.5 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+            </div>
+          ))}
+          {projects.length === 0 && (
+            <div className="p-8 text-center text-xs text-gray-400 space-y-2">
+              <BookOpen className="w-8 h-8 mx-auto text-gray-300 dark:text-gray-700" />
+              <p className="font-medium text-gray-600 dark:text-gray-300">暂无作品</p>
+              <p className="text-[11px]">可在右侧主屏幕直接构思</p>
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* 搜索过滤与快捷新建 */}
+          <div className="p-2 border-b border-gray-100 dark:border-gray-800 space-y-1.5">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2 top-2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="搜索章节或卷名..."
+                className="w-full pl-7 pr-6 py-1 text-xs bg-gray-50 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:ring-1 focus:ring-sky-500 transition placeholder:text-gray-400"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-2 text-gray-400 hover:text-gray-600"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] text-gray-500 px-1 pt-0.5">
+              <span className="font-semibold uppercase tracking-wider text-[10px] text-gray-400">
+                大纲树 ({roots.length} 卷/章)
+              </span>
+              <div className="flex items-center gap-1">
+                <Tooltip content="新建卷 (Volume)" side="bottom">
+                  <button
+                    onClick={() => handleOpenAdd(null, 'volume')}
+                    className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 hover:bg-sky-50 hover:text-sky-600 dark:hover:bg-sky-950/60 rounded text-[10px] font-medium transition flex items-center gap-0.5"
+                  >
+                    <Plus className="w-2.5 h-2.5" />
+                    <span>卷</span>
+                  </button>
+                </Tooltip>
+                <Tooltip content="新建章 (Chapter)" side="bottom">
+                  <button
+                    onClick={() => handleOpenAdd(roots[0]?.id || null, 'chapter')}
+                    className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 hover:bg-sky-50 hover:text-sky-600 dark:hover:bg-sky-950/60 rounded text-[10px] font-medium transition flex items-center gap-0.5"
+                  >
+                    <Plus className="w-2.5 h-2.5" />
+                    <span>章</span>
+                  </button>
+                </Tooltip>
+              </div>
+            </div>
+          </div>
+
+          {/* 节点新增内嵌表单 */}
+          <AnimatePresence>
+            {isAddingNode && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="p-2.5 mx-2 my-1.5 bg-sky-50/60 dark:bg-sky-950/40 rounded-xl border border-sky-200 dark:border-sky-800 space-y-1.5 overflow-hidden"
+              >
+                <div className="flex items-center justify-between text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                  <span>新增{newNodeLevel === 'volume' ? '卷节点' : '章节正文'}</span>
+                  <span className="text-[10px] text-gray-400">
+                    {newNodeParentId ? '所属卷' : '根目录'}
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder={newNodeLevel === 'volume' ? '例如：第一卷 雾夜迷案' : '例如：第 1 章 齿轮鸣响'}
+                  value={newNodeTitle}
+                  onChange={(e) => setNewNodeTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleCreateConfirm();
+                    if (e.key === 'Escape') setIsAddingNode(false);
+                  }}
+                  className="w-full text-xs px-2 py-1 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:ring-1 focus:ring-sky-500"
+                />
+                <div className="flex justify-end gap-1.5 pt-0.5">
+                  <button
+                    onClick={() => setIsAddingNode(false)}
+                    className="px-2 py-0.5 text-[10px] text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-800 rounded"
+                  >
+                    取消
+                  </button>
+                  <button
+                    onClick={handleCreateConfirm}
+                    disabled={!newNodeTitle.trim()}
+                    className="px-2.5 py-0.5 text-[10px] bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white rounded font-medium transition"
+                  >
+                    确定
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* 树形节点主列表 */}
+          <div className="flex-1 overflow-y-auto p-2 space-y-1">
+            {filteredRoots.length === 0 ? (
+              <div className="p-6 text-center text-xs text-gray-400 space-y-3">
+                <BookOpen className="w-8 h-8 mx-auto text-gray-300 dark:text-gray-700" />
+                <p className="font-medium text-gray-600 dark:text-gray-300">
+                  {searchQuery ? '无匹配章节' : '暂无大纲章节'}
+                </p>
+                {!searchQuery && (
+                  <div className="flex flex-col gap-1.5 pt-1">
+                    <button
+                      onClick={() => handleOpenAdd(null, 'volume')}
+                      className="px-3 py-1.5 bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400 font-semibold text-xs rounded-lg hover:bg-sky-100 dark:hover:bg-sky-900 transition flex items-center justify-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>添加第一卷</span>
+                    </button>
+                    <button
+                      onClick={() => setIsWizardOpen(true)}
+                      className="text-[11px] text-gray-400 hover:text-sky-600 transition flex items-center justify-center gap-1"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>AI 一句话生成大纲</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
           filteredRoots.map((node) => {
             const isVolume = node.level === 'volume';
             const isExpanded = expandedVolumes[node.id] !== false; // 默认展开
@@ -460,13 +527,15 @@ export const OutlineSidebar: React.FC = () => {
           })
         )}
       </div>
+        </>
+      )}
 
       {/* 底部信息栏 */}
       <div className="p-3 border-t border-gray-200 dark:border-gray-800 flex flex-col gap-1 text-xs text-gray-500 bg-gray-50/30 dark:bg-gray-900/30">
         <div className="flex justify-between items-center text-[11px]">
-          <span>全书总字数</span>
+          <span>{currentProject ? '全书总字数' : '作品档案'}</span>
           <span className="font-mono font-semibold text-gray-700 dark:text-gray-300">
-            {totalWords.toLocaleString()} 字
+            {currentProject ? `${totalWords.toLocaleString()} 字` : `${projects.length} 部作品`}
           </span>
         </div>
         <div className="flex justify-between items-center pt-1 border-t border-gray-100 dark:border-gray-800/60 text-[11px]">

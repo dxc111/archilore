@@ -5,6 +5,7 @@
 import { create } from 'zustand';
 import type { Project, Axiom, Character } from '@shared/types/index.js';
 import { useAgentStore } from './agent.store.js';
+import { useOutlineStore } from './outline.store.js';
 
 interface ProjectState {
   projects: Project[];
@@ -21,6 +22,10 @@ interface ProjectState {
     provider?: string,
     modelId?: string
   ) => Promise<{ projectId: string; projectName: string }>;
+  createBlankProject: (
+    name?: string,
+    template?: string
+  ) => Promise<Project>;
   fetchCharacters: (projectId: string) => Promise<void>;
   createAxiom: (title: string, content: string, category: string) => Promise<void>;
   setIsWizardOpen: (open: boolean) => void;
@@ -87,6 +92,42 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       return res;
     } catch (err) {
       console.error('Wizard project creation failed:', err);
+      throw err;
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+
+  createBlankProject: async (name?: string, template?: string) => {
+    set({ isLoading: true });
+    try {
+      const p = await window.api.project.create({
+        name: name || '未命名小说',
+        template: (template || 'novel') as any,
+        description: '全新的创作世界',
+      });
+      // 自动初始化第一卷与第一章
+      const vol = await window.api.outline.createNode({
+        projectId: p.id,
+        title: '第一卷 · 启程',
+        level: 'volume' as any,
+      });
+      const chap = await window.api.outline.createNode({
+        projectId: p.id,
+        parentId: vol.id,
+        title: '第一章 · 初见',
+        level: 'chapter' as any,
+      });
+      await get().openProject(p.id);
+      await get().fetchProjects();
+      const outlineStore = useOutlineStore.getState();
+      await outlineStore.loadOutline(p.id);
+      if (chap) {
+        outlineStore.setActiveNodeId(chap.id);
+      }
+      return p;
+    } catch (err) {
+      console.error('Failed to create blank project:', err);
       throw err;
     } finally {
       set({ isLoading: false });

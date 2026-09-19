@@ -203,7 +203,7 @@ export const PiAgentPanel: React.FC = () => {
   };
 
   return (
-    <aside className="w-80 border-l border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex flex-col h-full select-none text-xs">
+    <aside className="w-full h-full border-l border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex flex-col select-none text-xs">
       {/* 顶部 Tab 切换与收起按钮 (带 Spring 物理滑动指示器) */}
       <div className="flex items-center border-b border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-800/40 p-1 gap-1">
         {TABS.map((tab) => {

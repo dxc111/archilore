@@ -22,6 +22,12 @@ interface UIState {
   isCommandPaletteOpen: boolean;
   isGraphModalOpen: boolean;
 
+  // 侧边栏宽度可调节
+  leftSidebarWidth: number;
+  rightSidebarWidth: number;
+  setLeftSidebarWidth: (width: number) => void;
+  setRightSidebarWidth: (width: number) => void;
+
   toggleLeftSidebar: () => void;
   toggleRightSidebar: () => void;
   toggleZenMode: () => void;
@@ -55,6 +61,13 @@ export const useUIStore = create<UIState>((set, get) => ({
 
   isCommandPaletteOpen: false,
   isGraphModalOpen: false,
+
+  leftSidebarWidth: 260,
+  rightSidebarWidth: 340,
+  setLeftSidebarWidth: (width: number) =>
+    set({ leftSidebarWidth: Math.max(180, Math.min(480, width)) }),
+  setRightSidebarWidth: (width: number) =>
+    set({ rightSidebarWidth: Math.max(260, Math.min(600, width)) }),
 
   toggleCommandPalette: () =>
     set((state) => ({ isCommandPaletteOpen: !state.isCommandPaletteOpen })),
