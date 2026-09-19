@@ -26,6 +26,12 @@ interface WorkspaceState {
   deleteWorkspace: (id: string) => Promise<void>;
   setIsWorkspaceModalOpen: (open: boolean) => void;
   getActiveWorkspace: () => Workspace | undefined;
+  getVaultPath: (workspaceId: string) => Promise<string>;
+  setVaultPath: (workspaceId: string, customPath?: string) => Promise<string | null>;
+  revealVault: (workspaceId: string) => Promise<string>;
+  syncVault: (
+    workspaceId: string
+  ) => Promise<{ success: boolean; path: string; filesCount: number }>;
 }
 
 const getInitialWorkspaceId = (): string => {
@@ -132,6 +138,42 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     } catch (err) {
       console.error('Failed to delete workspace:', err);
       toast.error('删除宇宙失败');
+    }
+  },
+
+  getVaultPath: async (workspaceId: string) => {
+    return window.api.workspace.getVaultPath(workspaceId);
+  },
+
+  setVaultPath: async (workspaceId: string, customPath?: string) => {
+    const res = await window.api.workspace.setVaultPath(workspaceId, customPath);
+    if (res) {
+      await get().fetchWorkspaces();
+      toast.success('已更新物理 Vault 目录');
+    }
+    return res;
+  },
+
+  revealVault: async (workspaceId: string) => {
+    try {
+      const p = await window.api.workspace.revealVault(workspaceId);
+      toast.success('已在系统访达中定位 Vault 目录');
+      return p;
+    } catch (err) {
+      toast.error(`定位目录失败: ${err instanceof Error ? err.message : String(err)}`);
+      throw err;
+    }
+  },
+
+  syncVault: async (workspaceId: string) => {
+    try {
+      toast.info('正在将宇宙作品与公理全量镜像导出至磁盘 Vault...');
+      const res = await window.api.workspace.syncVault(workspaceId);
+      toast.success(`成功同步 ${res.filesCount} 个文件至本地 Vault！`);
+      return res;
+    } catch (err) {
+      toast.error(`同步失败: ${err instanceof Error ? err.message : String(err)}`);
+      throw err;
     }
   },
 

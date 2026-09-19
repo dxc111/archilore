@@ -47,8 +47,9 @@ describe('L0~L3 分层记忆引擎测试', () => {
     expect(l0.projectName).toBe('测试作品');
     expect(l0.axioms).toHaveLength(2);
     expect(l0.serialized).toContain('[WORLD_AXIOMS: 测试作品]');
-    expect(l0.serialized).toContain('[power] 法力共振守恒');
-    expect(l0.serialized).toContain('[geography] 永夜海峡不可横渡');
+    expect(l0.serialized).toContain('法力共振守恒');
+    expect(l0.serialized).toContain('永夜海峡不可横渡');
+    expect(l0.serialized).toContain('📖 本篇专有公理 · power');
     expect(l0.serialized).not.toContain('已禁用法则');
     expect(l0.serialized).toContain('[/WORLD_AXIOMS]');
   });

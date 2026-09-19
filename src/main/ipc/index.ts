@@ -28,6 +28,13 @@ import {
   streamCowrite,
   createAuditTool,
 } from '../agent/pi-agent.js';
+import {
+  getVaultPath,
+  setVaultPath,
+  revealVault,
+  syncWorkspaceToVault,
+  pickVaultFolder,
+} from '../storage/vault.js';
 import { IPC_CHANNELS } from '@shared/constants.js';
 import type {
   Workspace,
@@ -42,30 +49,30 @@ export function registerIpcHandlers(): void {
   const db = getDatabase();
 
   // ==========================================================================
-  // 工作区 / IP 宇宙管理 (Workspace)
+  // 工作区 / IP 宇宙 (Workspace)
   // ==========================================================================
 
   ipcMain.handle(IPC_CHANNELS.WORKSPACE_LIST, async () => {
     return db
-      .prepare('SELECT id, name, description, color, icon, is_default as isDefault, created_at as createdAt, updated_at as updatedAt FROM workspaces ORDER BY is_default DESC, updated_at DESC')
+      .prepare('SELECT id, name, description, color, icon, is_default as isDefault, vault_path as vaultPath, created_at as createdAt, updated_at as updatedAt FROM workspaces ORDER BY is_default DESC, created_at ASC')
       .all();
   });
 
   ipcMain.handle(IPC_CHANNELS.WORKSPACE_CREATE, async (_, data: Partial<Workspace>) => {
     const id = data.id || uuidv4();
-    const name = data.name || '未命名 IP 宇宙';
+    const name = data.name || '全新 IP 宇宙';
     const description = data.description || '';
     const color = data.color || '#0ea5e9';
     const icon = data.icon || 'Sparkles';
     const now = new Date().toISOString();
 
     db.prepare(`
-      INSERT INTO workspaces (id, name, description, color, icon, is_default, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+      INSERT INTO workspaces (id, name, description, color, icon, is_default, vault_path, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 0, '', ?, ?)
     `).run(id, name, description, color, icon, now, now);
 
     return db
-      .prepare('SELECT id, name, description, color, icon, is_default as isDefault, created_at as createdAt, updated_at as updatedAt FROM workspaces WHERE id = ?')
+      .prepare('SELECT id, name, description, color, icon, is_default as isDefault, vault_path as vaultPath, created_at as createdAt, updated_at as updatedAt FROM workspaces WHERE id = ?')
       .get(id);
   });
 
@@ -77,12 +84,13 @@ export function registerIpcHandlers(): void {
         description = COALESCE(?, description),
         color = COALESCE(?, color),
         icon = COALESCE(?, icon),
+        vault_path = COALESCE(?, vault_path),
         updated_at = ?
       WHERE id = ?
-    `).run(data.name, data.description, data.color, data.icon, now, data.id);
+    `).run(data.name, data.description, data.color, data.icon, data.vaultPath, now, data.id);
 
     return db
-      .prepare('SELECT id, name, description, color, icon, is_default as isDefault, created_at as createdAt, updated_at as updatedAt FROM workspaces WHERE id = ?')
+      .prepare('SELECT id, name, description, color, icon, is_default as isDefault, vault_path as vaultPath, created_at as createdAt, updated_at as updatedAt FROM workspaces WHERE id = ?')
       .get(data.id);
   });
 
@@ -94,6 +102,33 @@ export function registerIpcHandlers(): void {
     db.prepare("UPDATE projects SET workspace_id = 'default' WHERE workspace_id = ?").run(id);
     db.prepare('DELETE FROM workspaces WHERE id = ?').run(id);
     return { success: true };
+  });
+
+  // ---- 物理目录 Vault 存储同步 ----
+  ipcMain.handle(IPC_CHANNELS.WORKSPACE_GET_VAULT_PATH, async (_, workspaceId: string) => {
+    return getVaultPath(workspaceId);
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.WORKSPACE_SET_VAULT_PATH,
+    async (_, { workspaceId, customPath }: { workspaceId: string; customPath?: string }) => {
+      let targetPath = customPath;
+      if (!targetPath) {
+        const picked = await pickVaultFolder();
+        if (!picked) return null;
+        targetPath = picked;
+      }
+      setVaultPath(workspaceId, targetPath);
+      return targetPath;
+    }
+  );
+
+  ipcMain.handle(IPC_CHANNELS.WORKSPACE_REVEAL_VAULT, async (_, workspaceId: string) => {
+    return revealVault(workspaceId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.WORKSPACE_SYNC_VAULT, async (_, workspaceId: string) => {
+    return syncWorkspaceToVault(workspaceId);
   });
 
   // ==========================================================================
@@ -132,12 +167,18 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.PROJECT_OPEN, async (_, projectId: string) => {
     const project = db
       .prepare('SELECT id, workspace_id as workspaceId, name, description, template, settings, created_at as createdAt, updated_at as updatedAt FROM projects WHERE id = ?')
-      .get(projectId);
+      .get(projectId) as any;
     if (!project) return null;
 
+    const wsId = project.workspaceId || 'default';
     const axioms = db
-      .prepare('SELECT id, project_id as projectId, title, content, category, enabled, sort_order as sortOrder, created_at as createdAt FROM axioms WHERE project_id = ? ORDER BY sort_order')
-      .all(projectId);
+      .prepare(`
+        SELECT id, project_id as projectId, workspace_id as workspaceId, scope, title, content, category, enabled, sort_order as sortOrder, created_at as createdAt
+        FROM axioms
+        WHERE project_id = ? OR (workspace_id = ? AND scope = 'universe')
+        ORDER BY CASE WHEN scope = 'universe' THEN 0 ELSE 1 END, sort_order ASC
+      `)
+      .all(projectId, wsId);
 
     return { ...project, axioms };
   });
@@ -222,12 +263,22 @@ export function registerIpcHandlers(): void {
   // ==========================================================================
 
   ipcMain.handle(IPC_CHANNELS.CHARACTER_LIST, async (_, projectId: string) => {
+    const proj = db.prepare('SELECT workspace_id FROM projects WHERE id = ?').get(projectId) as any;
+    const wsId = proj?.workspace_id || 'default';
+
     const rows = db
-      .prepare('SELECT * FROM characters WHERE project_id = ? ORDER BY created_at ASC')
-      .all(projectId) as Array<Record<string, unknown>>;
+      .prepare(`
+        SELECT * FROM characters
+        WHERE project_id = ? OR (workspace_id = ? AND scope = 'universe')
+        ORDER BY CASE WHEN scope = 'universe' THEN 0 ELSE 1 END, created_at ASC
+      `)
+      .all(projectId, wsId) as Array<Record<string, unknown>>;
 
     return rows.map((r) => ({
       ...r,
+      projectId: r.project_id,
+      workspaceId: r.workspace_id,
+      scope: r.scope || 'project',
       aliases: JSON.parse((r.aliases as string) || '[]'),
       personality: JSON.parse((r.personality as string) || '[]'),
       weaknesses: JSON.parse((r.weaknesses as string) || '[]'),
@@ -236,9 +287,15 @@ export function registerIpcHandlers(): void {
     }));
   });
 
-  ipcMain.handle(IPC_CHANNELS.CHARACTER_CREATE, async (_, data: Partial<Character>) => {
+  ipcMain.handle(IPC_CHANNELS.CHARACTER_CREATE, async (_, data: Partial<Character> & { workspaceId?: string; scope?: string }) => {
     const id = data.id || uuidv4();
-    const projectId = data.projectId!;
+    const projectId = data.projectId || null;
+    let workspaceId = data.workspaceId;
+    if (!workspaceId && projectId) {
+      const p = db.prepare('SELECT workspace_id FROM projects WHERE id = ?').get(projectId) as any;
+      workspaceId = p?.workspace_id || 'default';
+    }
+    const scope = data.scope || (projectId ? 'project' : 'universe');
     const name = data.name || '新角色';
     const role = data.role || 'supporting';
     const summary = data.summary || '';
@@ -248,14 +305,16 @@ export function registerIpcHandlers(): void {
 
     db.prepare(`
       INSERT INTO characters (
-        id, project_id, name, aliases, role, summary, appearance,
+        id, project_id, workspace_id, scope, name, aliases, role, summary, appearance,
         visual_anchor_prompt, personality, backstory, motivation,
         abilities, constraints, created_at, updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       projectId,
+      workspaceId || 'default',
+      scope,
       name,
       JSON.stringify(data.aliases || []),
       role,
@@ -272,13 +331,45 @@ export function registerIpcHandlers(): void {
     );
 
     // 同步到 L1 知识图谱实体表
-    db.prepare(`
-      INSERT INTO knowledge_entities (id, project_id, type, name, summary)
-      VALUES (?, ?, 'character', ?, ?)
-      ON CONFLICT(id) DO UPDATE SET name = excluded.name, summary = excluded.summary
-    `).run(id, projectId, name, summary);
+    if (projectId) {
+      db.prepare(`
+        INSERT INTO knowledge_entities (id, project_id, type, name, summary)
+        VALUES (?, ?, 'character', ?, ?)
+        ON CONFLICT(id) DO UPDATE SET name = excluded.name, summary = excluded.summary
+      `).run(id, projectId, name, summary);
+    }
 
-    return db.prepare('SELECT * FROM characters WHERE id = ?').get(id);
+    const row = db.prepare('SELECT * FROM characters WHERE id = ?').get(id) as any;
+    return {
+      ...row,
+      projectId: row.project_id,
+      workspaceId: row.workspace_id,
+      scope: row.scope,
+      aliases: JSON.parse(row.aliases || '[]'),
+      personality: JSON.parse(row.personality || '[]'),
+      weaknesses: JSON.parse(row.weaknesses || '[]'),
+      abilities: JSON.parse(row.abilities || '[]'),
+      constraints: JSON.parse(row.constraints || '[]'),
+    };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CHARACTER_TOGGLE_SCOPE, async (_, id: string) => {
+    const item = db.prepare('SELECT * FROM characters WHERE id = ?').get(id) as any;
+    if (!item) throw new Error('角色未找到');
+    const newScope = item.scope === 'universe' ? 'project' : 'universe';
+    db.prepare('UPDATE characters SET scope = ?, updated_at = datetime("now") WHERE id = ?').run(newScope, id);
+    const row = db.prepare('SELECT * FROM characters WHERE id = ?').get(id) as any;
+    return {
+      ...row,
+      projectId: row.project_id,
+      workspaceId: row.workspace_id,
+      scope: row.scope,
+      aliases: JSON.parse(row.aliases || '[]'),
+      personality: JSON.parse(row.personality || '[]'),
+      weaknesses: JSON.parse(row.weaknesses || '[]'),
+      abilities: JSON.parse(row.abilities || '[]'),
+      constraints: JSON.parse(row.constraints || '[]'),
+    };
   });
 
   // ==========================================================================
@@ -286,25 +377,47 @@ export function registerIpcHandlers(): void {
   // ==========================================================================
 
   ipcMain.handle(IPC_CHANNELS.AXIOM_LIST, async (_, projectId: string) => {
+    const proj = db.prepare('SELECT workspace_id FROM projects WHERE id = ?').get(projectId) as any;
+    const wsId = proj?.workspace_id || 'default';
+
     return db
-      .prepare('SELECT * FROM axioms WHERE project_id = ? ORDER BY sort_order ASC')
-      .all(projectId);
+      .prepare(`
+        SELECT id, project_id as projectId, workspace_id as workspaceId, scope, title, content, category, enabled, sort_order as sortOrder, created_at as createdAt
+        FROM axioms
+        WHERE project_id = ? OR (workspace_id = ? AND scope = 'universe')
+        ORDER BY CASE WHEN scope = 'universe' THEN 0 ELSE 1 END, sort_order ASC
+      `)
+      .all(projectId, wsId);
   });
 
-  ipcMain.handle(IPC_CHANNELS.AXIOM_CREATE, async (_, data: Partial<Axiom> & { projectId: string }) => {
+  ipcMain.handle(IPC_CHANNELS.AXIOM_CREATE, async (_, data: Partial<Axiom> & { projectId?: string; workspaceId?: string; scope?: string }) => {
     const id = data.id || uuidv4();
-    const projectId = data.projectId;
+    const projectId = data.projectId || null;
+    let workspaceId = data.workspaceId;
+    if (!workspaceId && projectId) {
+      const p = db.prepare('SELECT workspace_id FROM projects WHERE id = ?').get(projectId) as any;
+      workspaceId = p?.workspace_id || 'default';
+    }
+    const scope = data.scope || (projectId ? 'project' : 'universe');
     const title = data.title || '新公理';
     const content = data.content || '';
     const category = data.category || 'custom';
     const now = new Date().toISOString();
 
     db.prepare(`
-      INSERT INTO axioms (id, project_id, title, content, category, enabled, created_at)
-      VALUES (?, ?, ?, ?, ?, 1, ?)
-    `).run(id, projectId, title, content, category, now);
+      INSERT INTO axioms (id, project_id, workspace_id, scope, title, content, category, enabled, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+    `).run(id, projectId, workspaceId || 'default', scope, title, content, category, now);
 
-    return db.prepare('SELECT * FROM axioms WHERE id = ?').get(id);
+    return db.prepare('SELECT id, project_id as projectId, workspace_id as workspaceId, scope, title, content, category, enabled, sort_order as sortOrder, created_at as createdAt FROM axioms WHERE id = ?').get(id);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.AXIOM_TOGGLE_SCOPE, async (_, id: string) => {
+    const item = db.prepare('SELECT * FROM axioms WHERE id = ?').get(id) as any;
+    if (!item) throw new Error('公理未找到');
+    const newScope = item.scope === 'universe' ? 'project' : 'universe';
+    db.prepare('UPDATE axioms SET scope = ? WHERE id = ?').run(newScope, id);
+    return db.prepare('SELECT id, project_id as projectId, workspace_id as workspaceId, scope, title, content, category, enabled, sort_order as sortOrder, created_at as createdAt FROM axioms WHERE id = ?').get(id);
   });
 
   // ==========================================================================

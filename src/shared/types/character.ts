@@ -8,6 +8,12 @@
  */
 export interface Character {
   id: string;
+  /** 所属项目 ID */
+  projectId?: string;
+  /** 所属 IP 宇宙 ID */
+  workspaceId?: string;
+  /** 作用域范围: universe (宇宙全局共享) | project (单部作品专属) */
+  scope?: 'universe' | 'project';
   /** 角色名称 */
   name: string;
   /** 别名/昵称 */
@@ -59,8 +65,6 @@ export interface Character {
   // ---- 元数据 ----
   createdAt: string;
   updatedAt: string;
-  /** 所属项目 ID */
-  projectId: string;
 }
 
 export type CharacterRole =

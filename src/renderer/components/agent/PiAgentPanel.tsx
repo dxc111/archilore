@@ -77,7 +77,13 @@ export const PiAgentPanel: React.FC = () => {
   const [inputText, setInputText] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const { currentProject, characters, createAxiom } = useProjectStore();
+  const {
+    currentProject,
+    characters,
+    createAxiom,
+    toggleAxiomScope,
+    toggleCharacterScope,
+  } = useProjectStore();
   const { activeNode } = useOutlineStore();
   const { insertTextToEditor } = useEditorStore();
   const {
@@ -144,6 +150,7 @@ export const PiAgentPanel: React.FC = () => {
   const [newAxiomTitle, setNewAxiomTitle] = useState('');
   const [newAxiomContent, setNewAxiomContent] = useState('');
   const [newAxiomCategory, setNewAxiomCategory] = useState('power');
+  const [newAxiomScope, setNewAxiomScope] = useState<'project' | 'universe'>('project');
   const [isAddingAxiom, setIsAddingAxiom] = useState(false);
   const [selectedAxiomCategory, setSelectedAxiomCategory] = useState<string>('all');
   const [axiomSearchQuery, setAxiomSearchQuery] = useState<string>('');
@@ -178,8 +185,8 @@ export const PiAgentPanel: React.FC = () => {
 
   const handleCreateAxiom = async () => {
     if (!newAxiomTitle.trim() || !newAxiomContent.trim()) return;
-    await createAxiom(newAxiomTitle.trim(), newAxiomContent.trim(), newAxiomCategory);
-    showToast(`世界观公理【${newAxiomTitle.trim()}】已建立`, 'success');
+    await createAxiom(newAxiomTitle.trim(), newAxiomContent.trim(), newAxiomCategory, newAxiomScope);
+    showToast(`世界观公理【${newAxiomTitle.trim()}】已建立（${newAxiomScope === 'universe' ? '宇宙共享' : '本作专属'}）`, 'success');
     setNewAxiomTitle('');
     setNewAxiomContent('');
     setIsAddingAxiom(false);
@@ -628,18 +635,28 @@ export const PiAgentPanel: React.FC = () => {
                   onChange={(e) => setNewAxiomContent(e.target.value)}
                   className="w-full px-2 py-1 bg-white dark:bg-gray-900 border rounded text-xs resize-none"
                 />
-                <div className="flex justify-between items-center">
-                  <select
-                    value={newAxiomCategory}
-                    onChange={(e) => setNewAxiomCategory(e.target.value)}
-                    className="px-1.5 py-1 text-xs border rounded bg-white dark:bg-gray-900"
-                  >
-                    <option value="power">力量体系</option>
-                    <option value="physics">物理法则</option>
-                    <option value="geography">地理空间</option>
-                    <option value="society">社会阶层</option>
-                    <option value="constraint">行为红线</option>
-                  </select>
+                <div className="flex justify-between items-center gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      value={newAxiomCategory}
+                      onChange={(e) => setNewAxiomCategory(e.target.value)}
+                      className="px-1.5 py-1 text-xs border rounded bg-white dark:bg-gray-900"
+                    >
+                      <option value="power">力量体系</option>
+                      <option value="physics">物理法则</option>
+                      <option value="geography">地理空间</option>
+                      <option value="society">社会阶层</option>
+                      <option value="constraint">行为红线</option>
+                    </select>
+                    <select
+                      value={newAxiomScope}
+                      onChange={(e) => setNewAxiomScope(e.target.value as any)}
+                      className="px-1.5 py-1 text-xs border rounded bg-white dark:bg-gray-900 text-sky-600 font-medium"
+                    >
+                      <option value="project">📖 本书专属</option>
+                      <option value="universe">🌌 宇宙共享</option>
+                    </select>
+                  </div>
                   <div className="flex gap-1">
                     <button
                       onClick={() => setIsAddingAxiom(false)}
@@ -678,17 +695,35 @@ export const PiAgentPanel: React.FC = () => {
                     className="p-3 bg-gray-50 dark:bg-gray-800/80 rounded-xl border border-gray-200 dark:border-gray-700/60 space-y-1.5 hover:shadow-xs transition"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-gray-800 dark:text-gray-200">
-                        {idx + 1}. {ax.title}
-                      </span>
-                      <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${catInfo.color}`}>
+                      <div className="flex items-center gap-1.5 truncate">
+                        <span className="font-bold text-gray-800 dark:text-gray-200 truncate">
+                          {idx + 1}. {ax.title}
+                        </span>
+                        {ax.scope === 'universe' ? (
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 font-semibold border border-purple-200 dark:border-purple-800 shrink-0">
+                            🌌 宇宙共享
+                          </span>
+                        ) : (
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-gray-100 dark:bg-gray-700 text-gray-500 font-medium shrink-0">
+                            📖 本作专属
+                          </span>
+                        )}
+                      </div>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0 ${catInfo.color}`}>
                         {catInfo.label}
                       </span>
                     </div>
                     <p className="text-gray-600 dark:text-gray-400 leading-relaxed text-[11px]">
                       {ax.content}
                     </p>
-                    <div className="flex justify-end pt-1 border-t border-gray-100 dark:border-gray-700/40">
+                    <div className="flex justify-between items-center pt-1 border-t border-gray-100 dark:border-gray-700/40">
+                      <button
+                        onClick={() => toggleAxiomScope(ax.id)}
+                        className="text-[10px] text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 transition cursor-pointer"
+                        title={ax.scope === 'universe' ? '降级为仅本书生效' : '升格为当前宇宙所有作品共享'}
+                      >
+                        {ax.scope === 'universe' ? '转为本书专属' : '升为宇宙共享'}
+                      </button>
                       <button
                         onClick={() =>
                           insertTextToEditor(`\n【公理约束：${ax.title}】${ax.content}\n`)
@@ -739,6 +774,22 @@ export const PiAgentPanel: React.FC = () => {
                   </span>
                 </div>
                 <div className="flex items-center gap-1">
+                  {char.scope === 'universe' ? (
+                    <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 font-semibold border border-purple-200 dark:border-purple-800 shrink-0">
+                      🌌 宇宙共享
+                    </span>
+                  ) : (
+                    <span className="text-[9px] px-1.5 py-0.2 rounded bg-gray-100 dark:bg-gray-700 text-gray-500 font-medium shrink-0">
+                      📖 本作专属
+                    </span>
+                  )}
+                  <button
+                    onClick={() => toggleCharacterScope(char.id)}
+                    title={char.scope === 'universe' ? '降级为仅本书专属角色' : '提升为当前宇宙跨书共享人物'}
+                    className="text-[9px] px-1 py-0.5 text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 font-medium transition cursor-pointer shrink-0"
+                  >
+                    {char.scope === 'universe' ? '转专属' : '升共享'}
+                  </button>
                   <button
                     onClick={() => insertTextToEditor(` @${char.name} `)}
                     title="在当前光标处提及该角色"

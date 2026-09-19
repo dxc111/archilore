@@ -31,6 +31,10 @@ import {
   Check,
   X,
   ArrowRight,
+  Focus,
+  ListTree,
+  Clock,
+  AlignLeft,
 } from 'lucide-react';
 import { useEditorStore } from '../../stores/editor.store';
 import { useProjectStore } from '../../stores/project.store';
@@ -61,6 +65,8 @@ export const TipTapEditor: React.FC = () => {
     fontSize,
     paperMode,
     typewriterMode,
+    focusMode,
+    isChapterOutlineOpen,
     toggleLeftSidebar,
     toggleRightSidebar,
     toggleZenMode,
@@ -68,6 +74,8 @@ export const TipTapEditor: React.FC = () => {
     setFontSize,
     togglePaperMode,
     toggleTypewriterMode,
+    toggleFocusMode,
+    toggleChapterOutline,
   } = useUIStore();
 
   const [mentionQuery, setMentionQuery] = useState('');
@@ -217,8 +225,83 @@ export const TipTapEditor: React.FC = () => {
           // ignore coordinate errors
         }
       }
+
+      // Focus 模式：为当前光标所在顶层段落标记 is-focused
+      if (useUIStore.getState().focusMode) {
+        try {
+          const domInfo = editor.view.domAtPos(from);
+          const targetEl =
+            domInfo.node instanceof Element ? domInfo.node : domInfo.node.parentElement;
+          const blockEl = targetEl?.closest('.ProseMirror > *');
+          if (blockEl) {
+            editor.view.dom.querySelectorAll('.ProseMirror > .is-focused').forEach((el) => {
+              if (el !== blockEl) el.classList.remove('is-focused');
+            });
+            blockEl.classList.add('is-focused');
+          }
+        } catch {
+          // ignore
+        }
+      }
     },
   });
+
+  // 实时阅读与精细字数度量
+  const readingStats = React.useMemo(() => {
+    if (!editor) {
+      return { words: 0, chars: 0, paragraphs: 0, readingMin: 1, speechMin: 1 };
+    }
+    const text = editor.getText();
+    const chars = text.replace(/\s+/g, '').length;
+    const cjk = (text.match(/[\u4e00-\u9fa5]/g) || []).length;
+    const nonCjkWords = (text.replace(/[\u4e00-\u9fa5]/g, ' ').match(/\b\w+\b/g) || []).length;
+    const words = cjk + nonCjkWords;
+    let paragraphs = 0;
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === 'paragraph' && node.textContent.trim()) {
+        paragraphs++;
+      }
+    });
+    const readingMin = Math.max(1, Math.ceil(words / 380));
+    const speechMin = Math.max(1, Math.ceil(words / 220));
+    return { words, chars, paragraphs, readingMin, speechMin };
+  }, [editor?.state.doc]);
+
+  // 章节内小节与标题导航提取
+  const chapterHeadings = React.useMemo(() => {
+    if (!editor) return [];
+    const items: Array<{ id: string; title: string; level: number; pos: number }> = [];
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'heading') {
+        const title = node.textContent.trim();
+        if (title) {
+          items.push({
+            id: `heading-${pos}`,
+            title,
+            level: node.attrs.level || 2,
+            pos,
+          });
+        }
+      }
+    });
+    return items;
+  }, [editor?.state.doc]);
+
+  const scrollToPos = (pos: number) => {
+    if (!editor || !editorContainerRef.current) return;
+    try {
+      editor.commands.setTextSelection(pos);
+      const coords = editor.view.coordsAtPos(pos);
+      const container = editorContainerRef.current;
+      const rect = container.getBoundingClientRect();
+      container.scrollTo({
+        top: container.scrollTop + (coords.top - rect.top) - 80,
+        behavior: 'smooth',
+      });
+    } catch {
+      // ignore
+    }
+  };
 
   const handlePolishSelection = async () => {
     if (!currentProject || !activeNode || !selectedText) return;
@@ -509,6 +592,34 @@ export const TipTapEditor: React.FC = () => {
                 <Crosshair className="w-3.5 h-3.5" />
               </button>
             </Tooltip>
+
+            {/* 段落聚焦模式 */}
+            <Tooltip content={focusMode ? "退出段落聚焦模式" : "开启段落聚焦模式 (淡化非编辑段落)"} side="bottom">
+              <button
+                onClick={toggleFocusMode}
+                className={`p-1 rounded transition ${
+                  focusMode
+                    ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300'
+                    : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
+                }`}
+              >
+                <Focus className="w-3.5 h-3.5" />
+              </button>
+            </Tooltip>
+
+            {/* 章节内小节目录 */}
+            <Tooltip content={isChapterOutlineOpen ? "收起章节小节目录" : "展开章节小节目录 (TOC)"} side="bottom">
+              <button
+                onClick={toggleChapterOutline}
+                className={`p-1 rounded transition ${
+                  isChapterOutlineOpen
+                    ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/80 dark:text-sky-300 border border-sky-300'
+                    : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
+                }`}
+              >
+                <ListTree className="w-3.5 h-3.5" />
+              </button>
+            </Tooltip>
           </div>
         )}
 
@@ -587,7 +698,7 @@ export const TipTapEditor: React.FC = () => {
           isZenMode ? 'px-8 sm:px-16 py-12 max-w-3xl mx-auto' : 'px-6 sm:px-12 py-8 max-w-4xl mx-auto'
         } ${fontFamily === 'serif' ? 'font-literary-serif' : 'font-literary-sans'} ${
           paperMode ? 'theme-paper' : ''
-        }`}
+        } ${focusMode ? 'mode-focus' : ''}`}
         style={{ fontSize: `${fontSize}px` }}
       >
         {/* 破冰起草灵感引信 (仅在正文为空或默认模板时展示) */}
@@ -796,6 +907,68 @@ export const TipTapEditor: React.FC = () => {
               </div>
             )}
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 实时阅读度量胶囊 (Reading Stats Pill) */}
+      <div className="absolute bottom-3 right-4 z-20 flex items-center gap-2 bg-white/90 dark:bg-gray-900/90 backdrop-blur border border-gray-200/80 dark:border-gray-800 shadow-sm rounded-full px-3 py-1 text-[11px] text-gray-500 dark:text-gray-400 select-none pointer-events-auto">
+        <span className="flex items-center gap-1 font-mono font-medium text-gray-700 dark:text-gray-200">
+          <AlignLeft className="w-3 h-3 text-sky-500" />
+          {readingStats.words.toLocaleString()} 字
+        </span>
+        <span className="w-px h-2.5 bg-gray-200 dark:bg-gray-700" />
+        <span className="flex items-center gap-1 font-mono hidden sm:inline-flex">
+          <Clock className="w-3 h-3 text-amber-500" />
+          读 ~{readingStats.readingMin} 分 / 朗 ~{readingStats.speechMin} 分
+        </span>
+        <span className="w-px h-2.5 bg-gray-200 dark:bg-gray-700 hidden sm:inline-block" />
+        <span className="font-mono">{readingStats.paragraphs} 段</span>
+      </div>
+
+      {/* 章节段落大纲悬浮抽屉 (Chapter Headings TOC Drawer) */}
+      <AnimatePresence>
+        {isChapterOutlineOpen && (
+          <motion.aside
+            initial={{ opacity: 0, x: 24 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 24 }}
+            transition={{ type: 'spring', stiffness: 450, damping: 30 }}
+            className="absolute top-14 right-4 z-30 w-64 max-h-[calc(100vh-160px)] flex flex-col bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border border-gray-200 dark:border-gray-800 shadow-2xl rounded-2xl p-3 select-none"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-gray-800 dark:text-gray-200">
+                <ListTree className="w-3.5 h-3.5 text-sky-500" />
+                <span>章节小节目录</span>
+              </div>
+              <button
+                onClick={toggleChapterOutline}
+                className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto mt-2 space-y-1 pr-1 text-xs">
+              {chapterHeadings.length === 0 ? (
+                <div className="py-8 text-center text-gray-400 text-[11px] leading-relaxed">
+                  暂无小节标题<br />
+                  <span className="text-[10px] text-gray-400/80">在正文中使用「二级标题」即可生成</span>
+                </div>
+              ) : (
+                chapterHeadings.map((h) => (
+                  <button
+                    key={h.id}
+                    onClick={() => scrollToPos(h.pos)}
+                    className={`w-full text-left px-2 py-1.5 rounded-lg hover:bg-sky-50 dark:hover:bg-sky-950/50 hover:text-sky-600 dark:hover:text-sky-400 text-gray-600 dark:text-gray-300 transition truncate ${
+                      h.level === 3 ? 'pl-5 text-[11px]' : 'font-medium'
+                    }`}
+                    title={h.title}
+                  >
+                    {h.title}
+                  </button>
+                ))
+              )}
+            </div>
+          </motion.aside>
         )}
       </AnimatePresence>
     </div>

@@ -17,6 +17,8 @@ interface UIState {
   fontSize: number;
   paperMode: boolean;
   typewriterMode: boolean;
+  focusMode: boolean;
+  isChapterOutlineOpen: boolean;
 
   // 全局命令面板与图谱画布弹窗
   isCommandPaletteOpen: boolean;
@@ -44,6 +46,8 @@ interface UIState {
   setFontSize: (size: number) => void;
   togglePaperMode: () => void;
   toggleTypewriterMode: () => void;
+  toggleFocusMode: () => void;
+  toggleChapterOutline: () => void;
   handleWindowResize: (width: number) => void;
 }
 
@@ -58,6 +62,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   fontSize: 17,
   paperMode: false,
   typewriterMode: false,
+  focusMode: false,
+  isChapterOutlineOpen: false,
 
   isCommandPaletteOpen: false,
   isGraphModalOpen: false,
@@ -132,6 +138,11 @@ export const useUIStore = create<UIState>((set, get) => ({
   togglePaperMode: () => set((state) => ({ paperMode: !state.paperMode })),
 
   toggleTypewriterMode: () => set((state) => ({ typewriterMode: !state.typewriterMode })),
+
+  toggleFocusMode: () => set((state) => ({ focusMode: !state.focusMode })),
+
+  toggleChapterOutline: () =>
+    set((state) => ({ isChapterOutlineOpen: !state.isChapterOutlineOpen })),
 
   handleWindowResize: (width: number) => {
     const { isZenMode, isRightSidebarOpen } = get();

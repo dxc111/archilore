@@ -3,7 +3,7 @@
 // 提供多宇宙平滑切换、新建 IP 世界观母体、主题色定制与系列管理
 // ============================================================================
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Globe,
@@ -17,6 +17,9 @@ import {
   Zap,
   Atom,
   Feather,
+  FolderSync,
+  ExternalLink,
+  HardDriveDownload,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../../stores/workspace.store';
 import { useProjectStore } from '../../stores/project.store';
@@ -48,6 +51,10 @@ export const WorkspaceModal: React.FC = () => {
     setActiveWorkspaceId,
     createWorkspace,
     deleteWorkspace,
+    getVaultPath,
+    setVaultPath,
+    revealVault,
+    syncVault,
   } = useWorkspaceStore();
 
   const [isCreating, setIsCreating] = useState(false);
@@ -55,6 +62,13 @@ export const WorkspaceModal: React.FC = () => {
   const [description, setDescription] = useState('');
   const [color, setColor] = useState('#0ea5e9');
   const [icon, setIcon] = useState('Sparkles');
+  const [vaultPathState, setVaultPathState] = useState('');
+
+  useEffect(() => {
+    if (activeWorkspaceId && isWorkspaceModalOpen) {
+      getVaultPath(activeWorkspaceId).then((p) => setVaultPathState(p));
+    }
+  }, [activeWorkspaceId, isWorkspaceModalOpen]);
 
   if (!isWorkspaceModalOpen) return null;
 
@@ -274,6 +288,50 @@ export const WorkspaceModal: React.FC = () => {
                   </div>
                 );
               })}
+            </div>
+          </div>
+
+          {/* 本地物理 Vault 磁盘目录与透明化同步 */}
+          <div className="p-3.5 bg-gray-50/80 dark:bg-gray-800/60 rounded-2xl border border-gray-200/80 dark:border-gray-700/60 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
+                <FolderSync className="w-3.5 h-3.5 text-sky-500" />
+                <span>当前宇宙物理 Vault 目录 (Local-First 存储)</span>
+              </span>
+              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+                透明文件 · 兼容 Git/网盘
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 p-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl font-mono text-[11px] text-gray-600 dark:text-gray-300">
+              <span className="truncate flex-1 select-all">{vaultPathState || '计算路径中...'}</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  const newPath = await setVaultPath(activeWorkspaceId);
+                  if (newPath) setVaultPathState(newPath);
+                }}
+                className="text-sky-600 dark:text-sky-400 hover:underline font-sans text-xs shrink-0 cursor-pointer"
+              >
+                更换目录
+              </button>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => revealVault(activeWorkspaceId)}
+                className="px-2.5 py-1 text-xs border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg text-gray-700 dark:text-gray-300 font-medium flex items-center gap-1 transition cursor-pointer"
+              >
+                <ExternalLink className="w-3 h-3 text-gray-400" />
+                <span>在访达中打开</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => syncVault(activeWorkspaceId)}
+                className="px-2.5 py-1 text-xs bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-medium flex items-center gap-1 shadow-xs transition cursor-pointer"
+              >
+                <HardDriveDownload className="w-3 h-3" />
+                <span>全量镜像同步至磁盘</span>
+              </button>
             </div>
           </div>
         </div>

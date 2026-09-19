@@ -96,10 +96,12 @@ export const OutlineSidebar: React.FC = () => {
 
   return (
     <aside className="w-full h-full border-r border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex flex-col select-none shrink-0 transition-all duration-200">
-      {/* 顶栏：macOS 避让红绿灯按钮 (pt-7) + 筑界 ArchiLore 品牌标识 + 作品空间切换胶囊 */}
-      <div className="pt-7 pb-2.5 px-3 border-b border-gray-200 dark:border-gray-800 relative bg-gray-50/60 dark:bg-gray-900/60 backdrop-blur-sm">
+      {/* 顶栏：macOS 避让红绿灯按钮 (pt-10) + 筑界 ArchiLore 品牌标识 + 作品空间切换胶囊 */}
+      <div className="pt-10 pb-2.5 px-3 border-b border-gray-200 dark:border-gray-800 relative bg-gray-50/60 dark:bg-gray-900/60 backdrop-blur-sm">
+        {/* 顶部交通灯避让与窗口拖拽安全区 */}
+        <div className="absolute top-0 left-0 right-0 h-8 app-drag-region pointer-events-auto" />
         {/* 第一层：筑界品牌标识 + 全局工具操作 */}
-        <div className="flex items-center justify-between gap-1 mb-2">
+        <div className="relative flex items-center justify-between gap-1 mb-2">
           <div className="flex items-center gap-2 app-drag-region select-none">
             <div className="w-6 h-6 rounded-lg bg-gradient-to-tr from-sky-500 via-indigo-500 to-purple-600 flex items-center justify-center text-white shadow-xs shrink-0">
               <Sparkles className="w-3.5 h-3.5" />

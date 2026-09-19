@@ -4,8 +4,18 @@
 
 import { app, BrowserWindow, shell } from 'electron';
 import { join } from 'path';
+import { existsSync } from 'fs';
 import { electronApp, optimizer, is } from '@electron-toolkit/utils';
 import { registerIpcHandlers } from './ipc/index.js';
+
+function getPreloadPath(): string {
+  const candidates = [
+    join(__dirname, '../preload/index.mjs'),
+    join(__dirname, '../preload/index.js'),
+    join(__dirname, '../preload/index.cjs'),
+  ];
+  return candidates.find((p) => existsSync(p)) || join(__dirname, '../preload/index.mjs');
+}
 
 function createWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
@@ -18,7 +28,7 @@ function createWindow(): BrowserWindow {
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 16, y: 16 },
     webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
+      preload: getPreloadPath(),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,

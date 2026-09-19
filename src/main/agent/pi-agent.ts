@@ -31,13 +31,14 @@ export function serializeAxioms(axioms: Axiom[], projectName: string): L0AxiomCo
       title: a.title,
       content: a.content,
       category: a.category,
+      scope: a.scope,
     }));
 
   const serialized = [
     `[WORLD_AXIOMS: ${projectName}]`,
     '// 以下公理为世界运行之最高绝对法则，任何情节、魔法/科技与人物言行绝不可逾越：',
     ...enabledAxioms.map(
-      (a, i) => `${i + 1}. [${a.category}] ${a.title}: ${a.content}`
+      (a, i) => `${i + 1}. [${a.scope === 'universe' ? '🌌 宇宙母体公理' : '📖 本篇专有公理'} · ${a.category}] ${a.title}: ${a.content}`
     ),
     '[/WORLD_AXIOMS]',
   ].join('\n');

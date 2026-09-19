@@ -12,6 +12,10 @@ export const IPC_CHANNELS = {
   WORKSPACE_CREATE: 'workspace:create',
   WORKSPACE_UPDATE: 'workspace:update',
   WORKSPACE_DELETE: 'workspace:delete',
+  WORKSPACE_GET_VAULT_PATH: 'workspace:get-vault-path',
+  WORKSPACE_SET_VAULT_PATH: 'workspace:set-vault-path',
+  WORKSPACE_REVEAL_VAULT: 'workspace:reveal-vault',
+  WORKSPACE_SYNC_VAULT: 'workspace:sync-vault',
 
   // ---- 项目管理 ----
   PROJECT_CREATE: 'project:create',
@@ -34,12 +38,14 @@ export const IPC_CHANNELS = {
   CHARACTER_UPDATE: 'character:update',
   CHARACTER_DELETE: 'character:delete',
   CHARACTER_SEARCH: 'character:search',
+  CHARACTER_TOGGLE_SCOPE: 'character:toggle-scope',
 
   // ---- 公理管理 ----
   AXIOM_LIST: 'axiom:list',
   AXIOM_CREATE: 'axiom:create',
   AXIOM_UPDATE: 'axiom:update',
   AXIOM_DELETE: 'axiom:delete',
+  AXIOM_TOGGLE_SCOPE: 'axiom:toggle-scope',
 
   // ---- 内容编辑 ----
   CONTENT_LOAD_BLOCKS: 'content:load-blocks',

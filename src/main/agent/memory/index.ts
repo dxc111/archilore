@@ -49,15 +49,20 @@ function estimateTokens(text: string): number {
 export function loadL0Context(projectId: string): L0AxiomContext {
   const db = getDatabase();
 
-  const project = db.prepare('SELECT name FROM projects WHERE id = ?').get(projectId) as
-    | { name: string }
-    | undefined;
+  const project = db
+    .prepare('SELECT name, workspace_id as workspaceId FROM projects WHERE id = ?')
+    .get(projectId) as { name: string; workspaceId: string } | undefined;
+
+  const wsId = project?.workspaceId || 'default';
 
   const axioms = db
     .prepare(
-      'SELECT id, title, content, category, enabled, created_at as createdAt FROM axioms WHERE project_id = ? AND enabled = 1 ORDER BY sort_order'
+      `SELECT id, project_id as projectId, workspace_id as workspaceId, scope, title, content, category, enabled, created_at as createdAt
+       FROM axioms
+       WHERE (project_id = ? OR (workspace_id = ? AND scope = 'universe')) AND enabled = 1
+       ORDER BY CASE WHEN scope = 'universe' THEN 0 ELSE 1 END, sort_order ASC`
     )
-    .all(projectId) as Axiom[];
+    .all(projectId, wsId) as Axiom[];
 
   return serializeAxioms(axioms, project?.name ?? 'Untitled');
 }

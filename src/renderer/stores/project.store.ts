@@ -30,7 +30,17 @@ interface ProjectState {
     workspaceId?: string
   ) => Promise<Project>;
   fetchCharacters: (projectId: string) => Promise<void>;
-  createAxiom: (title: string, content: string, category: string) => Promise<void>;
+  createAxiom: (
+    title: string,
+    content: string,
+    category: string,
+    scope?: 'universe' | 'project'
+  ) => Promise<void>;
+  toggleAxiomScope: (axiomId: string) => Promise<void>;
+  createCharacter: (
+    data: Partial<Character> & { scope?: 'universe' | 'project' }
+  ) => Promise<void>;
+  toggleCharacterScope: (characterId: string) => Promise<void>;
   setIsWizardOpen: (open: boolean) => void;
   setIsSettingsOpen: (open: boolean) => void;
 }
@@ -160,16 +170,23 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
   },
 
-  createAxiom: async (title: string, content: string, category: string) => {
+  createAxiom: async (
+    title: string,
+    content: string,
+    category: string,
+    scope: 'universe' | 'project' = 'project'
+  ) => {
     const { currentProject } = get();
     if (!currentProject) return;
 
     try {
       const newAxiom = await window.api.axiom.create({
         projectId: currentProject.id,
+        workspaceId: currentProject.workspaceId,
         title,
         content,
         category: category as any,
+        scope,
       });
       set({
         currentProject: {
@@ -179,6 +196,52 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       });
     } catch (err) {
       console.error('Failed to create axiom:', err);
+    }
+  },
+
+  toggleAxiomScope: async (axiomId: string) => {
+    const { currentProject } = get();
+    if (!currentProject) return;
+
+    try {
+      const updated = await window.api.axiom.toggleScope(axiomId);
+      set({
+        currentProject: {
+          ...currentProject,
+          axioms: (currentProject.axioms || []).map((a) => (a.id === axiomId ? updated : a)),
+        },
+      });
+    } catch (err) {
+      console.error('Failed to toggle axiom scope:', err);
+    }
+  },
+
+  createCharacter: async (data: Partial<Character> & { scope?: 'universe' | 'project' }) => {
+    const { currentProject } = get();
+    if (!currentProject) return;
+
+    try {
+      const newChar = await window.api.character.create({
+        ...data,
+        projectId: currentProject.id,
+        workspaceId: currentProject.workspaceId,
+      });
+      set({
+        characters: [...get().characters, newChar],
+      });
+    } catch (err) {
+      console.error('Failed to create character:', err);
+    }
+  },
+
+  toggleCharacterScope: async (characterId: string) => {
+    try {
+      const updated = await window.api.character.toggleScope(characterId);
+      set({
+        characters: get().characters.map((c) => (c.id === characterId ? updated : c)),
+      });
+    } catch (err) {
+      console.error('Failed to toggle character scope:', err);
     }
   },
 

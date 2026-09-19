@@ -59,6 +59,7 @@ function initializeSchema(db: Database.Database): void {
       color TEXT NOT NULL DEFAULT '#0ea5e9',
       icon TEXT NOT NULL DEFAULT 'Sparkles',
       is_default INTEGER NOT NULL DEFAULT 0,
+      vault_path TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -84,23 +85,30 @@ function initializeSchema(db: Database.Database): void {
     -- ============================================
     CREATE TABLE IF NOT EXISTS axioms (
       id TEXT PRIMARY KEY,
-      project_id TEXT NOT NULL,
+      project_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      scope TEXT NOT NULL DEFAULT 'project',
       title TEXT NOT NULL,
       content TEXT NOT NULL,
       category TEXT NOT NULL DEFAULT 'custom',
       enabled INTEGER NOT NULL DEFAULT 1,
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+      FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
     );
     CREATE INDEX IF NOT EXISTS idx_axioms_project ON axioms(project_id);
+    CREATE INDEX IF NOT EXISTS idx_axioms_workspace ON axioms(workspace_id);
+    CREATE INDEX IF NOT EXISTS idx_axioms_scope ON axioms(scope);
 
     -- ============================================
     -- 角色卡片表
     -- ============================================
     CREATE TABLE IF NOT EXISTS characters (
       id TEXT PRIMARY KEY,
-      project_id TEXT NOT NULL,
+      project_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      scope TEXT NOT NULL DEFAULT 'project',
       name TEXT NOT NULL,
       aliases TEXT NOT NULL DEFAULT '[]',
       role TEXT NOT NULL DEFAULT 'supporting',
@@ -117,9 +125,12 @@ function initializeSchema(db: Database.Database): void {
       voice_config TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+      FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
     );
     CREATE INDEX IF NOT EXISTS idx_characters_project ON characters(project_id);
+    CREATE INDEX IF NOT EXISTS idx_characters_workspace ON characters(workspace_id);
+    CREATE INDEX IF NOT EXISTS idx_characters_scope ON characters(scope);
 
     -- ============================================
     -- 角色关系表
@@ -358,6 +369,65 @@ function initializeSchema(db: Database.Database): void {
 
   try {
     db.exec(`CREATE INDEX IF NOT EXISTS idx_projects_workspace ON projects(workspace_id);`);
+  } catch {
+    // ignore
+  }
+
+  // 针对历史库平滑升级：工作区 vault_path 字段
+  try {
+    db.exec(`ALTER TABLE workspaces ADD COLUMN vault_path TEXT NOT NULL DEFAULT ''`);
+  } catch {
+    // ignore
+  }
+
+  // 针对历史库平滑升级：公理支持 workspace_id 与 scope
+  try {
+    db.exec(`ALTER TABLE axioms ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'default'`);
+  } catch {
+    // ignore
+  }
+  try {
+    db.exec(`ALTER TABLE axioms ADD COLUMN scope TEXT NOT NULL DEFAULT 'project'`);
+  } catch {
+    // ignore
+  }
+  try {
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_axioms_workspace ON axioms(workspace_id);`);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_axioms_scope ON axioms(scope);`);
+  } catch {
+    // ignore
+  }
+
+  // 针对历史库平滑升级：角色支持 workspace_id 与 scope
+  try {
+    db.exec(`ALTER TABLE characters ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'default'`);
+  } catch {
+    // ignore
+  }
+  try {
+    db.exec(`ALTER TABLE characters ADD COLUMN scope TEXT NOT NULL DEFAULT 'project'`);
+  } catch {
+    // ignore
+  }
+  try {
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_characters_workspace ON characters(workspace_id);`);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_characters_scope ON characters(scope);`);
+  } catch {
+    // ignore
+  }
+
+  // 同步历史数据：让已有关联项目的公理和角色自动同步其项目的 workspace_id
+  try {
+    db.exec(`
+      UPDATE axioms
+      SET workspace_id = (SELECT workspace_id FROM projects WHERE projects.id = axioms.project_id)
+      WHERE project_id IS NOT NULL AND project_id IN (SELECT id FROM projects);
+    `);
+    db.exec(`
+      UPDATE characters
+      SET workspace_id = (SELECT workspace_id FROM projects WHERE projects.id = characters.project_id)
+      WHERE project_id IS NOT NULL AND project_id IN (SELECT id FROM projects);
+    `);
   } catch {
     // ignore
   }

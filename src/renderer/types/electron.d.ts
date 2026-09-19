@@ -15,6 +15,12 @@ export interface WindowApi {
     create: (data: Partial<Workspace>) => Promise<Workspace>;
     update: (data: Partial<Workspace> & { id: string }) => Promise<Workspace>;
     delete: (id: string) => Promise<{ success: boolean }>;
+    getVaultPath: (workspaceId: string) => Promise<string>;
+    setVaultPath: (workspaceId: string, customPath?: string) => Promise<string | null>;
+    revealVault: (workspaceId: string) => Promise<string>;
+    syncVault: (
+      workspaceId: string
+    ) => Promise<{ success: boolean; path: string; filesCount: number }>;
   };
   project: {
     create: (data: Partial<Project> & { workspaceId?: string }) => Promise<Project>;
@@ -32,16 +38,18 @@ export interface WindowApi {
   };
   character: {
     list: (projectId: string) => Promise<Character[]>;
-    create: (data: Partial<Character>) => Promise<Character>;
+    create: (data: Partial<Character> & { workspaceId?: string; scope?: string }) => Promise<Character>;
     update: (data: Partial<Character> & { id: string }) => Promise<Character>;
     delete: (id: string) => Promise<{ success: boolean }>;
     search: (query: string) => Promise<Character[]>;
+    toggleScope: (id: string) => Promise<Character>;
   };
   axiom: {
     list: (projectId: string) => Promise<Axiom[]>;
-    create: (data: Partial<Axiom> & { projectId: string }) => Promise<Axiom>;
+    create: (data: Partial<Axiom> & { projectId?: string; workspaceId?: string; scope?: string }) => Promise<Axiom>;
     update: (data: Partial<Axiom> & { id: string }) => Promise<Axiom>;
     delete: (id: string) => Promise<{ success: boolean }>;
+    toggleScope: (id: string) => Promise<Axiom>;
   };
   content: {
     loadBlocks: (projectId: string, nodeId: string) => Promise<ContentBlock[]>;

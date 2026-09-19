@@ -182,9 +182,11 @@ export const DailyGoalPopover: React.FC<DailyGoalPopoverProps> = ({ isOpen, onCl
                   value={customValue}
                   onChange={(e) => setCustomValue(e.target.value)}
                   placeholder="自定义字数..."
-                  className="w-full px-2.5 py-1.5 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:ring-1 focus:ring-sky-500 font-mono"
+                  className="w-full pl-2.5 pr-7 py-1.5 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:ring-1 focus:ring-sky-500 font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
-                <span className="absolute right-2.5 top-1.5 text-[10px] text-gray-400">字</span>
+                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-gray-400 pointer-events-none select-none">
+                  字
+                </span>
               </div>
               <button
                 type="submit"

@@ -162,6 +162,10 @@ export const SettingsModal: React.FC = () => {
   const targetModel = isCustomModel ? customModelText.trim() : selectedModel;
 
   const handleSaveConfig = async () => {
+    if (!window?.api?.byok) {
+      showToast('桌面端核心安全桥接 (Electron Preload) 未就绪，请重启应用', 'error');
+      return;
+    }
     try {
       if (inputKey.trim()) {
         await window.api.byok.saveKey(selectedProvider, inputKey.trim());

@@ -15,6 +15,14 @@ contextBridge.exposeInMainWorld('api', {
     create: (data: unknown) => ipcRenderer.invoke('workspace:create', data),
     update: (data: unknown) => ipcRenderer.invoke('workspace:update', data),
     delete: (id: string) => ipcRenderer.invoke('workspace:delete', id),
+    getVaultPath: (workspaceId: string) =>
+      ipcRenderer.invoke('workspace:get-vault-path', workspaceId),
+    setVaultPath: (workspaceId: string, customPath?: string) =>
+      ipcRenderer.invoke('workspace:set-vault-path', { workspaceId, customPath }),
+    revealVault: (workspaceId: string) =>
+      ipcRenderer.invoke('workspace:reveal-vault', workspaceId),
+    syncVault: (workspaceId: string) =>
+      ipcRenderer.invoke('workspace:sync-vault', workspaceId),
   },
 
   // ---- 项目管理 ----
@@ -42,6 +50,7 @@ contextBridge.exposeInMainWorld('api', {
     update: (data: unknown) => ipcRenderer.invoke('character:update', data),
     delete: (id: string) => ipcRenderer.invoke('character:delete', id),
     search: (query: string) => ipcRenderer.invoke('character:search', query),
+    toggleScope: (id: string) => ipcRenderer.invoke('character:toggle-scope', id),
   },
 
   // ---- 公理 ----
@@ -50,6 +59,7 @@ contextBridge.exposeInMainWorld('api', {
     create: (data: unknown) => ipcRenderer.invoke('axiom:create', data),
     update: (data: unknown) => ipcRenderer.invoke('axiom:update', data),
     delete: (id: string) => ipcRenderer.invoke('axiom:delete', id),
+    toggleScope: (id: string) => ipcRenderer.invoke('axiom:toggle-scope', id),
   },
 
   // ---- 内容 ----

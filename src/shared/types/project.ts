@@ -14,6 +14,8 @@ export interface Workspace {
   color?: string;
   icon?: string;
   isDefault?: boolean;
+  /** 本地文件系统映射 Vault 路径 (Phase 2 透明文件夹) */
+  vaultPath?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -56,6 +58,12 @@ export type ProjectTemplate =
  */
 export interface Axiom {
   id: string;
+  /** 所属项目 ID */
+  projectId?: string;
+  /** 所属 IP 宇宙 ID */
+  workspaceId?: string;
+  /** 作用域范围: universe (宇宙全局共享) | project (单部作品专属) */
+  scope?: 'universe' | 'project';
   /** 公理标题 */
   title: string;
   /** 公理详细描述 */
