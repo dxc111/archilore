@@ -92,19 +92,24 @@ export const OutlineSidebar: React.FC = () => {
 
   return (
     <aside className="w-full h-full border-r border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex flex-col select-none shrink-0 transition-all duration-200">
-      {/* 顶栏：macOS 避让红绿灯按钮 (pt-7) + 窗口拖拽区域 */}
-      <div className="pt-7 pb-2.5 px-3 border-b border-gray-200 dark:border-gray-800 relative app-drag-region bg-gray-50/50 dark:bg-gray-900/50">
-        <div className="flex items-center justify-between gap-1">
-          <button
-            onClick={() => setIsProjectDropdownOpen(!isProjectDropdownOpen)}
-            className="app-no-drag flex items-center gap-1.5 text-left font-bold text-sm truncate hover:opacity-80 transition flex-1 min-w-0 mr-1"
-          >
-            <Building2 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-            <span className="truncate">
-              {currentProject ? currentProject.name : '作品档案库'}
-            </span>
-            <ChevronDown className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-          </button>
+      {/* 顶栏：macOS 避让红绿灯按钮 (pt-7) + 筑界 ArchiLore 品牌标识 + 作品空间切换胶囊 */}
+      <div className="pt-7 pb-2.5 px-3 border-b border-gray-200 dark:border-gray-800 relative bg-gray-50/60 dark:bg-gray-900/60 backdrop-blur-sm">
+        {/* 第一层：筑界品牌标识 + 全局工具操作 */}
+        <div className="flex items-center justify-between gap-1 mb-2">
+          <div className="flex items-center gap-2 app-drag-region select-none">
+            <div className="w-6 h-6 rounded-lg bg-gradient-to-tr from-sky-500 via-indigo-500 to-purple-600 flex items-center justify-center text-white shadow-xs shrink-0">
+              <Sparkles className="w-3.5 h-3.5" />
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-extrabold text-sm tracking-tight text-gray-900 dark:text-gray-100 font-sans">
+                筑界
+              </span>
+              <span className="text-[11px] font-semibold text-sky-600 dark:text-sky-400 font-mono tracking-wide">
+                ArchiLore
+              </span>
+            </div>
+          </div>
+
           <div className="flex items-center gap-0.5 app-no-drag shrink-0">
             {currentProject && (
               <Tooltip content="世界观与关系图谱" side="bottom">
@@ -116,7 +121,7 @@ export const OutlineSidebar: React.FC = () => {
                 </button>
               </Tooltip>
             )}
-            <Tooltip content="一句话创世向导" side="bottom">
+            <Tooltip content="一句话智能创世向导" side="bottom">
               <button
                 onClick={() => setIsWizardOpen(true)}
                 className="p-1.5 text-gray-400 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 rounded-lg transition"
@@ -124,7 +129,7 @@ export const OutlineSidebar: React.FC = () => {
                 <Sparkles className="w-3.5 h-3.5" />
               </button>
             </Tooltip>
-            <Tooltip content="收起侧边栏" shortcut="⌘+Shift+L" side="bottom">
+            <Tooltip content="收起大纲侧栏" shortcut="⌘+Shift+L" side="bottom">
               <button
                 onClick={toggleLeftSidebar}
                 className="p-1.5 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition"
@@ -135,66 +140,112 @@ export const OutlineSidebar: React.FC = () => {
           </div>
         </div>
 
-        {/* 项目切换下拉浮窗 */}
-        <AnimatePresence>
-          {isProjectDropdownOpen && (
-            <motion.div
-              initial={{ opacity: 0, y: -4, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -4, scale: 0.98 }}
-              transition={{ duration: 0.12 }}
-              className="app-no-drag absolute left-3 right-3 top-16 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl z-30 p-1.5 space-y-1"
-            >
-              {currentProject && (
-                <button
-                  onClick={() => {
-                    useProjectStore.setState({ currentProject: null });
-                    setIsProjectDropdownOpen(false);
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 text-xs text-sky-600 dark:text-sky-400 font-medium hover:bg-sky-50 dark:hover:bg-sky-950/40 rounded-lg flex items-center gap-1.5 border-b border-gray-100 dark:border-gray-700/80 mb-1 pb-1.5"
-                >
-                  <Home className="w-3.5 h-3.5" />
-                  <span>返回欢迎与创世中心</span>
-                </button>
+        {/* 第二层：作品空间切换胶囊 (Project Selector Pill) */}
+        <div className="relative app-no-drag">
+          <button
+            onClick={() => setIsProjectDropdownOpen(!isProjectDropdownOpen)}
+            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-white dark:bg-gray-800/90 border border-gray-200/90 dark:border-gray-700/80 hover:border-sky-400 dark:hover:border-sky-500/80 shadow-2xs transition group text-left cursor-pointer"
+          >
+            <div className="flex items-center gap-2 truncate min-w-0">
+              <BookOpen className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+              <span className="text-xs font-semibold text-gray-800 dark:text-gray-200 truncate">
+                {currentProject ? currentProject.name : '作品档案库'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {currentProject ? (
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/80 text-sky-600 dark:text-sky-400 font-medium">
+                  创作中
+                </span>
+              ) : (
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-500 font-medium">
+                  {projects.length} 部作品
+                </span>
               )}
-              <div className="text-[10px] uppercase font-semibold tracking-wider text-gray-400 px-2 py-1 flex items-center justify-between">
-                <span>历史作品库</span>
-                <span className="text-[9px] font-normal">{projects.length} 部</span>
-              </div>
-              {projects.map((p) => (
-                <button
-                  key={p.id}
-                  onClick={() => {
-                    openProject(p.id).then(() => useOutlineStore.getState().loadOutline(p.id));
-                    setIsProjectDropdownOpen(false);
-                  }}
-                  className={`w-full text-left px-2.5 py-1.5 text-xs rounded-lg truncate transition flex items-center justify-between ${
-                    currentProject?.id === p.id
-                      ? 'bg-sky-500 text-white font-medium'
-                      : 'hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200'
-                  }`}
-                >
-                  <span className="truncate">{p.name}</span>
-                </button>
-              ))}
-              {projects.length === 0 && (
-                <div className="text-xs text-gray-400 px-2 py-2 text-center">暂无历史项目</div>
-              )}
-              <div className="border-t border-gray-100 dark:border-gray-700 pt-1 mt-1">
-                <button
-                  onClick={() => {
-                    useProjectStore.getState().createBlankProject('未命名小说', 'novel');
-                    setIsProjectDropdownOpen(false);
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 text-xs text-sky-600 dark:text-sky-400 font-medium hover:bg-sky-50 dark:hover:bg-sky-950 rounded-lg flex items-center gap-1.5"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>新建空白作品</span>
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-gray-400 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-transform ${
+                  isProjectDropdownOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </div>
+          </button>
+
+          {/* 项目切换下拉浮窗 */}
+          <AnimatePresence>
+            {isProjectDropdownOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -4, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                transition={{ duration: 0.12 }}
+                className="absolute left-0 right-0 top-10 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-2xl z-40 p-1.5 space-y-1"
+              >
+                {currentProject && (
+                  <button
+                    onClick={() => {
+                      useProjectStore.setState({ currentProject: null });
+                      setIsProjectDropdownOpen(false);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 text-xs text-sky-600 dark:text-sky-400 font-medium hover:bg-sky-50 dark:hover:bg-sky-950/40 rounded-lg flex items-center gap-1.5 border-b border-gray-100 dark:border-gray-700/80 mb-1 pb-1.5"
+                  >
+                    <Home className="w-3.5 h-3.5" />
+                    <span>返回欢迎与创世中心</span>
+                  </button>
+                )}
+                <div className="text-[10px] uppercase font-semibold tracking-wider text-gray-400 px-2 py-1 flex items-center justify-between">
+                  <span>作品列表 (Projects)</span>
+                  <span className="text-[9px] font-normal">{projects.length} 部</span>
+                </div>
+                <div className="max-h-56 overflow-y-auto space-y-0.5">
+                  {projects.map((p) => (
+                    <button
+                      key={p.id}
+                      onClick={() => {
+                        openProject(p.id).then(() => useOutlineStore.getState().loadOutline(p.id));
+                        setIsProjectDropdownOpen(false);
+                      }}
+                      className={`w-full text-left px-2.5 py-1.5 text-xs rounded-lg truncate transition flex items-center justify-between ${
+                        currentProject?.id === p.id
+                          ? 'bg-sky-500 text-white font-medium'
+                          : 'hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200'
+                      }`}
+                    >
+                      <span className="truncate">{p.name}</span>
+                      {currentProject?.id === p.id && (
+                        <span className="text-[9px] opacity-80 shrink-0">当前</span>
+                      )}
+                    </button>
+                  ))}
+                  {projects.length === 0 && (
+                    <div className="text-xs text-gray-400 px-2 py-3 text-center">暂无历史作品</div>
+                  )}
+                </div>
+                <div className="border-t border-gray-100 dark:border-gray-700 pt-1 mt-1 space-y-0.5">
+                  <button
+                    onClick={() => {
+                      useProjectStore.getState().createBlankProject('未命名小说', 'novel');
+                      setIsProjectDropdownOpen(false);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 text-xs text-sky-600 dark:text-sky-400 font-medium hover:bg-sky-50 dark:hover:bg-sky-950 rounded-lg flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>新建空白作品</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setIsProjectDropdownOpen(false);
+                      setIsWizardOpen(true);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 text-xs text-purple-600 dark:text-purple-400 font-medium hover:bg-purple-50 dark:hover:bg-purple-950/40 rounded-lg flex items-center gap-1.5"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>✨ AI 一句话创世</span>
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
 
       {!currentProject ? (

@@ -156,14 +156,14 @@ export const PiAgentPanel: React.FC = () => {
   }, [messages, isGenerating]);
 
   const handleSendMessage = async () => {
-    if (!inputText.trim() || !currentProject) return;
+    if (!inputText.trim()) return;
     const prompt = inputText.trim();
     setInputText('');
-    await generateCowrite(currentProject.id, activeNode?.id || '', prompt);
+    await generateCowrite(currentProject?.id || '', activeNode?.id || '', prompt);
   };
 
   const handleRegenerate = async (msgIndex: number) => {
-    if (!currentProject || isGenerating) return;
+    if (isGenerating) return;
     let prevUserPrompt = '';
     for (let i = msgIndex - 1; i >= 0; i--) {
       if (messages[i]?.role === 'user') {
@@ -173,7 +173,7 @@ export const PiAgentPanel: React.FC = () => {
     }
     const promptToUse = prevUserPrompt || '请基于前文剧情，换一个角度重新推演接下来的发展';
     showToast('正在重新推演剧情分支...', 'info');
-    await generateCowrite(currentProject.id, activeNode?.id || '', promptToUse);
+    await generateCowrite(currentProject?.id || '', activeNode?.id || '', promptToUse);
   };
 
   const handleCreateAxiom = async () => {
@@ -390,6 +390,34 @@ export const PiAgentPanel: React.FC = () => {
           </AnimatePresence>
 
           <div className="flex-1 overflow-y-auto p-3 space-y-3.5">
+            {/* 未打开作品时的灵感导引卡片 */}
+            {!currentProject && (
+              <div className="p-3 bg-sky-50/80 dark:bg-sky-950/40 border border-sky-200/70 dark:border-sky-800/60 rounded-2xl space-y-2 mb-2 shadow-xs">
+                <div className="flex items-center gap-1.5 text-sky-700 dark:text-sky-300 font-bold text-xs">
+                  <Sparkles className="w-3.5 h-3.5 text-sky-500" />
+                  <span>筑界伴写 · 随身创世智囊已就绪</span>
+                </div>
+                <p className="text-[11px] text-gray-600 dark:text-gray-400 leading-relaxed">
+                  当前处于大厅自由构思模式。你可以直接向我咨询题材脑洞、世界观公理或设定体系，随时开启全新篇章：
+                </p>
+                <div className="flex items-center gap-1.5 pt-1">
+                  <button
+                    onClick={() => useProjectStore.getState().setIsWizardOpen(true)}
+                    className="px-2.5 py-1 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-[10px] font-semibold flex items-center gap-1 shadow-xs transition"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>一句话智能创世</span>
+                  </button>
+                  <button
+                    onClick={() => useProjectStore.getState().createBlankProject('未命名小说', 'novel')}
+                    className="px-2.5 py-1 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 rounded-lg text-[10px] font-medium transition"
+                  >
+                    + 新建空白作品
+                  </button>
+                </div>
+              </div>
+            )}
+
             {messages.map((m) => (
               <div
                 key={m.id}
@@ -407,17 +435,28 @@ export const PiAgentPanel: React.FC = () => {
                   {m.content}
                 </div>
 
-                {/* Assistant 消息操作栏：采纳插入 + 复制 + 重新推演 */}
+                {/* Assistant 消息操作栏：采纳插入/以此创世 + 复制 + 重新推演 */}
                 {m.role === 'assistant' && m.id !== 'init' && (
                   <div className="flex items-center gap-2 mt-1.5 px-1 text-[11px] text-gray-400">
-                    <button
-                      onClick={() => handleInsertProse(m.content)}
-                      className="hover:text-sky-600 dark:hover:text-sky-400 flex items-center gap-1 transition font-medium"
-                      title="插入到当前光标所在正文位置"
-                    >
-                      <ArrowDownToLine className="w-3 h-3" />
-                      <span>插入正文</span>
-                    </button>
+                    {currentProject ? (
+                      <button
+                        onClick={() => handleInsertProse(m.content)}
+                        className="hover:text-sky-600 dark:hover:text-sky-400 flex items-center gap-1 transition font-medium text-sky-600 dark:text-sky-400"
+                        title="插入到当前光标所在正文位置"
+                      >
+                        <ArrowDownToLine className="w-3 h-3" />
+                        <span>插入正文</span>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => useProjectStore.getState().setIsWizardOpen(true)}
+                        className="hover:text-sky-600 dark:hover:text-sky-400 flex items-center gap-1 transition font-medium text-sky-600 dark:text-sky-400"
+                        title="基于此灵感开启一句话创世向导"
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        <span>以此创世</span>
+                      </button>
+                    )}
                     <span>·</span>
                     <button
                       onClick={() => handleCopy(m.id, m.content)}
@@ -509,18 +548,34 @@ export const PiAgentPanel: React.FC = () => {
       {/* Tab 2: L0 世界观绝对公理 */}
       {activeTab === 'axioms' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
-          <div className="flex justify-between items-center">
-            <span className="text-gray-400 text-[11px] uppercase font-semibold">
-              L0 绝对法则 (Prompt Caching 命中)
-            </span>
-            <button
-              onClick={() => setIsAddingAxiom(!isAddingAxiom)}
-              className="text-sky-600 font-bold hover:underline text-xs flex items-center gap-1"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>新增</span>
-            </button>
-          </div>
+          {!currentProject ? (
+            <div className="p-8 text-center text-gray-400 space-y-3">
+              <ScrollText className="w-10 h-10 text-sky-500 mx-auto opacity-70" />
+              <p className="font-semibold text-gray-700 dark:text-gray-300 text-xs">未绑定具体作品公理库</p>
+              <p className="text-[11px] text-gray-500 leading-relaxed">
+                L0 绝对法则用于制约大模型幻想与战力崩坏。请先在左侧作品库选择或新建一部作品。
+              </p>
+              <button
+                onClick={() => useProjectStore.getState().createBlankProject('未命名小说', 'novel')}
+                className="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold shadow-xs transition"
+              >
+                新建空白作品
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="flex justify-between items-center">
+                <span className="text-gray-400 text-[11px] uppercase font-semibold">
+                  L0 绝对法则 (Prompt Caching 命中)
+                </span>
+                <button
+                  onClick={() => setIsAddingAxiom(!isAddingAxiom)}
+                  className="text-sky-600 font-bold hover:underline text-xs flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>新增</span>
+                </button>
+              </div>
 
           {/* 公理搜索与分类过滤 */}
           <div className="space-y-1.5 pb-1">
@@ -650,15 +705,27 @@ export const PiAgentPanel: React.FC = () => {
           ) : (
             <div className="text-center text-gray-400 p-6">暂无公理设定</div>
           )}
+            </>
+          )}
         </div>
       )}
 
       {/* Tab 3: 角色卡片 */}
       {activeTab === 'characters' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
-          <div className="text-gray-400 text-[11px] uppercase font-semibold">
-            出场人物档案 (L1 知识图谱)
-          </div>
+          {!currentProject ? (
+            <div className="p-8 text-center text-gray-400 space-y-3">
+              <Users className="w-10 h-10 text-sky-500 mx-auto opacity-70" />
+              <p className="font-semibold text-gray-700 dark:text-gray-300 text-xs">未绑定角色档案库</p>
+              <p className="text-[11px] text-gray-500 leading-relaxed">
+                角色档案支撑在场人物动态上下文注入与视觉生图 Prompt 锚点。进入作品后即可管理。
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="text-gray-400 text-[11px] uppercase font-semibold">
+                出场人物档案 (L1 知识图谱)
+              </div>
           {characters.map((char) => (
             <div
               key={char.id}
@@ -722,26 +789,38 @@ export const PiAgentPanel: React.FC = () => {
           {characters.length === 0 && (
             <div className="text-center text-gray-400 p-6">暂无角色卡片</div>
           )}
+            </>
+          )}
         </div>
       )}
 
       {/* Tab 4: 设定一致性审计报告 */}
       {activeTab === 'audit' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
-          <div className="flex justify-between items-center">
-            <span className="text-gray-400 text-[11px] uppercase font-semibold">
-              一致性冲突排查报告
-            </span>
-            {violations.length > 0 && (
-              <button
-                onClick={handleClearViolations}
-                className="text-gray-400 hover:text-rose-500 text-[11px] flex items-center gap-1 transition"
-              >
-                <Trash2 className="w-3 h-3" />
-                <span>清除报告</span>
-              </button>
-            )}
-          </div>
+          {!currentProject ? (
+            <div className="p-8 text-center text-gray-400 space-y-3">
+              <ShieldCheck className="w-10 h-10 text-emerald-500 mx-auto opacity-70" />
+              <p className="font-semibold text-gray-700 dark:text-gray-300 text-xs">设定一致性审计就绪</p>
+              <p className="text-[11px] text-gray-500 leading-relaxed">
+                当前处于大厅模式。进入具体作品编辑时，Pi Agent 将实时扫描章节正文并拦截冲突设定。
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="flex justify-between items-center">
+                <span className="text-gray-400 text-[11px] uppercase font-semibold">
+                  一致性冲突排查报告
+                </span>
+                {violations.length > 0 && (
+                  <button
+                    onClick={handleClearViolations}
+                    className="text-gray-400 hover:text-rose-500 text-[11px] flex items-center gap-1 transition"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>清除报告</span>
+                  </button>
+                )}
+              </div>
 
           {violations.length === 0 ? (
             <div className="p-8 text-center text-gray-400 space-y-2">
@@ -782,6 +861,8 @@ export const PiAgentPanel: React.FC = () => {
                 </div>
               </div>
             ))
+          )}
+            </>
           )}
         </div>
       )}

@@ -3,7 +3,7 @@
 // 展示今日字数达成率、全书进度、存盘状态与专注模式快捷控制
 // ============================================================================
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   PanelLeft,
   Target,
@@ -22,6 +22,7 @@ import { useOutlineStore } from '../../stores/outline.store';
 import { useEditorStore } from '../../stores/editor.store';
 import { useUIStore } from '../../stores/ui.store';
 import { Tooltip } from './Tooltip';
+import { DailyGoalPopover } from './DailyGoalPopover';
 
 export const StatusBar: React.FC = () => {
   const { currentProject, setIsSettingsOpen } = useProjectStore();
@@ -38,19 +39,14 @@ export const StatusBar: React.FC = () => {
     toggleGraphModal,
   } = useUIStore();
 
+  const [isGoalPopoverOpen, setIsGoalPopoverOpen] = useState(false);
+
   const totalWords = roots.reduce((acc, r) => acc + (r.wordCount || 0), 0);
   const target = dailyTarget || 4000;
   const progressPercent = Math.min(100, Math.round((todayWordCount / target) * 100));
 
-  const handleEditTarget = () => {
-    const input = prompt('设置今日写作目标字数 (例如 3000 或 5000):', String(target));
-    if (input && !isNaN(Number(input)) && Number(input) > 0) {
-      setDailyTarget(Number(input));
-    }
-  };
-
   return (
-    <footer className="h-7 border-t border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95 backdrop-blur-md px-3 text-[11px] text-gray-500 dark:text-gray-400 flex items-center justify-between select-none z-20 shrink-0">
+    <footer className="h-7 border-t border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95 backdrop-blur-md px-3 text-[11px] text-gray-500 dark:text-gray-400 flex items-center justify-between select-none z-20 shrink-0 relative">
       {/* 左侧：侧边栏切换 + 章节导航信息 */}
       <div className="flex items-center gap-2 truncate">
         <Tooltip content={isLeftSidebarOpen ? "收起大纲树" : "展开大纲树"} shortcut="⌘+Shift+L" side="top">
@@ -90,8 +86,12 @@ export const StatusBar: React.FC = () => {
       <div className="flex items-center gap-2">
         <Tooltip content="点击调整今日目标字数" side="top">
           <button
-            onClick={handleEditTarget}
-            className="hover:underline flex items-center gap-1.5 transition text-gray-600 dark:text-gray-300"
+            onClick={() => setIsGoalPopoverOpen(!isGoalPopoverOpen)}
+            className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md transition cursor-pointer ${
+              isGoalPopoverOpen
+                ? 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400 font-semibold ring-1 ring-sky-300 dark:ring-sky-700'
+                : 'hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300'
+            }`}
           >
             <Target className="w-3.5 h-3.5 text-sky-500" />
             <span>今日目标:</span>
@@ -208,6 +208,12 @@ export const StatusBar: React.FC = () => {
           </button>
         </Tooltip>
       </div>
+
+      {/* 今日目标调整浮窗 */}
+      <DailyGoalPopover
+        isOpen={isGoalPopoverOpen}
+        onClose={() => setIsGoalPopoverOpen(false)}
+      />
     </footer>
   );
 };

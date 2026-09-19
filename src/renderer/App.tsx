@@ -130,7 +130,7 @@ export default function App(): React.JSX.Element {
         </main>
 
         {/* 拖拽调宽器：右侧栏 */}
-        {currentProject && isRightSidebarOpen && (
+        {isRightSidebarOpen && (
           <PanelResizer
             side="right"
             currentWidth={rightSidebarWidth}
@@ -141,15 +141,13 @@ export default function App(): React.JSX.Element {
           />
         )}
 
-        {/* 3. 右侧栏：Pi Agent 伴写助手 (仅在有具体作品时激活展示，支持鼠标拖拽调宽) */}
-        {currentProject && (
-          <div
-            style={{ width: isRightSidebarOpen ? rightSidebarWidth : 0 }}
-            className="h-full overflow-hidden flex-shrink-0 relative transition-[width] duration-75"
-          >
-            <PiAgentPanel />
-          </div>
-        )}
+        {/* 3. 右侧栏：Pi Agent 伴写助手 (支持鼠标拖拽调宽，全局随身可用) */}
+        <div
+          style={{ width: isRightSidebarOpen ? rightSidebarWidth : 0 }}
+          className="h-full overflow-hidden flex-shrink-0 relative transition-[width] duration-75"
+        >
+          <PiAgentPanel />
+        </div>
       </div>
 
       {/* 底部常驻状态栏 */}

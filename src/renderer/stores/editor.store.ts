@@ -24,6 +24,18 @@ interface EditorState {
   setDailyTarget: (target: number) => void;
 }
 
+const getInitialDailyTarget = (): number => {
+  try {
+    const val = localStorage.getItem('archilore_daily_target');
+    if (val && !isNaN(Number(val)) && Number(val) > 0) {
+      return Number(val);
+    }
+  } catch {
+    // ignore
+  }
+  return 4000;
+};
+
 export const useEditorStore = create<EditorState>((set, get) => ({
   blocks: [],
   isSaving: false,
@@ -31,7 +43,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   lastSavedAt: null,
   totalWordCount: 0,
   todayWordCount: 1250, // 初始示例字数
-  dailyTarget: 4000,
+  dailyTarget: getInitialDailyTarget(),
 
   insertHandler: null,
   registerInsertHandler: (fn) => set({ insertHandler: fn }),
@@ -75,5 +87,12 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   setBlocks: (blocks: ContentBlock[]) => set({ blocks }),
-  setDailyTarget: (target: number) => set({ dailyTarget: target }),
+  setDailyTarget: (target: number) => {
+    try {
+      localStorage.setItem('archilore_daily_target', String(target));
+    } catch {
+      // ignore
+    }
+    set({ dailyTarget: target });
+  },
 }));
