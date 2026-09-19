@@ -1,0 +1,157 @@
+// ============================================================================
+// ArchiLore — 出版物导出弹窗 (Export Modal)
+// 支持 EPUB 电子书与 TXT 纯文本一键排版导出
+// ============================================================================
+
+import React, { useState } from 'react';
+import { useProjectStore } from '../../stores/project.store';
+
+interface ExportModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => {
+  const { currentProject } = useProjectStore();
+  const [format, setFormat] = useState<'epub' | 'txt'>('epub');
+  const [author, setAuthor] = useState('筑界作者');
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportResult, setExportResult] = useState<{ path: string; words: number } | null>(null);
+
+  if (!isOpen || !currentProject) return null;
+
+  const handleExport = async () => {
+    setIsExporting(true);
+    setExportResult(null);
+
+    try {
+      // 允许用户自选保存路径
+      const filters =
+        format === 'epub'
+          ? [{ name: 'EPUB 电子书', extensions: ['epub'] }]
+          : [{ name: 'TXT 纯文本', extensions: ['txt'] }];
+
+      const chosenPath = (await window.api.dialog.saveFile({
+        title: `导出 ${currentProject.name}`,
+        defaultPath: `${currentProject.name}.${format}`,
+        filters,
+      })) as string | null;
+
+      const res = (await window.api.export.start({
+        projectId: currentProject.id,
+        format,
+        outputPath: chosenPath || undefined,
+        author,
+      })) as { success: boolean; outputPath: string; totalWords: number };
+
+      if (res.success) {
+        setExportResult({ path: res.outputPath, words: res.totalWords });
+      }
+    } catch (err) {
+      alert(`导出失败: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 text-xs">
+      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+        <div className="p-5 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center">
+          <div>
+            <h2 className="text-base font-bold flex items-center gap-2">
+              <span>📚</span> 出版物与成品导出
+            </h2>
+            <p className="text-[11px] text-gray-500 mt-0.5">
+              将【{currentProject.name}】按工业级标准导出为成品文件
+            </p>
+          </div>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-base">
+            ✕
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          {/* 格式选择 */}
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+              导出格式
+            </label>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setFormat('epub')}
+                className={`p-3 rounded-xl border text-left transition ${
+                  format === 'epub'
+                    ? 'border-sky-500 bg-sky-50/50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 ring-2 ring-sky-500/20'
+                    : 'border-gray-200 dark:border-gray-800 hover:bg-gray-50'
+                }`}
+              >
+                <div className="font-bold text-sm">📱 EPUB 电子书</div>
+                <div className="text-[10px] text-gray-400 mt-1">
+                  EPUB 3.0 标准、移动端阅读器 & 微信读书兼容
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFormat('txt')}
+                className={`p-3 rounded-xl border text-left transition ${
+                  format === 'txt'
+                    ? 'border-sky-500 bg-sky-50/50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 ring-2 ring-sky-500/20'
+                    : 'border-gray-200 dark:border-gray-800 hover:bg-gray-50'
+                }`}
+              >
+                <div className="font-bold text-sm">📄 TXT 纯文本</div>
+                <div className="text-[10px] text-gray-400 mt-1">
+                  UTF-8 纯文本、包含目录与世界观法则附录
+                </div>
+              </button>
+            </div>
+          </div>
+
+          {/* 作者设定 */}
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+              署名作者
+            </label>
+            <input
+              type="text"
+              value={author}
+              onChange={(e) => setAuthor(e.target.value)}
+              className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none"
+            />
+          </div>
+
+          {exportResult && (
+            <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl space-y-1">
+              <div className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                <span>✓</span>
+                <span>导出成功！(共计约 {exportResult.words} 字)</span>
+              </div>
+              <div className="text-[10px] text-gray-500 break-all font-mono">
+                路径: {exportResult.path}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="p-4 bg-gray-50 dark:bg-gray-800/40 border-t border-gray-100 dark:border-gray-800 flex justify-end gap-2">
+          <button
+            onClick={onClose}
+            className="px-4 py-1.5 text-gray-600 dark:text-gray-300 hover:bg-gray-200/60 rounded-lg"
+          >
+            关闭
+          </button>
+          <button
+            onClick={handleExport}
+            disabled={isExporting}
+            className="px-5 py-1.5 font-semibold text-white bg-sky-600 hover:bg-sky-500 disabled:opacity-50 rounded-lg shadow-sm transition flex items-center gap-1.5"
+          >
+            {isExporting ? '正在生成出版物...' : '📥 立即导出'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

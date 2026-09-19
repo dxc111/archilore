@@ -2,10 +2,13 @@
 // ArchiLore — IPC Handlers 统一注册
 // ============================================================================
 
-import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, dialog, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
 import { getDatabase } from '../storage/database.js';
 import { loadBlocks, saveBlocks } from '../storage/block-store.js';
+import { getProjectAssetDir } from '../storage/asset-cache.js';
+import { exportToTxt } from '../export/txt.js';
+import { exportToEpub } from '../export/epub.js';
 import {
   saveApiKey,
   getConfiguredProviders,
@@ -431,4 +434,71 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.BYOK_GET_PROVIDERS, async () => {
     return getConfiguredProviders();
   });
+
+  // ==========================================================================
+  // 导出引擎 (Export)
+  // ==========================================================================
+
+  ipcMain.handle(
+    IPC_CHANNELS.EXPORT_START,
+    async (
+      _,
+      {
+        projectId,
+        format,
+        outputPath,
+        author,
+      }: {
+        projectId: string;
+        format: 'txt' | 'epub';
+        outputPath?: string;
+        author?: string;
+      }
+    ) => {
+      const project = db.prepare('SELECT name FROM projects WHERE id = ?').get(projectId) as
+        | { name: string }
+        | undefined;
+      const projName = project?.name || 'novel';
+
+      const targetPath =
+        outputPath ||
+        `${getProjectAssetDir(projectId, 'exports')}/${projName}.${format}`;
+
+      if (format === 'txt') {
+        const res = exportToTxt({ projectId, outputPath: targetPath });
+        return { success: res.success, outputPath: targetPath, totalWords: res.totalWords };
+      } else if (format === 'epub') {
+        const res = await exportToEpub({ projectId, outputPath: targetPath, author });
+        return { success: res.success, outputPath: targetPath, totalWords: res.totalWords };
+      }
+
+      throw new Error(`Unsupported export format: ${format}`);
+    }
+  );
+
+  // ==========================================================================
+  // 原生系统对话框 (Dialog & System)
+  // ==========================================================================
+
+  ipcMain.handle(
+    IPC_CHANNELS.DIALOG_SAVE_FILE,
+    async (
+      _,
+      options: {
+        title?: string;
+        defaultPath?: string;
+        filters?: Array<{ name: string; extensions: string[] }>;
+      }
+    ) => {
+      const win = BrowserWindow.getFocusedWindow();
+      if (!win) return null;
+      const res = await dialog.showSaveDialog(win, options);
+      return res.filePath || null;
+    }
+  );
+
+  ipcMain.handle(IPC_CHANNELS.APP_GET_VERSION, async () => {
+    return '0.1.0';
+  });
 }
+

@@ -11,6 +11,7 @@ import { useEditorStore } from '../../stores/editor.store';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { useAgentStore } from '../../stores/agent.store';
+import { ExportModal } from '../export/ExportModal';
 import type { ContentBlock } from '@shared/types/index.js';
 
 export const TipTapEditor: React.FC = () => {
@@ -21,6 +22,7 @@ export const TipTapEditor: React.FC = () => {
 
   const [mentionQuery, setMentionQuery] = useState('');
   const [isMentionOpen, setIsMentionOpen] = useState(false);
+  const [isExportOpen, setIsExportOpen] = useState(false);
 
   // 初始化 TipTap 编辑器实例
   const editor = useEditor({
@@ -162,6 +164,15 @@ export const TipTapEditor: React.FC = () => {
             <span>{isGenerating ? '⚡' : '✨'}</span>
             <span>{isGenerating ? 'Pi 伴写中...' : 'AI 续写'}</span>
           </button>
+
+          {/* 导出成品按钮 */}
+          <button
+            onClick={() => setIsExportOpen(true)}
+            className="px-2.5 py-1 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg transition flex items-center gap-1 font-medium"
+          >
+            <span>📥</span>
+            <span>导出</span>
+          </button>
         </div>
       </header>
 
@@ -169,6 +180,9 @@ export const TipTapEditor: React.FC = () => {
       <div className="flex-1 overflow-y-auto px-12 py-8 max-w-4xl mx-auto w-full">
         <EditorContent editor={editor} />
       </div>
+
+      {/* 导出弹窗 */}
+      <ExportModal isOpen={isExportOpen} onClose={() => setIsExportOpen(false)} />
 
       {/* @ 唤出角色浮窗 */}
       {isMentionOpen && (
