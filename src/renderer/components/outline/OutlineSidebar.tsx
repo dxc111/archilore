@@ -22,10 +22,12 @@ import {
   Network,
   Home,
   BookOpen,
+  Globe,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
+import { useWorkspaceStore } from '../../stores/workspace.store';
 import { useUIStore } from '../../stores/ui.store';
 import { Tooltip } from '../common/Tooltip';
 import type { OutlineNode } from '@shared/types/index.js';
@@ -35,6 +37,8 @@ export const OutlineSidebar: React.FC = () => {
     useProjectStore();
   const { roots, activeNodeId, setActiveNodeId, createNode, deleteNode } = useOutlineStore();
   const { toggleLeftSidebar, setIsGraphModalOpen } = useUIStore();
+  const { getActiveWorkspace, setIsWorkspaceModalOpen } = useWorkspaceStore();
+  const activeWorkspace = getActiveWorkspace();
 
   const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -140,6 +144,28 @@ export const OutlineSidebar: React.FC = () => {
           </div>
         </div>
 
+        {/* IP 宇宙世界观母体切换入口 */}
+        <div className="flex items-center justify-between mb-2 px-0.5 app-no-drag">
+          <button
+            onClick={() => setIsWorkspaceModalOpen(true)}
+            className="flex items-center gap-1.5 text-left text-[11px] font-semibold text-gray-700 dark:text-gray-300 hover:text-sky-600 dark:hover:text-sky-400 transition truncate max-w-[210px] cursor-pointer group"
+            title="点击切换或开辟 IP 宇宙"
+          >
+            <span
+              className="w-2 h-2 rounded-full shrink-0 group-hover:scale-125 transition-transform"
+              style={{ backgroundColor: activeWorkspace?.color || '#0ea5e9' }}
+            />
+            <span className="truncate">宇宙：{activeWorkspace?.name || '主创世宇宙'}</span>
+            <ChevronDown className="w-3 h-3 text-gray-400 group-hover:text-sky-500 shrink-0" />
+          </button>
+          <button
+            onClick={() => setIsWorkspaceModalOpen(true)}
+            className="text-[10px] px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 hover:bg-sky-100 font-medium transition shrink-0"
+          >
+            管理宇宙
+          </button>
+        </div>
+
         {/* 第二层：作品空间切换胶囊 (Project Selector Pill) */}
         <div className="relative app-no-drag">
           <button
@@ -240,6 +266,16 @@ export const OutlineSidebar: React.FC = () => {
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>✨ AI 一句话创世</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setIsProjectDropdownOpen(false);
+                      setIsWorkspaceModalOpen(true);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 text-xs text-sky-600 dark:text-sky-400 font-medium hover:bg-sky-50 dark:hover:bg-sky-950/40 rounded-lg flex items-center gap-1.5"
+                  >
+                    <Globe className="w-3.5 h-3.5 text-sky-500" />
+                    <span>切换 / 拓展 IP 宇宙...</span>
                   </button>
                 </div>
               </motion.div>

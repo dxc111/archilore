@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import type { Project, Axiom, Character } from '@shared/types/index.js';
 import { useAgentStore } from './agent.store.js';
 import { useOutlineStore } from './outline.store.js';
+import { useWorkspaceStore } from './workspace.store.js';
 
 interface ProjectState {
   projects: Project[];
@@ -15,16 +16,18 @@ interface ProjectState {
   isWizardOpen: boolean;
   isSettingsOpen: boolean;
 
-  fetchProjects: () => Promise<void>;
+  fetchProjects: (workspaceId?: string) => Promise<void>;
   openProject: (id: string) => Promise<void>;
   createProjectWithWizard: (
     prompt: string,
     provider?: string,
-    modelId?: string
+    modelId?: string,
+    workspaceId?: string
   ) => Promise<{ projectId: string; projectName: string }>;
   createBlankProject: (
     name?: string,
-    template?: string
+    template?: string,
+    workspaceId?: string
   ) => Promise<Project>;
   fetchCharacters: (projectId: string) => Promise<void>;
   createAxiom: (title: string, content: string, category: string) => Promise<void>;
@@ -40,10 +43,11 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   isWizardOpen: false,
   isSettingsOpen: false,
 
-  fetchProjects: async () => {
+  fetchProjects: async (workspaceId?: string) => {
     set({ isLoading: true });
     try {
-      const projects = await window.api.project.list();
+      const targetWs = workspaceId !== undefined ? workspaceId : useWorkspaceStore.getState().activeWorkspaceId;
+      const projects = await window.api.project.list(targetWs);
       set({ projects });
     } catch (err) {
       console.error('Failed to fetch projects:', err);
@@ -82,12 +86,23 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
   },
 
-  createProjectWithWizard: async (prompt: string, provider?: string, modelId?: string) => {
+  createProjectWithWizard: async (
+    prompt: string,
+    provider?: string,
+    modelId?: string,
+    workspaceId?: string
+  ) => {
     set({ isLoading: true });
     try {
-      const res = await window.api.agent.wizard({ prompt, provider, modelId });
+      const targetWs = workspaceId || useWorkspaceStore.getState().activeWorkspaceId || 'default';
+      const res = await window.api.agent.wizard({
+        prompt,
+        provider,
+        modelId,
+        workspaceId: targetWs,
+      });
       await get().openProject(res.projectId);
-      await get().fetchProjects();
+      await get().fetchProjects(targetWs);
       set({ isWizardOpen: false });
       return res;
     } catch (err) {
@@ -98,13 +113,15 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
   },
 
-  createBlankProject: async (name?: string, template?: string) => {
+  createBlankProject: async (name?: string, template?: string, workspaceId?: string) => {
     set({ isLoading: true });
     try {
+      const targetWs = workspaceId || useWorkspaceStore.getState().activeWorkspaceId || 'default';
       const p = await window.api.project.create({
         name: name || '未命名小说',
         template: (template || 'novel') as any,
         description: '全新的创作世界',
+        workspaceId: targetWs,
       });
       // 自动初始化第一卷与第一章
       const vol = await window.api.outline.createNode({
@@ -119,7 +136,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         level: 'chapter' as any,
       });
       await get().openProject(p.id);
-      await get().fetchProjects();
+      await get().fetchProjects(targetWs);
       const outlineStore = useOutlineStore.getState();
       await outlineStore.loadOutline(p.id);
       if (chap) {

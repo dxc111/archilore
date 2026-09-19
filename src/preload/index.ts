@@ -9,11 +9,19 @@ import { contextBridge, ipcRenderer } from 'electron';
  * 渲染进程通过 window.api 调用。
  */
 contextBridge.exposeInMainWorld('api', {
+  // ---- 工作区 / IP 宇宙 (Workspace) ----
+  workspace: {
+    list: () => ipcRenderer.invoke('workspace:list'),
+    create: (data: unknown) => ipcRenderer.invoke('workspace:create', data),
+    update: (data: unknown) => ipcRenderer.invoke('workspace:update', data),
+    delete: (id: string) => ipcRenderer.invoke('workspace:delete', id),
+  },
+
   // ---- 项目管理 ----
   project: {
     create: (data: unknown) => ipcRenderer.invoke('project:create', data),
     open: (id: string) => ipcRenderer.invoke('project:open', id),
-    list: () => ipcRenderer.invoke('project:list'),
+    list: (workspaceId?: string) => ipcRenderer.invoke('project:list', workspaceId),
     save: (data: unknown) => ipcRenderer.invoke('project:save', data),
     delete: (id: string) => ipcRenderer.invoke('project:delete', id),
   },
@@ -63,8 +71,12 @@ contextBridge.exposeInMainWorld('api', {
     }) => ipcRenderer.invoke('agent:generate', data),
     audit: (data: { projectId: string; text: string }) =>
       ipcRenderer.invoke('agent:audit', data),
-    wizard: (data: { prompt: string; provider?: string; modelId?: string }) =>
-      ipcRenderer.invoke('agent:wizard', data),
+    wizard: (data: {
+      prompt: string;
+      provider?: string;
+      modelId?: string;
+      workspaceId?: string;
+    }) => ipcRenderer.invoke('agent:wizard', data),
     cancel: () => ipcRenderer.invoke('agent:cancel'),
     onStream: (callback: (chunk: string) => void) => {
       const listener = (_event: unknown, chunk: string) => callback(chunk);

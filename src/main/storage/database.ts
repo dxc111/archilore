@@ -50,17 +50,34 @@ export function closeDatabase(): void {
 function initializeSchema(db: Database.Database): void {
   db.exec(`
     -- ============================================
+    -- 工作区 / IP 宇宙表 (Workspaces)
+    -- ============================================
+    CREATE TABLE IF NOT EXISTS workspaces (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      color TEXT NOT NULL DEFAULT '#0ea5e9',
+      icon TEXT NOT NULL DEFAULT 'Sparkles',
+      is_default INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- ============================================
     -- 项目表
     -- ============================================
     CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
       name TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
       template TEXT NOT NULL DEFAULT 'novel',
       settings TEXT NOT NULL DEFAULT '{}',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
     );
+    CREATE INDEX IF NOT EXISTS idx_projects_workspace ON projects(workspace_id);
 
     -- ============================================
     -- L0 世界观公理表
@@ -302,6 +319,45 @@ function initializeSchema(db: Database.Database): void {
         PRIMARY KEY (provider, id)
       );
     `);
+  } catch {
+    // ignore
+  }
+
+  // 针对历史库平滑升级：工作区表与默认宇宙数据
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS workspaces (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        color TEXT NOT NULL DEFAULT '#0ea5e9',
+        icon TEXT NOT NULL DEFAULT 'Sparkles',
+        is_default INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+    `);
+  } catch {
+    // ignore
+  }
+
+  try {
+    db.exec(`
+      INSERT OR IGNORE INTO workspaces (id, name, description, color, icon, is_default)
+      VALUES ('default', '主创世宇宙', '默认母体 IP 宇宙，承载主要创作系列与公理', '#0ea5e9', 'Sparkles', 1);
+    `);
+  } catch {
+    // ignore
+  }
+
+  try {
+    db.exec(`ALTER TABLE projects ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'default'`);
+  } catch {
+    // 字段已存在时忽略
+  }
+
+  try {
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_projects_workspace ON projects(workspace_id);`);
   } catch {
     // ignore
   }

@@ -16,9 +16,11 @@ import {
   BrainCircuit,
   Sliders,
   RefreshCw,
+  Globe,
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
+import { useWorkspaceStore } from '../../stores/workspace.store';
 import { showToast } from '../../stores/toast.store';
 import {
   getModelsForProvider,
@@ -31,6 +33,8 @@ export const StoryWizardModal: React.FC = () => {
   const { isWizardOpen, setIsWizardOpen, createProjectWithWizard, isSettingsOpen, setIsSettingsOpen } =
     useProjectStore();
   const { loadOutline } = useOutlineStore();
+  const { getActiveWorkspace } = useWorkspaceStore();
+  const activeWorkspace = getActiveWorkspace();
 
   const [prompt, setPrompt] = useState('蒸汽朋克机械侦探，调查雾夜连环失踪案');
   const [provider, setProvider] = useState('zai-coding-cn');
@@ -181,7 +185,7 @@ export const StoryWizardModal: React.FC = () => {
     }, 12000);
 
     try {
-      const res = await createProjectWithWizard(prompt, provider, targetModelId);
+      const res = await createProjectWithWizard(prompt, provider, targetModelId, activeWorkspace?.id);
       await loadOutline(res.projectId);
       showToast('✨ 创世成功！已构建法则公理、在场角色与主线大纲', 'success');
       setIsWizardOpen(false);
@@ -222,9 +226,13 @@ export const StoryWizardModal: React.FC = () => {
                   <Sparkles className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-xl font-bold flex items-center gap-2">
-                    <span>一句话创世向导 (Story Wizard)</span>
-                  </h2>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-xl font-bold">一句话创世向导 (Story Wizard)</h2>
+                    <span className="text-[11px] px-2 py-0.5 rounded-full font-normal border border-sky-500/20 bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center gap-1">
+                      <Globe className="w-3 h-3" />
+                      {activeWorkspace?.name || '主创世宇宙'}
+                    </span>
+                  </div>
                   <p className="text-xs text-gray-500 mt-0.5">
                     输入核心故事脑洞，Pi Agent 自动化解构世界观公理、角色卡与主线大纲
                   </p>

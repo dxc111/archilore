@@ -3,6 +3,7 @@
 // ============================================================================
 
 export type {
+  Workspace,
   Project,
   ProjectTemplate,
   Axiom,

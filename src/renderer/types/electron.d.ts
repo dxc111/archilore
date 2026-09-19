@@ -1,4 +1,5 @@
 import type {
+  Workspace,
   Project,
   Axiom,
   Character,
@@ -9,10 +10,16 @@ import type {
 import type { ModelMeta } from '@shared/models.js';
 
 export interface WindowApi {
+  workspace: {
+    list: () => Promise<Workspace[]>;
+    create: (data: Partial<Workspace>) => Promise<Workspace>;
+    update: (data: Partial<Workspace> & { id: string }) => Promise<Workspace>;
+    delete: (id: string) => Promise<{ success: boolean }>;
+  };
   project: {
-    create: (data: Partial<Project>) => Promise<Project>;
+    create: (data: Partial<Project> & { workspaceId?: string }) => Promise<Project>;
     open: (id: string) => Promise<(Project & { axioms: Axiom[] }) | null>;
-    list: () => Promise<Project[]>;
+    list: (workspaceId?: string) => Promise<Project[]>;
     save: (data: Partial<Project>) => Promise<Project>;
     delete: (id: string) => Promise<{ success: boolean }>;
   };
@@ -57,6 +64,7 @@ export interface WindowApi {
       prompt: string;
       provider?: string;
       modelId?: string;
+      workspaceId?: string;
     }) => Promise<{ projectId: string; projectName: string; protagonistName: string }>;
     cancel: () => Promise<void>;
     onStream: (callback: (chunk: string) => void) => () => void;

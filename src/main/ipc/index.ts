@@ -30,6 +30,7 @@ import {
 } from '../agent/pi-agent.js';
 import { IPC_CHANNELS } from '@shared/constants.js';
 import type {
+  Workspace,
   Project,
   Axiom,
   Character,
@@ -41,36 +42,101 @@ export function registerIpcHandlers(): void {
   const db = getDatabase();
 
   // ==========================================================================
-  // 项目管理 (Project)
+  // 工作区 / IP 宇宙管理 (Workspace)
   // ==========================================================================
 
-  ipcMain.handle(IPC_CHANNELS.PROJECT_LIST, async () => {
+  ipcMain.handle(IPC_CHANNELS.WORKSPACE_LIST, async () => {
     return db
-      .prepare('SELECT * FROM projects ORDER BY updated_at DESC')
+      .prepare('SELECT id, name, description, color, icon, is_default as isDefault, created_at as createdAt, updated_at as updatedAt FROM workspaces ORDER BY is_default DESC, updated_at DESC')
       .all();
   });
 
-  ipcMain.handle(IPC_CHANNELS.PROJECT_CREATE, async (_, data: Partial<Project>) => {
+  ipcMain.handle(IPC_CHANNELS.WORKSPACE_CREATE, async (_, data: Partial<Workspace>) => {
     const id = data.id || uuidv4();
+    const name = data.name || '未命名 IP 宇宙';
+    const description = data.description || '';
+    const color = data.color || '#0ea5e9';
+    const icon = data.icon || 'Sparkles';
+    const now = new Date().toISOString();
+
+    db.prepare(`
+      INSERT INTO workspaces (id, name, description, color, icon, is_default, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+    `).run(id, name, description, color, icon, now, now);
+
+    return db
+      .prepare('SELECT id, name, description, color, icon, is_default as isDefault, created_at as createdAt, updated_at as updatedAt FROM workspaces WHERE id = ?')
+      .get(id);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.WORKSPACE_UPDATE, async (_, data: Partial<Workspace> & { id: string }) => {
+    const now = new Date().toISOString();
+    db.prepare(`
+      UPDATE workspaces SET
+        name = COALESCE(?, name),
+        description = COALESCE(?, description),
+        color = COALESCE(?, color),
+        icon = COALESCE(?, icon),
+        updated_at = ?
+      WHERE id = ?
+    `).run(data.name, data.description, data.color, data.icon, now, data.id);
+
+    return db
+      .prepare('SELECT id, name, description, color, icon, is_default as isDefault, created_at as createdAt, updated_at as updatedAt FROM workspaces WHERE id = ?')
+      .get(data.id);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.WORKSPACE_DELETE, async (_, id: string) => {
+    if (id === 'default') {
+      throw new Error('默认主创世宇宙不可删除');
+    }
+    // 将其下项目平滑迁移至默认宇宙
+    db.prepare("UPDATE projects SET workspace_id = 'default' WHERE workspace_id = ?").run(id);
+    db.prepare('DELETE FROM workspaces WHERE id = ?').run(id);
+    return { success: true };
+  });
+
+  // ==========================================================================
+  // 项目管理 (Project)
+  // ==========================================================================
+
+  ipcMain.handle(IPC_CHANNELS.PROJECT_LIST, async (_, workspaceId?: string) => {
+    if (workspaceId && workspaceId !== '__all__') {
+      return db
+        .prepare('SELECT id, workspace_id as workspaceId, name, description, template, settings, created_at as createdAt, updated_at as updatedAt FROM projects WHERE workspace_id = ? ORDER BY updated_at DESC')
+        .all(workspaceId);
+    }
+    return db
+      .prepare('SELECT id, workspace_id as workspaceId, name, description, template, settings, created_at as createdAt, updated_at as updatedAt FROM projects ORDER BY updated_at DESC')
+      .all();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.PROJECT_CREATE, async (_, data: Partial<Project> & { workspaceId?: string }) => {
+    const id = data.id || uuidv4();
+    const workspaceId = data.workspaceId || 'default';
     const name = data.name || '未命名作品';
     const description = data.description || '';
     const template = data.template || 'novel';
     const now = new Date().toISOString();
 
     db.prepare(`
-      INSERT INTO projects (id, name, description, template, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(id, name, description, template, now, now);
+      INSERT INTO projects (id, workspace_id, name, description, template, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(id, workspaceId, name, description, template, now, now);
 
-    return db.prepare('SELECT * FROM projects WHERE id = ?').get(id);
+    return db
+      .prepare('SELECT id, workspace_id as workspaceId, name, description, template, settings, created_at as createdAt, updated_at as updatedAt FROM projects WHERE id = ?')
+      .get(id);
   });
 
   ipcMain.handle(IPC_CHANNELS.PROJECT_OPEN, async (_, projectId: string) => {
-    const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
+    const project = db
+      .prepare('SELECT id, workspace_id as workspaceId, name, description, template, settings, created_at as createdAt, updated_at as updatedAt FROM projects WHERE id = ?')
+      .get(projectId);
     if (!project) return null;
 
     const axioms = db
-      .prepare('SELECT * FROM axioms WHERE project_id = ? ORDER BY sort_order')
+      .prepare('SELECT id, project_id as projectId, title, content, category, enabled, sort_order as sortOrder, created_at as createdAt FROM axioms WHERE project_id = ? ORDER BY sort_order')
       .all(projectId);
 
     return { ...project, axioms };
@@ -289,11 +355,13 @@ export function registerIpcHandlers(): void {
         prompt,
         provider,
         modelId,
-      }: { prompt: string; provider?: string; modelId?: string }
+        workspaceId,
+      }: { prompt: string; provider?: string; modelId?: string; workspaceId?: string }
     ) => {
       const targetProvider = provider || 'zai-coding-cn';
       const wizardData = await executeStoryWizard(prompt, targetProvider, modelId);
       const projectId = uuidv4();
+      const targetWorkspaceId = workspaceId || 'default';
       const now = new Date().toISOString();
 
       // 1. 创建项目（持久化绑定的默认服务商与模型）
@@ -303,9 +371,9 @@ export function registerIpcHandlers(): void {
       });
 
       db.prepare(`
-        INSERT INTO projects (id, name, description, template, settings, created_at, updated_at)
-        VALUES (?, ?, ?, 'novel', ?, ?, ?)
-      `).run(projectId, wizardData.projectName, prompt, settings, now, now);
+        INSERT INTO projects (id, workspace_id, name, description, template, settings, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 'novel', ?, ?, ?)
+      `).run(projectId, targetWorkspaceId, wizardData.projectName, prompt, settings, now, now);
 
       // 2. 插入世界观公理
       wizardData.axioms.forEach((ax, idx) => {

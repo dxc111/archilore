@@ -3,11 +3,29 @@
 // ============================================================================
 
 /**
+ * 一个 ArchiLore 工作区 / IP 宇宙 (Workspace)。
+ * 工作区是最高世界观母体，可承载多个系列作品（Project），
+ * 并在宇宙内部共享 L0 绝对公理、L1 知识图谱与核心角色资产。
+ */
+export interface Workspace {
+  id: string;
+  name: string;
+  description: string;
+  color?: string;
+  icon?: string;
+  isDefault?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
  * 一个 ArchiLore 创作项目。
- * 项目是顶层容器，包含世界观、角色、大纲等所有创作资产。
+ * 项目是具体故事叙事载体，包含分卷大纲、正文等创作资产。
  */
 export interface Project {
   id: string;
+  /** 所属工作区 / IP 宇宙 ID */
+  workspaceId?: string;
   /** 项目名称 */
   name: string;
   /** 项目描述 / 一句话脑洞 */

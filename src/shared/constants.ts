@@ -7,6 +7,12 @@
  * 主进程和渲染进程之间的通信接口。
  */
 export const IPC_CHANNELS = {
+  // ---- 工作区 / IP 宇宙 (Workspace) ----
+  WORKSPACE_LIST: 'workspace:list',
+  WORKSPACE_CREATE: 'workspace:create',
+  WORKSPACE_UPDATE: 'workspace:update',
+  WORKSPACE_DELETE: 'workspace:delete',
+
   // ---- 项目管理 ----
   PROJECT_CREATE: 'project:create',
   PROJECT_OPEN: 'project:open',

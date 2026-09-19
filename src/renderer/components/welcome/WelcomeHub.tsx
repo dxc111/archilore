@@ -21,9 +21,11 @@ import {
   Compass,
   Check,
   AlertCircle,
+  Globe,
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
+import { useWorkspaceStore } from '../../stores/workspace.store';
 import { showToast } from '../../stores/toast.store';
 import {
   getModelsForProvider,
@@ -69,6 +71,8 @@ export const WelcomeHub: React.FC = () => {
     isSettingsOpen,
   } = useProjectStore();
   const { loadOutline } = useOutlineStore();
+  const { getActiveWorkspace, setIsWorkspaceModalOpen } = useWorkspaceStore();
+  const activeWorkspace = getActiveWorkspace();
 
   const [prompt, setPrompt] = useState('');
   const [provider, setProvider] = useState('zai-coding-cn');
@@ -217,6 +221,22 @@ export const WelcomeHub: React.FC = () => {
           <p className="text-sm text-gray-500 dark:text-gray-400 max-w-xl mx-auto leading-relaxed">
             个人创作者的「全模态 IP 创世工坊」。以 Pi Agent 为微内核，集世界观构筑、长文伴写推演与出版级排版于一体。
           </p>
+          <div className="pt-1">
+            <button
+              onClick={() => setIsWorkspaceModalOpen(true)}
+              className="inline-flex items-center gap-2 px-3 py-1 bg-white/90 dark:bg-gray-800/90 hover:bg-sky-50 dark:hover:bg-sky-950/40 border border-gray-200 dark:border-gray-700/80 hover:border-sky-400 rounded-full shadow-xs text-xs transition cursor-pointer"
+            >
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: activeWorkspace?.color || '#0ea5e9' }}
+              />
+              <span className="text-gray-500 dark:text-gray-400">当前归属宇宙：</span>
+              <span className="font-bold text-gray-800 dark:text-gray-100">{activeWorkspace?.name || '主创世宇宙'}</span>
+              <span className="text-sky-600 dark:text-sky-400 font-medium text-[11px] ml-0.5">
+                切换 / 开辟 ➔
+              </span>
+            </button>
+          </div>
         </motion.div>
 
         {/* 核心功能区：原生一句话创世输入卡片 */}

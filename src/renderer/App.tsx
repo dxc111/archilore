@@ -6,11 +6,13 @@
 import React, { useEffect } from 'react';
 import { useProjectStore } from './stores/project.store';
 import { useOutlineStore } from './stores/outline.store';
+import { useWorkspaceStore } from './stores/workspace.store';
 import { useUIStore } from './stores/ui.store';
 import { OutlineSidebar } from './components/outline/OutlineSidebar';
 import { TipTapEditor } from './components/editor/TipTapEditor';
 import { PiAgentPanel } from './components/agent/PiAgentPanel';
 import { StoryWizardModal } from './components/wizard/StoryWizardModal';
+import { WorkspaceModal } from './components/workspace/WorkspaceModal';
 import { SettingsModal } from './components/settings/SettingsModal';
 import { CommandPalette } from './components/common/CommandPalette';
 import { WorldGraphModal } from './components/graph/WorldGraphModal';
@@ -39,15 +41,21 @@ export default function App(): React.JSX.Element {
   } = useUIStore();
 
   useEffect(() => {
-    fetchProjects().then(() => {
-      const state = useProjectStore.getState();
-      if (state.projects.length > 0) {
-        const first = state.projects[0];
-        openProject(first.id).then(() => {
-          loadOutline(first.id);
+    useWorkspaceStore
+      .getState()
+      .fetchWorkspaces()
+      .then(() => {
+        const activeWs = useWorkspaceStore.getState().activeWorkspaceId;
+        fetchProjects(activeWs).then(() => {
+          const state = useProjectStore.getState();
+          if (state.projects.length > 0) {
+            const first = state.projects[0];
+            openProject(first.id).then(() => {
+              loadOutline(first.id);
+            });
+          }
         });
-      }
-    });
+      });
   }, []);
 
   // 自适应窗口大小监听：小屏幕自适应收起面板
@@ -155,6 +163,9 @@ export default function App(): React.JSX.Element {
 
       {/* 4. 浮层弹窗：一句话创世向导 */}
       <StoryWizardModal />
+
+      {/* 4.5. 浮层弹窗：IP 宇宙与创世工作区管理 */}
+      <WorkspaceModal />
 
       {/* 5. 浮层弹窗：BYOK 密钥配置 */}
       <SettingsModal />
