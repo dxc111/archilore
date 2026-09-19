@@ -48,7 +48,7 @@ export const SettingsModal: React.FC = () => {
       setProviders(updated);
       setTimeout(() => setSavedStatus(''), 3000);
     } catch (err) {
-      alert(`保存失败: ${err instanceof Error ? err.message : String(err)}`);
+      showToast(`保存失败: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
   };
 

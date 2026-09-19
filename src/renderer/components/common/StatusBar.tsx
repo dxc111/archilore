@@ -14,11 +14,14 @@ import {
   Bot,
   Settings,
   ChevronRight,
+  Network,
+  Search,
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { useEditorStore } from '../../stores/editor.store';
 import { useUIStore } from '../../stores/ui.store';
+import { Tooltip } from './Tooltip';
 
 export const StatusBar: React.FC = () => {
   const { currentProject, setIsSettingsOpen } = useProjectStore();
@@ -31,6 +34,8 @@ export const StatusBar: React.FC = () => {
     toggleLeftSidebar,
     isRightSidebarOpen,
     toggleRightSidebar,
+    toggleCommandPalette,
+    toggleGraphModal,
   } = useUIStore();
 
   const totalWords = roots.reduce((acc, r) => acc + (r.wordCount || 0), 0);
@@ -48,18 +53,19 @@ export const StatusBar: React.FC = () => {
     <footer className="h-7 border-t border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95 backdrop-blur-md px-3 text-[11px] text-gray-500 dark:text-gray-400 flex items-center justify-between select-none z-20 shrink-0">
       {/* 左侧：侧边栏切换 + 章节导航信息 */}
       <div className="flex items-center gap-2 truncate">
-        <button
-          onClick={toggleLeftSidebar}
-          title={`${isLeftSidebarOpen ? '收起' : '展开'}大纲树侧边栏 (⌘+Shift+L)`}
-          className={`px-1.5 py-0.5 rounded transition flex items-center gap-1 ${
-            isLeftSidebarOpen
-              ? 'text-sky-600 dark:text-sky-400 font-semibold bg-sky-50 dark:bg-sky-950/60'
-              : 'hover:text-gray-700 dark:hover:text-gray-200'
-          }`}
-        >
-          <PanelLeft className="w-3.5 h-3.5" />
-          <span>大纲</span>
-        </button>
+        <Tooltip content={isLeftSidebarOpen ? "收起大纲树" : "展开大纲树"} shortcut="⌘+Shift+L" side="top">
+          <button
+            onClick={toggleLeftSidebar}
+            className={`px-1.5 py-0.5 rounded transition flex items-center gap-1 ${
+              isLeftSidebarOpen
+                ? 'text-sky-600 dark:text-sky-400 font-semibold bg-sky-50 dark:bg-sky-950/60'
+                : 'hover:text-gray-700 dark:hover:text-gray-200'
+            }`}
+          >
+            <PanelLeft className="w-3.5 h-3.5" />
+            <span>大纲</span>
+          </button>
+        </Tooltip>
 
         <span className="text-gray-300 dark:text-gray-700">|</span>
 
@@ -82,22 +88,23 @@ export const StatusBar: React.FC = () => {
 
       {/* 中间：今日目标字数进度 */}
       <div className="flex items-center gap-2">
-        <button
-          onClick={handleEditTarget}
-          title="点击调整今日目标字数"
-          className="hover:underline flex items-center gap-1.5 transition text-gray-600 dark:text-gray-300"
-        >
-          <Target className="w-3.5 h-3.5 text-sky-500" />
-          <span>今日目标:</span>
-          <span className="font-mono font-semibold text-gray-800 dark:text-gray-100">
-            {todayWordCount.toLocaleString()}
-          </span>
-          <span>/</span>
-          <span className="font-mono text-gray-500">{target.toLocaleString()} 字</span>
-          <span className="text-[10px] font-medium text-sky-600 dark:text-sky-400">
-            ({progressPercent}%)
-          </span>
-        </button>
+        <Tooltip content="点击调整今日目标字数" side="top">
+          <button
+            onClick={handleEditTarget}
+            className="hover:underline flex items-center gap-1.5 transition text-gray-600 dark:text-gray-300"
+          >
+            <Target className="w-3.5 h-3.5 text-sky-500" />
+            <span>今日目标:</span>
+            <span className="font-mono font-semibold text-gray-800 dark:text-gray-100">
+              {todayWordCount.toLocaleString()}
+            </span>
+            <span>/</span>
+            <span className="font-mono text-gray-500">{target.toLocaleString()} 字</span>
+            <span className="text-[10px] font-medium text-sky-600 dark:text-sky-400">
+              ({progressPercent}%)
+            </span>
+          </button>
+        </Tooltip>
 
         <div className="w-20 h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden hidden sm:block">
           <div
@@ -113,8 +120,32 @@ export const StatusBar: React.FC = () => {
         </span>
       </div>
 
-      {/* 右侧：保存状态 + 专注模式 + 伴写侧栏切换 + 密钥设置 */}
+      {/* 右侧：命令面板 + 图谱画布 + 存盘状态 + 专注模式 + 伴写侧栏切换 + 密钥设置 */}
       <div className="flex items-center gap-2">
+        {/* 全局命令面板唤出入口 */}
+        <Tooltip content="唤出快捷命令面板" shortcut="⌘K" side="top">
+          <button
+            onClick={toggleCommandPalette}
+            className="px-1.5 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-sky-600 dark:text-sky-400 font-medium flex items-center gap-1 transition"
+          >
+            <Search className="w-3 h-3" />
+            <span className="font-mono text-[10px]">⌘K 指令</span>
+          </button>
+        </Tooltip>
+
+        {/* 关系图谱画布入口 */}
+        <Tooltip content="打开世界观与人物关系图谱" side="top">
+          <button
+            onClick={toggleGraphModal}
+            className="px-1.5 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-purple-600 dark:text-purple-400 font-medium flex items-center gap-1 transition"
+          >
+            <Network className="w-3 h-3" />
+            <span className="hidden xl:inline">图谱</span>
+          </button>
+        </Tooltip>
+
+        <span className="text-gray-300 dark:text-gray-700">|</span>
+
         {/* 存盘状态指示 */}
         <div className="flex items-center gap-1 text-[10px]">
           {isSaving ? (
@@ -133,49 +164,49 @@ export const StatusBar: React.FC = () => {
         <span className="text-gray-300 dark:text-gray-700">|</span>
 
         {/* 专注模式快捷开关 */}
-        <button
-          onClick={toggleZenMode}
-          title="专注模式：隐藏所有侧边栏，沉浸式创作 (快捷键: ⌘\)"
-          className={`px-1.5 py-0.5 rounded text-[11px] transition flex items-center gap-1 ${
-            isZenMode
-              ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-300 font-semibold'
-              : 'hover:text-gray-800 dark:hover:text-gray-200'
-          }`}
-        >
-          {isZenMode ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
-          <span>{isZenMode ? '退出专注' : '专注模式'}</span>
-          <kbd className="hidden lg:inline text-[9px] opacity-70 bg-gray-100 dark:bg-gray-800 px-1 rounded">
-            ⌘\
-          </kbd>
-        </button>
+        <Tooltip content={isZenMode ? "退出专注模式" : "开启沉浸专注模式"} shortcut="⌘\" side="top">
+          <button
+            onClick={toggleZenMode}
+            className={`px-1.5 py-0.5 rounded text-[11px] transition flex items-center gap-1 ${
+              isZenMode
+                ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-300 font-semibold'
+                : 'hover:text-gray-800 dark:hover:text-gray-200'
+            }`}
+          >
+            {isZenMode ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+            <span>{isZenMode ? '退出专注' : '专注模式'}</span>
+          </button>
+        </Tooltip>
 
         <span className="text-gray-300 dark:text-gray-700">|</span>
 
         {/* 伴写面板切换开关 */}
-        <button
-          onClick={toggleRightSidebar}
-          title={`${isRightSidebarOpen ? '收起' : '展开'}伴写助手面板 (⌘+Shift+R)`}
-          className={`px-1.5 py-0.5 rounded transition flex items-center gap-1 ${
-            isRightSidebarOpen
-              ? 'text-sky-600 dark:text-sky-400 font-semibold bg-sky-50 dark:bg-sky-950/60'
-              : 'hover:text-gray-700 dark:hover:text-gray-200'
-          }`}
-        >
-          <Bot className="w-3.5 h-3.5" />
-          <span>伴写</span>
-        </button>
+        <Tooltip content={isRightSidebarOpen ? "收起伴写面板" : "展开伴写面板"} shortcut="⌘+Shift+R" side="top">
+          <button
+            onClick={toggleRightSidebar}
+            className={`px-1.5 py-0.5 rounded transition flex items-center gap-1 ${
+              isRightSidebarOpen
+                ? 'text-sky-600 dark:text-sky-400 font-semibold bg-sky-50 dark:bg-sky-950/60'
+                : 'hover:text-gray-700 dark:hover:text-gray-200'
+            }`}
+          >
+            <Bot className="w-3.5 h-3.5" />
+            <span>伴写</span>
+          </button>
+        </Tooltip>
 
         <span className="text-gray-300 dark:text-gray-700">|</span>
 
         {/* 快捷设置 */}
-        <button
-          onClick={() => setIsSettingsOpen(true)}
-          title="BYOK 密钥配置与系统设置"
-          className="hover:text-gray-800 dark:hover:text-gray-200 px-1 py-0.5 rounded transition flex items-center gap-1"
-        >
-          <Settings className="w-3 h-3" />
-          <span className="hidden sm:inline">设置</span>
-        </button>
+        <Tooltip content="BYOK 密钥配置与系统设置" side="top">
+          <button
+            onClick={() => setIsSettingsOpen(true)}
+            className="hover:text-gray-800 dark:hover:text-gray-200 px-1 py-0.5 rounded transition flex items-center gap-1"
+          >
+            <Settings className="w-3 h-3" />
+            <span className="hidden sm:inline">设置</span>
+          </button>
+        </Tooltip>
       </div>
     </footer>
   );

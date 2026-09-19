@@ -4,6 +4,7 @@
 // ============================================================================
 
 import React, { useEffect } from 'react';
+import { Building2, Sparkles } from 'lucide-react';
 import { useProjectStore } from './stores/project.store';
 import { useOutlineStore } from './stores/outline.store';
 import { useUIStore } from './stores/ui.store';
@@ -12,6 +13,8 @@ import { TipTapEditor } from './components/editor/TipTapEditor';
 import { PiAgentPanel } from './components/agent/PiAgentPanel';
 import { StoryWizardModal } from './components/wizard/StoryWizardModal';
 import { SettingsModal } from './components/settings/SettingsModal';
+import { CommandPalette } from './components/common/CommandPalette';
+import { WorldGraphModal } from './components/graph/WorldGraphModal';
 import { StatusBar } from './components/common/StatusBar';
 import { Toaster } from 'sonner';
 
@@ -102,7 +105,9 @@ export default function App(): React.JSX.Element {
             <TipTapEditor />
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
-              <div className="text-5xl">🏛️</div>
+              <div className="w-16 h-16 rounded-2xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 flex items-center justify-center text-sky-600 dark:text-sky-400 shadow-sm">
+                <Building2 className="w-8 h-8" />
+              </div>
               <h2 className="text-2xl font-bold">欢迎来到筑界 (ArchiLore)</h2>
               <p className="text-sm text-gray-500 max-w-md leading-relaxed">
                 个人创作者的「全模态 IP 创世工坊」。以 Pi Agent 为微内核，开启你的跨媒介创作之旅。
@@ -111,7 +116,8 @@ export default function App(): React.JSX.Element {
                 onClick={() => setIsWizardOpen(true)}
                 className="px-6 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm rounded-xl shadow-lg shadow-sky-500/20 transition flex items-center gap-2"
               >
-                <span>✨</span> 一句话开始创世
+                <Sparkles className="w-4 h-4" />
+                <span>一句话开始创世</span>
               </button>
             </div>
           )}
@@ -148,7 +154,13 @@ export default function App(): React.JSX.Element {
       {/* 5. 浮层弹窗：BYOK 密钥配置 */}
       <SettingsModal />
 
-      {/* 6. 顶级手势交互 Toast 系统 */}
+      {/* 6. 浮层弹窗：全局快捷命令面板 (Cmd+K) */}
+      <CommandPalette />
+
+      {/* 7. 浮层弹窗：世界观与人物关系图谱画布 (ReactFlow) */}
+      <WorldGraphModal />
+
+      {/* 8. 顶级手势交互 Toast 系统 */}
       <Toaster position="top-center" richColors closeButton />
     </div>
   );

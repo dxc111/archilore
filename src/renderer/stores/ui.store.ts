@@ -18,12 +18,21 @@ interface UIState {
   paperMode: boolean;
   typewriterMode: boolean;
 
+  // 全局命令面板与图谱画布弹窗
+  isCommandPaletteOpen: boolean;
+  isGraphModalOpen: boolean;
+
   toggleLeftSidebar: () => void;
   toggleRightSidebar: () => void;
   toggleZenMode: () => void;
   setLeftSidebarOpen: (open: boolean) => void;
   setRightSidebarOpen: (open: boolean) => void;
   setZenMode: (zen: boolean) => void;
+
+  toggleCommandPalette: () => void;
+  setIsCommandPaletteOpen: (open: boolean) => void;
+  toggleGraphModal: () => void;
+  setIsGraphModalOpen: (open: boolean) => void;
 
   toggleFontFamily: () => void;
   setFontSize: (size: number) => void;
@@ -43,6 +52,16 @@ export const useUIStore = create<UIState>((set, get) => ({
   fontSize: 17,
   paperMode: false,
   typewriterMode: false,
+
+  isCommandPaletteOpen: false,
+  isGraphModalOpen: false,
+
+  toggleCommandPalette: () =>
+    set((state) => ({ isCommandPaletteOpen: !state.isCommandPaletteOpen })),
+  setIsCommandPaletteOpen: (open: boolean) => set({ isCommandPaletteOpen: open }),
+
+  toggleGraphModal: () => set((state) => ({ isGraphModalOpen: !state.isGraphModalOpen })),
+  setIsGraphModalOpen: (open: boolean) => set({ isGraphModalOpen: open }),
 
   toggleLeftSidebar: () => {
     const { isLeftSidebarOpen, isZenMode } = get();

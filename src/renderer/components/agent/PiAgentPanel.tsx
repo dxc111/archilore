@@ -23,6 +23,11 @@ import {
   Trash2,
   Sparkles,
   AlertTriangle,
+  Swords,
+  CloudRain,
+  MessageSquareQuote,
+  Theater,
+  Puzzle,
 } from 'lucide-react';
 import { useAgentStore } from '../../stores/agent.store';
 import { useProjectStore } from '../../stores/project.store';
@@ -30,6 +35,7 @@ import { useOutlineStore } from '../../stores/outline.store';
 import { useEditorStore } from '../../stores/editor.store';
 import { useUIStore } from '../../stores/ui.store';
 import { showToast } from '../../stores/toast.store';
+import { Tooltip } from '../common/Tooltip';
 
 const CATEGORY_MAP: Record<string, { label: string; color: string }> = {
   power: { label: '力量体系', color: 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400' },
@@ -41,11 +47,11 @@ const CATEGORY_MAP: Record<string, { label: string; color: string }> = {
 };
 
 const INSPIRATION_CHIPS = [
-  { label: '⚔️ 激化冲突', prompt: '加快当前叙事节奏，引入突发危机或理念交锋' },
-  { label: '🌧️ 环境渲染', prompt: '丰富当前场景的光影细节、气味声效与压抑/神秘氛围' },
-  { label: '💭 心理独白', prompt: '深入挖掘主角当前的潜意识动机与复杂心理活动' },
-  { label: '🎭 生动交锋', prompt: '展开一段性格鲜明、带有言外之意的交锋对白' },
-  { label: '🧩 伏笔线索', prompt: '在此处巧妙埋下一处不易察觉但至关重要的线索' },
+  { label: '激化冲突', icon: Swords, prompt: '加快当前叙事节奏，引入突发危机或理念交锋' },
+  { label: '环境渲染', icon: CloudRain, prompt: '丰富当前场景的光影细节、气味声效与压抑/神秘氛围' },
+  { label: '心理独白', icon: MessageSquareQuote, prompt: '深入挖掘主角当前的潜意识动机与复杂心理活动' },
+  { label: '生动交锋', icon: Theater, prompt: '展开一段性格鲜明、带有言外之意的交锋对白' },
+  { label: '伏笔线索', icon: Puzzle, prompt: '在此处巧妙埋下一处不易察觉但至关重要的线索' },
 ];
 
 const TABS = [
@@ -160,13 +166,14 @@ export const PiAgentPanel: React.FC = () => {
           );
         })}
 
-        <button
-          onClick={toggleRightSidebar}
-          title="收起伴写助手面板 (⌘+Shift+R)"
-          className="p-1.5 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200/50 dark:hover:bg-gray-700/50 rounded transition"
-        >
-          <ChevronRight className="w-3.5 h-3.5" />
-        </button>
+        <Tooltip content="收起伴写面板" shortcut="⌘+Shift+R" side="left">
+          <button
+            onClick={toggleRightSidebar}
+            className="p-1.5 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200/50 dark:hover:bg-gray-700/50 rounded transition"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </Tooltip>
       </div>
 
       {/* Tab 1: AI 伴写对话 */}
@@ -243,17 +250,21 @@ export const PiAgentPanel: React.FC = () => {
 
           {/* 快捷灵感芯片槽 (Spring 微缩放微交互) */}
           <div className="px-2 py-1.5 border-t border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/70 overflow-x-auto flex items-center gap-1.5 scrollbar-none text-[10px]">
-            {INSPIRATION_CHIPS.map((chip) => (
-              <motion.button
-                key={chip.label}
-                whileHover={{ y: -1 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => setInputText(chip.prompt)}
-                className="px-2 py-0.5 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:border-sky-400 hover:text-sky-600 dark:hover:text-sky-400 transition shrink-0 whitespace-nowrap shadow-xs"
-              >
-                {chip.label}
-              </motion.button>
-            ))}
+            {INSPIRATION_CHIPS.map((chip) => {
+              const Icon = chip.icon;
+              return (
+                <motion.button
+                  key={chip.label}
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => setInputText(chip.prompt)}
+                  className="px-2.5 py-1 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:border-sky-400 hover:text-sky-600 dark:hover:text-sky-400 transition shrink-0 whitespace-nowrap shadow-xs flex items-center gap-1 font-medium"
+                >
+                  <Icon className="w-3 h-3 text-sky-500 shrink-0" />
+                  <span>{chip.label}</span>
+                </motion.button>
+              );
+            })}
           </div>
 
           {/* 输入框与发送按钮 */}
@@ -548,7 +559,10 @@ export const PiAgentPanel: React.FC = () => {
                   {v.rule}
                 </div>
                 <div className="text-[10px] text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 p-2 rounded-lg font-medium flex items-start justify-between gap-2">
-                  <div>💡 修复建议: {v.suggestion}</div>
+                  <div className="flex items-start gap-1">
+                    <Sparkles className="w-3 h-3 text-emerald-500 shrink-0 mt-0.5" />
+                    <span>修复建议: {v.suggestion}</span>
+                  </div>
                   <button
                     onClick={() => handleInsertProse(v.suggestion)}
                     className="text-emerald-700 dark:text-emerald-400 hover:underline flex-shrink-0 font-bold"

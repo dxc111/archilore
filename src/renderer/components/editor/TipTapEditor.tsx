@@ -39,6 +39,7 @@ import { useAgentStore } from '../../stores/agent.store';
 import { useUIStore } from '../../stores/ui.store';
 import { ExportModal } from '../export/ExportModal';
 import { useToastStore } from '../../stores/toast.store';
+import { Tooltip } from '../common/Tooltip';
 import type { ContentBlock, Character } from '@shared/types/index.js';
 
 interface MentionCoords {
@@ -221,7 +222,7 @@ export const TipTapEditor: React.FC = () => {
 
   const handlePolishSelection = async () => {
     if (!currentProject || !activeNode || !selectedText) return;
-    showToast('已启动局部段落深度文学润色...', 'info', '✨');
+    showToast('已启动局部段落深度文学润色...', 'info');
     const prompt = `请对以下选中的小说片段进行深度文学润色，提升冲突张力、遣词造句与氛围描写：\n"${selectedText}"`;
     await generateCowrite(currentProject.id, activeNode.id, prompt);
     setSelectionCoords(null);
@@ -229,7 +230,7 @@ export const TipTapEditor: React.FC = () => {
 
   const handleAuditSelection = async () => {
     if (!currentProject || !selectedText) return;
-    showToast('正在排查选中文本的世界观公理冲突...', 'info', '🛡️');
+    showToast('正在排查选中文本的世界观公理冲突...', 'info');
     await auditContent(currentProject.id, selectedText);
     setSelectionCoords(null);
   };
@@ -249,7 +250,7 @@ export const TipTapEditor: React.FC = () => {
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         e.preventDefault();
         setSaveIndicator(true);
-        showToast('章节已实时存盘到本地 SQLite', 'success', '💾');
+        showToast('章节已实时存盘到本地 SQLite', 'success');
         setTimeout(() => setSaveIndicator(false), 1500);
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 'j') {
@@ -285,7 +286,7 @@ export const TipTapEditor: React.FC = () => {
   // AI 续写指令响应
   const handleCowrite = async () => {
     if (!currentProject || !activeNode || !editor) return;
-    showToast('Pi Agent 正在基于分层记忆续写正文...', 'info', '⚡');
+    showToast('Pi Agent 正在基于分层记忆续写正文...', 'info');
     const currentText = editor.getText();
     const prompt = `请基于前文剧情，继续往下描写紧随其后的冲突与动作展开。当前上下文末尾：\n"${currentText.slice(-300)}"`;
 
@@ -297,7 +298,7 @@ export const TipTapEditor: React.FC = () => {
   // 设定一致性审计
   const handleAudit = async () => {
     if (!currentProject || !editor) return;
-    showToast('正在排查世界观公理与人设一致性...', 'info', '🛡️');
+    showToast('正在排查世界观公理与人设一致性...', 'info');
     const currentText = editor.getText();
     await auditContent(currentProject.id, currentText);
   };
@@ -331,22 +332,22 @@ export const TipTapEditor: React.FC = () => {
 
   const starterTemplates = [
     {
-      title: '🌲 环境渲染起笔',
+      title: '环境渲染起笔',
       content:
         '夜幕低垂，暴雨如瀑布般冲刷着古老长廊的彩色玻璃，闪电撕裂苍穹的瞬间，将斑驳的石雕阴影拉得极长。',
     },
     {
-      title: '💥 冲突对白切入',
+      title: '冲突对白切入',
       content:
         '“你明明立过血誓，绝不再踏足这片被神明遗弃的禁域！”愤怒的声音在空荡的大殿石柱间回荡。',
     },
     {
-      title: '⚡ 危机动作突发',
+      title: '危机动作突发',
       content:
         '刺耳的警报骤然划破寂静，液压阀伴随着浓烈蒸汽喷涌而出，厚重的防爆闸门正以不可逆的速度轰然坠落。',
     },
     {
-      title: '💭 悬念独白引入',
+      title: '悬念独白引入',
       content:
         '他低头凝视着掌心那枚散发着微弱幽蓝冷光的纹章——这是他在这个崩坏世界中，唯一能证明自己曾经存在过的信物。',
     },
@@ -356,7 +357,7 @@ export const TipTapEditor: React.FC = () => {
     if (!editor) return;
     editor.commands.setContent(`<p>${content}</p>`);
     editor.commands.focus('end');
-    showToast('已填入起笔灵感，请继续尽情挥洒！', 'success', '✍️');
+    showToast('已填入起笔灵感，请继续尽情挥洒！', 'success');
   };
 
   if (!activeNode) {
@@ -378,13 +379,14 @@ export const TipTapEditor: React.FC = () => {
         }`}
       >
         <div className="flex items-center gap-2 app-no-drag">
-          <button
-            onClick={toggleLeftSidebar}
-            title={isLeftSidebarOpen ? '收起大纲树 (⌘+Shift+L)' : '展开大纲树 (⌘+Shift+L)'}
-            className="p-1.5 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition"
-          >
-            <PanelLeft className="w-4 h-4" />
-          </button>
+          <Tooltip content={isLeftSidebarOpen ? "收起大纲树" : "展开大纲树"} shortcut="⌘+Shift+L" side="bottom">
+            <button
+              onClick={toggleLeftSidebar}
+              className="p-1.5 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+            >
+              <PanelLeft className="w-4 h-4" />
+            </button>
+          </Tooltip>
           <span className="text-xs font-bold text-gray-800 dark:text-gray-200 truncate max-w-[180px]">
             {activeNode.title}
           </span>
@@ -407,158 +409,172 @@ export const TipTapEditor: React.FC = () => {
         {editor && (
           <div className="hidden lg:flex items-center gap-1.5 border-x border-gray-200 dark:border-gray-800 px-3 mx-2 app-no-drag">
             {/* 基础富文本 */}
-            <button
-              onClick={() => editor.chain().focus().toggleBold().run()}
-              className={`p-1 rounded text-xs w-6 h-6 flex items-center justify-center transition ${
-                editor.isActive('bold') ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
-              }`}
-              title="粗体 (Cmd+B)"
-            >
-              <BoldIcon className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => editor.chain().focus().toggleItalic().run()}
-              className={`p-1 rounded text-xs w-6 h-6 flex items-center justify-center transition ${
-                editor.isActive('italic') ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
-              }`}
-              title="斜体 (Cmd+I)"
-            >
-              <ItalicIcon className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-              className={`p-1 rounded text-xs font-bold px-1.5 h-6 flex items-center justify-center transition ${
-                editor.isActive('heading', { level: 2 }) ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
-              }`}
-              title="二级标题"
-            >
-              <Heading2 className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => editor.chain().focus().toggleBlockquote().run()}
-              className={`p-1 rounded text-xs px-1.5 h-6 flex items-center justify-center transition ${
-                editor.isActive('blockquote') ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
-              }`}
-              title="引用/对白块"
-            >
-              <Quote className="w-3.5 h-3.5" />
-            </button>
+            <Tooltip content="粗体" shortcut="⌘B" side="bottom">
+              <button
+                onClick={() => editor.chain().focus().toggleBold().run()}
+                className={`p-1 rounded text-xs w-6 h-6 flex items-center justify-center transition ${
+                  editor.isActive('bold') ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
+                }`}
+              >
+                <BoldIcon className="w-3.5 h-3.5" />
+              </button>
+            </Tooltip>
+            <Tooltip content="斜体" shortcut="⌘I" side="bottom">
+              <button
+                onClick={() => editor.chain().focus().toggleItalic().run()}
+                className={`p-1 rounded text-xs w-6 h-6 flex items-center justify-center transition ${
+                  editor.isActive('italic') ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
+                }`}
+              >
+                <ItalicIcon className="w-3.5 h-3.5" />
+              </button>
+            </Tooltip>
+            <Tooltip content="二级标题" side="bottom">
+              <button
+                onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+                className={`p-1 rounded text-xs font-bold px-1.5 h-6 flex items-center justify-center transition ${
+                  editor.isActive('heading', { level: 2 }) ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
+                }`}
+              >
+                <Heading2 className="w-3.5 h-3.5" />
+              </button>
+            </Tooltip>
+            <Tooltip content="引用/对白块" side="bottom">
+              <button
+                onClick={() => editor.chain().focus().toggleBlockquote().run()}
+                className={`p-1 rounded text-xs px-1.5 h-6 flex items-center justify-center transition ${
+                  editor.isActive('blockquote') ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
+                }`}
+              >
+                <Quote className="w-3.5 h-3.5" />
+              </button>
+            </Tooltip>
 
             <span className="w-px h-3.5 bg-gray-200 dark:bg-gray-800 mx-1" />
 
             {/* 文学排版字体与字号调节 */}
-            <button
-              onClick={toggleFontFamily}
-              title="切换正文字体（宋体/黑体）"
-              className="px-1.5 py-0.5 rounded text-[11px] font-medium border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
-            >
-              {fontFamily === 'serif' ? '宋体' : '黑体'}
-            </button>
+            <Tooltip content="切换字体（宋体/黑体）" side="bottom">
+              <button
+                onClick={toggleFontFamily}
+                className="px-1.5 py-0.5 rounded text-[11px] font-medium border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+              >
+                {fontFamily === 'serif' ? '宋体' : '黑体'}
+              </button>
+            </Tooltip>
 
             <div className="flex items-center gap-0.5 text-gray-500">
-              <button
-                onClick={() => setFontSize(fontSize - 1)}
-                title="缩小字号"
-                className="px-1 py-0.5 text-[11px] hover:bg-gray-100 dark:hover:bg-gray-800 rounded font-semibold"
-              >
-                A-
-              </button>
+              <Tooltip content="缩小字号" side="bottom">
+                <button
+                  onClick={() => setFontSize(fontSize - 1)}
+                  className="px-1 py-0.5 text-[11px] hover:bg-gray-100 dark:hover:bg-gray-800 rounded font-semibold"
+                >
+                  A-
+                </button>
+              </Tooltip>
               <span className="text-[10px] font-mono text-gray-400 w-4 text-center">{fontSize}</span>
-              <button
-                onClick={() => setFontSize(fontSize + 1)}
-                title="放大字号"
-                className="px-1 py-0.5 text-[11px] hover:bg-gray-100 dark:hover:bg-gray-800 rounded font-semibold"
-              >
-                A+
-              </button>
+              <Tooltip content="放大字号" side="bottom">
+                <button
+                  onClick={() => setFontSize(fontSize + 1)}
+                  className="px-1 py-0.5 text-[11px] hover:bg-gray-100 dark:hover:bg-gray-800 rounded font-semibold"
+                >
+                  A+
+                </button>
+              </Tooltip>
             </div>
 
             {/* 护眼羊皮纸模式 */}
-            <button
-              onClick={togglePaperMode}
-              title="切换护眼纸张模式"
-              className={`p-1 rounded transition ${
-                paperMode
-                  ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                  : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
-              }`}
-            >
-              <Scroll className="w-3.5 h-3.5" />
-            </button>
+            <Tooltip content={paperMode ? "切换至默认配色" : "护眼羊皮纸模式"} side="bottom">
+              <button
+                onClick={togglePaperMode}
+                className={`p-1 rounded transition ${
+                  paperMode
+                    ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                    : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
+                }`}
+              >
+                <Scroll className="w-3.5 h-3.5" />
+              </button>
+            </Tooltip>
 
             {/* 打字机居中模式 */}
-            <button
-              onClick={toggleTypewriterMode}
-              title={typewriterMode ? '退出打字机居中模式' : '开启打字机居中模式 (光标行自动居中)'}
-              className={`p-1 rounded transition ${
-                typewriterMode
-                  ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/80 dark:text-sky-300 border border-sky-300'
-                  : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
-              }`}
-            >
-              <Crosshair className="w-3.5 h-3.5" />
-            </button>
+            <Tooltip content={typewriterMode ? "退出打字机居中模式" : "开启打字机居中模式 (光标行居中)"} side="bottom">
+              <button
+                onClick={toggleTypewriterMode}
+                className={`p-1 rounded transition ${
+                  typewriterMode
+                    ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/80 dark:text-sky-300 border border-sky-300'
+                    : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
+                }`}
+              >
+                <Crosshair className="w-3.5 h-3.5" />
+              </button>
+            </Tooltip>
           </div>
         )}
 
         <div className="flex items-center gap-1.5 app-no-drag">
           {/* 设定审计按钮 */}
-          <button
-            onClick={handleAudit}
-            disabled={isAuditing}
-            title="排查违背世界观公理与人设底线的语句"
-            className="px-2 py-1 text-xs text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50 border border-amber-200 dark:border-amber-800/80 rounded-lg transition flex items-center gap-1 font-medium"
-          >
-            <ShieldAlert className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{isAuditing ? '审计中...' : '设定审计'}</span>
-          </button>
+          <Tooltip content="排查违背世界观公理与人设底线的语句" side="bottom">
+            <button
+              onClick={handleAudit}
+              disabled={isAuditing}
+              className="px-2 py-1 text-xs text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50 border border-amber-200 dark:border-amber-800/80 rounded-lg transition flex items-center gap-1 font-medium"
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{isAuditing ? '审计中...' : '设定审计'}</span>
+            </button>
+          </Tooltip>
 
           {/* AI 伴写续写按钮 */}
-          <button
-            onClick={handleCowrite}
-            disabled={isGenerating}
-            title="基于 L0~L3 分层记忆续写 (快捷键: Cmd+J)"
-            className="px-2.5 py-1 text-xs text-white bg-sky-600 hover:bg-sky-500 disabled:opacity-50 rounded-lg shadow-sm transition flex items-center gap-1.5 font-medium"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{isGenerating ? 'Pi 伴写中...' : 'AI 续写 (⌘J)'}</span>
-          </button>
+          <Tooltip content="基于 L0~L3 分层记忆续写" shortcut="⌘J" side="bottom">
+            <button
+              onClick={handleCowrite}
+              disabled={isGenerating}
+              className="px-2.5 py-1 text-xs text-white bg-sky-600 hover:bg-sky-500 disabled:opacity-50 rounded-lg shadow-sm transition flex items-center gap-1.5 font-medium"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{isGenerating ? 'Pi 伴写中...' : 'AI 续写 (⌘J)'}</span>
+            </button>
+          </Tooltip>
 
           {/* 导出成品按钮 */}
-          <button
-            onClick={() => setIsExportOpen(true)}
-            title="导出 EPUB 电子书或 TXT"
-            className="px-2 py-1 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg transition flex items-center gap-1 font-medium"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">导出</span>
-          </button>
+          <Tooltip content="导出 EPUB 电子书或 TXT 纯文本" side="bottom">
+            <button
+              onClick={() => setIsExportOpen(true)}
+              className="px-2 py-1 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg transition flex items-center gap-1 font-medium"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">导出</span>
+            </button>
+          </Tooltip>
 
           {/* 专注模式快捷开关 */}
-          <button
-            onClick={toggleZenMode}
-            title={isZenMode ? '退出专注模式 (⌘\\)' : '进入专注模式 (⌘\\)'}
-            className={`p-1.5 rounded-lg border transition ${
-              isZenMode
-                ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-600 border-purple-300'
-                : 'text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800'
-            }`}
-          >
-            {isZenMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-          </button>
+          <Tooltip content={isZenMode ? "退出专注模式" : "进入专注模式"} shortcut="⌘\" side="bottom">
+            <button
+              onClick={toggleZenMode}
+              className={`p-1.5 rounded-lg border transition ${
+                isZenMode
+                  ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-600 border-purple-300'
+                  : 'text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800'
+              }`}
+            >
+              {isZenMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            </button>
+          </Tooltip>
 
           {/* 伴写助手面板切换 */}
-          <button
-            onClick={toggleRightSidebar}
-            title={isRightSidebarOpen ? '收起伴写面板 (⌘+Shift+R)' : '展开伴写面板 (⌘+Shift+R)'}
-            className={`p-1.5 rounded-lg border transition ${
-              isRightSidebarOpen
-                ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-600 border-sky-300'
-                : 'text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800'
-            }`}
-          >
-            <Bot className="w-3.5 h-3.5" />
-          </button>
+          <Tooltip content={isRightSidebarOpen ? "收起伴写面板" : "展开伴写面板"} shortcut="⌘+Shift+R" side="bottom">
+            <button
+              onClick={toggleRightSidebar}
+              className={`p-1.5 rounded-lg border transition ${
+                isRightSidebarOpen
+                  ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-600 border-sky-300'
+                  : 'text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800'
+              }`}
+            >
+              <Bot className="w-3.5 h-3.5" />
+            </button>
+          </Tooltip>
         </div>
       </header>
 

@@ -71,7 +71,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
         showToast(`【${currentProject.name}】已成功导出为 ${format.toUpperCase()}`, 'success');
       }
     } catch (err) {
-      alert(`导出失败: ${err instanceof Error ? err.message : String(err)}`);
+      showToast(`导出失败: ${err instanceof Error ? err.message : String(err)}`, 'error');
     } finally {
       setIsExporting(false);
     }

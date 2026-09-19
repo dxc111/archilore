@@ -1,0 +1,341 @@
+// ============================================================================
+// ArchiLore — 世界观与实体关系图谱画布 (World & Character Graph Canvas)
+// 基于 reactflow 构建，直观呈现人物阵营羁绊、世界观法则公理约束与视觉锚点
+// ============================================================================
+
+import React, { useEffect, useMemo } from 'react';
+import ReactFlow, {
+  Background,
+  Controls,
+  MiniMap,
+  useNodesState,
+  useEdgesState,
+  Node,
+  Edge,
+  MarkerType,
+  Position,
+  Handle,
+  BackgroundVariant,
+} from 'reactflow';
+import 'reactflow/dist/style.css';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  Network,
+  X,
+  User,
+  Scroll,
+  Sparkles,
+  ArrowDownToLine,
+  Maximize2,
+  ShieldAlert,
+} from 'lucide-react';
+import { useProjectStore } from '../../stores/project.store';
+import { useUIStore } from '../../stores/ui.store';
+import { useEditorStore } from '../../stores/editor.store';
+import { showToast } from '../../stores/toast.store';
+import type { Character, Axiom } from '@shared/types/index.js';
+
+// 自定义人物节点组件
+const CharacterNodeComponent: React.FC<{
+  data: {
+    character: Character;
+    onCite: (name: string) => void;
+  };
+}> = ({ data }) => {
+  const { character, onCite } = data;
+  const isProtagonist = character.role === 'protagonist';
+
+  return (
+    <div className="bg-white dark:bg-gray-900 border-2 rounded-2xl shadow-xl p-3 w-64 text-xs select-none transition-all duration-200 border-sky-400/60 dark:border-sky-500/60 hover:shadow-2xl">
+      <Handle type="target" position={Position.Top} className="!w-2 !h-2 !bg-sky-500" />
+      <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center gap-2">
+          <div
+            className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs ${
+              isProtagonist
+                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                : 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
+            }`}
+          >
+            <User className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="font-bold text-gray-900 dark:text-gray-100 text-sm">
+              {character.name}
+            </div>
+            <div className="text-[10px] text-gray-400">出场实体</div>
+          </div>
+        </div>
+        <span
+          className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+            isProtagonist
+              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+              : 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
+          }`}
+        >
+          {isProtagonist ? '主角' : '配角'}
+        </span>
+      </div>
+
+      <p className="text-gray-600 dark:text-gray-300 text-[11px] leading-relaxed line-clamp-3 mb-2">
+        {character.summary || character.appearance || '暂无详细背景'}
+      </p>
+
+      {character.visualAnchorPrompt && (
+        <div className="p-1.5 bg-purple-50/60 dark:bg-purple-950/30 rounded-lg border border-purple-200/50 dark:border-purple-800/50 mb-2">
+          <div className="text-[10px] font-semibold text-purple-700 dark:text-purple-300 flex items-center gap-1">
+            <Sparkles className="w-3 h-3" />
+            <span>生图锚点:</span>
+          </div>
+          <div className="text-[9px] font-mono text-purple-600 dark:text-purple-400 truncate mt-0.5">
+            {character.visualAnchorPrompt}
+          </div>
+        </div>
+      )}
+
+      <div className="flex justify-end pt-1 border-t border-gray-100 dark:border-gray-800">
+        <button
+          onClick={() => onCite(character.name)}
+          className="text-[10px] text-sky-600 dark:text-sky-400 hover:underline font-medium flex items-center gap-1"
+        >
+          <ArrowDownToLine className="w-3 h-3" />
+          <span>引用角色</span>
+        </button>
+      </div>
+      <Handle type="source" position={Position.Bottom} className="!w-2 !h-2 !bg-sky-500" />
+    </div>
+  );
+};
+
+// 自定义世界观公理节点组件
+const AxiomNodeComponent: React.FC<{
+  data: {
+    axiom: Axiom;
+    onCite: (title: string, content: string) => void;
+  };
+}> = ({ data }) => {
+  const { axiom, onCite } = data;
+
+  return (
+    <div className="bg-white dark:bg-gray-900 border-2 rounded-2xl shadow-xl p-3 w-64 text-xs select-none transition-all duration-200 border-amber-400/60 dark:border-amber-500/60 hover:shadow-2xl">
+      <Handle type="target" position={Position.Top} className="!w-2 !h-2 !bg-amber-500" />
+      <div className="flex items-center justify-between mb-1.5">
+        <div className="flex items-center gap-2">
+          <div className="w-7 h-7 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300 flex items-center justify-center font-bold text-xs">
+            <Scroll className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="font-bold text-gray-900 dark:text-gray-100 text-sm">
+              {axiom.title}
+            </div>
+            <div className="text-[10px] text-amber-600 dark:text-amber-400 font-mono">
+              L0 绝对法则
+            </div>
+          </div>
+        </div>
+        <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+          {axiom.category}
+        </span>
+      </div>
+
+      <p className="text-gray-600 dark:text-gray-300 text-[11px] leading-relaxed line-clamp-3 mb-2">
+        {axiom.content}
+      </p>
+
+      <div className="flex justify-end pt-1 border-t border-gray-100 dark:border-gray-800">
+        <button
+          onClick={() => onCite(axiom.title, axiom.content)}
+          className="text-[10px] text-amber-600 dark:text-amber-400 hover:underline font-medium flex items-center gap-1"
+        >
+          <ArrowDownToLine className="w-3 h-3" />
+          <span>引用法则</span>
+        </button>
+      </div>
+      <Handle type="source" position={Position.Bottom} className="!w-2 !h-2 !bg-amber-500" />
+    </div>
+  );
+};
+
+const nodeTypes = {
+  characterNode: CharacterNodeComponent,
+  axiomNode: AxiomNodeComponent,
+};
+
+export const WorldGraphModal: React.FC = () => {
+  const { isGraphModalOpen, setIsGraphModalOpen } = useUIStore();
+  const { currentProject, characters } = useProjectStore();
+  const { insertTextToEditor } = useEditorStore();
+
+  // Escape 键快速关闭
+  useEffect(() => {
+    if (!isGraphModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setIsGraphModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isGraphModalOpen, setIsGraphModalOpen]);
+
+  const handleCiteCharacter = (name: string) => {
+    insertTextToEditor(` @${name} `);
+    showToast(`已在当前章节光标处插入角色【@${name}】`, 'success');
+  };
+
+  const handleCiteAxiom = (title: string, content: string) => {
+    insertTextToEditor(`\n【公理约束：${title}】${content}\n`);
+    showToast(`已引用公理【${title}】至正文`, 'success');
+  };
+
+  // 生成初始节点与连线拓扑
+  const { initialNodes, initialEdges } = useMemo(() => {
+    const nodes: Node[] = [];
+    const edges: Edge[] = [];
+
+    const axioms = currentProject?.axioms || [];
+
+    // 1. 角色节点布局 (左右环绕分布)
+    characters.forEach((char, index) => {
+      const col = index % 3;
+      const row = Math.floor(index / 3);
+      nodes.push({
+        id: `char-${char.id}`,
+        type: 'characterNode',
+        position: { x: 80 + col * 310, y: 80 + row * 240 },
+        data: {
+          character: char,
+          onCite: handleCiteCharacter,
+        },
+      });
+    });
+
+    // 2. 世界观法则节点布局 (下方横向展开)
+    axioms.forEach((ax, index) => {
+      const col = index % 3;
+      const row = Math.floor(index / 3);
+      nodes.push({
+        id: `axiom-${ax.id}`,
+        type: 'axiomNode',
+        position: {
+          x: 80 + col * 310,
+          y: Math.max(340, Math.ceil(characters.length / 3) * 240 + 100) + row * 220,
+        },
+        data: {
+          axiom: ax,
+          onCite: handleCiteAxiom,
+        },
+      });
+    });
+
+    // 3. 构建语义关联连线
+    if (characters.length >= 2) {
+      edges.push({
+        id: `rel-${characters[0].id}-${characters[1].id}`,
+        source: `char-${characters[0].id}`,
+        target: `char-${characters[1].id}`,
+        label: '命运羁绊 / 核心冲突',
+        animated: true,
+        style: { stroke: '#0284c7', strokeWidth: 2 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: '#0284c7' },
+      });
+    }
+
+    if (characters.length > 0 && axioms.length > 0) {
+      edges.push({
+        id: `bind-${characters[0].id}-${axioms[0].id}`,
+        source: `char-${characters[0].id}`,
+        target: `axiom-${axioms[0].id}`,
+        label: '受绝对公理约束',
+        style: { stroke: '#d97706', strokeDasharray: '5,5', strokeWidth: 1.5 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: '#d97706' },
+      });
+    }
+
+    return { initialNodes: nodes, initialEdges: edges };
+  }, [characters, currentProject?.axioms]);
+
+  const [nodes, , onNodesChange] = useNodesState(initialNodes);
+  const [edges, , onEdgesChange] = useEdgesState(initialEdges);
+
+  return (
+    <AnimatePresence>
+      {isGraphModalOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-6 select-none"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95 }}
+            transition={{ type: 'spring', duration: 0.25, bounce: 0.1 }}
+            className="w-full h-full bg-gray-50 dark:bg-gray-950 rounded-3xl border border-gray-200 dark:border-gray-800 shadow-2xl flex flex-col overflow-hidden relative"
+          >
+            {/* 顶栏控制条 */}
+            <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-800 bg-white/80 dark:bg-gray-900/80 backdrop-blur-md flex justify-between items-center z-10 shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-600 dark:bg-purple-950 dark:text-purple-300 flex items-center justify-center font-bold">
+                  <Network className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
+                    <span>世界观实体与人物关系网画布 (ReactFlow)</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-300 font-mono">
+                      L1 实体图谱
+                    </span>
+                  </h2>
+                  <p className="text-[11px] text-gray-500">
+                    可视化查看【{currentProject?.name || '当前作品'}】的人物羁绊、阵营与 L0 世界观法则约束网络
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="text-[11px] text-gray-400 bg-gray-100 dark:bg-gray-800 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 flex items-center gap-2">
+                  <span>拖拽节点移动位置</span>
+                  <span>·</span>
+                  <span>滚轮缩放画布</span>
+                </div>
+                <button
+                  onClick={() => setIsGraphModalOpen(false)}
+                  className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+                  title="关闭 (Esc)"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* ReactFlow 画布主区域 */}
+            <div className="flex-1 w-full h-full relative">
+              <ReactFlow
+                nodes={nodes}
+                edges={edges}
+                nodeTypes={nodeTypes}
+                onNodesChange={onNodesChange}
+                onEdgesChange={onEdgesChange}
+                fitView
+                fitViewOptions={{ padding: 0.3 }}
+                attributionPosition="bottom-left"
+              >
+                <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#94a3b8" />
+                <Controls className="!bg-white dark:!bg-gray-900 !border !border-gray-200 dark:!border-gray-800 !rounded-xl !shadow-lg !overflow-hidden" />
+                <MiniMap
+                  nodeColor={(node) =>
+                    node.type === 'characterNode' ? '#0284c7' : '#d97706'
+                  }
+                  maskColor="rgba(0, 0, 0, 0.4)"
+                  className="!bg-white dark:!bg-gray-900 !border !border-gray-200 dark:!border-gray-800 !rounded-xl !shadow-xl !overflow-hidden"
+                />
+              </ReactFlow>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+};

@@ -19,17 +19,20 @@ import {
   Plus,
   Trash2,
   Key,
+  Network,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { useUIStore } from '../../stores/ui.store';
+import { Tooltip } from '../common/Tooltip';
 import type { OutlineNode } from '@shared/types/index.js';
 
 export const OutlineSidebar: React.FC = () => {
   const { currentProject, projects, openProject, setIsWizardOpen, setIsSettingsOpen } =
     useProjectStore();
   const { roots, activeNodeId, setActiveNodeId, createNode, deleteNode } = useOutlineStore();
-  const { toggleLeftSidebar } = useUIStore();
+  const { toggleLeftSidebar, setIsGraphModalOpen } = useUIStore();
 
   const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -101,21 +104,31 @@ export const OutlineSidebar: React.FC = () => {
             <ChevronDown className="w-3.5 h-3.5 text-gray-400 shrink-0" />
           </button>
           <div className="flex items-center gap-1 app-no-drag">
-            <button
-              onClick={() => setIsWizardOpen(true)}
-              title="一句话创世向导"
-              className="px-2 py-1 bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400 text-xs font-semibold rounded-md hover:bg-sky-100 dark:hover:bg-sky-900 transition flex items-center gap-1 shadow-xs"
-            >
-              <Sparkles className="w-3 h-3" />
-              <span>创世</span>
-            </button>
-            <button
-              onClick={toggleLeftSidebar}
-              title="收起大纲侧边栏 (⌘+Shift+L)"
-              className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200/50 dark:hover:bg-gray-700/50 rounded transition"
-            >
-              <PanelLeftClose className="w-3.5 h-3.5" />
-            </button>
+            <Tooltip content="世界观与关系图谱" side="bottom">
+              <button
+                onClick={() => setIsGraphModalOpen(true)}
+                className="p-1 text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/40 rounded transition"
+              >
+                <Network className="w-3.5 h-3.5" />
+              </button>
+            </Tooltip>
+            <Tooltip content="一句话创世向导" side="bottom">
+              <button
+                onClick={() => setIsWizardOpen(true)}
+                className="px-2 py-1 bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400 text-xs font-semibold rounded-md hover:bg-sky-100 dark:hover:bg-sky-900 transition flex items-center gap-1 shadow-xs"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>创世</span>
+              </button>
+            </Tooltip>
+            <Tooltip content="收起大纲侧边栏" shortcut="⌘+Shift+L" side="bottom">
+              <button
+                onClick={toggleLeftSidebar}
+                className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200/50 dark:hover:bg-gray-700/50 rounded transition"
+              >
+                <PanelLeftClose className="w-3.5 h-3.5" />
+              </button>
+            </Tooltip>
           </div>
         </div>
 
@@ -195,22 +208,24 @@ export const OutlineSidebar: React.FC = () => {
           </span>
           {currentProject && (
             <div className="flex items-center gap-1">
-              <button
-                onClick={() => handleOpenAdd(null, 'volume')}
-                className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 hover:bg-sky-50 hover:text-sky-600 dark:hover:bg-sky-950/60 rounded text-[10px] font-medium transition flex items-center gap-0.5"
-                title="新建卷 (Volume)"
-              >
-                <Plus className="w-2.5 h-2.5" />
-                <span>卷</span>
-              </button>
-              <button
-                onClick={() => handleOpenAdd(roots[0]?.id || null, 'chapter')}
-                className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 hover:bg-sky-50 hover:text-sky-600 dark:hover:bg-sky-950/60 rounded text-[10px] font-medium transition flex items-center gap-0.5"
-                title="新建章 (Chapter)"
-              >
-                <Plus className="w-2.5 h-2.5" />
-                <span>章</span>
-              </button>
+              <Tooltip content="新建卷 (Volume)" side="bottom">
+                <button
+                  onClick={() => handleOpenAdd(null, 'volume')}
+                  className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 hover:bg-sky-50 hover:text-sky-600 dark:hover:bg-sky-950/60 rounded text-[10px] font-medium transition flex items-center gap-0.5"
+                >
+                  <Plus className="w-2.5 h-2.5" />
+                  <span>卷</span>
+                </button>
+              </Tooltip>
+              <Tooltip content="新建章 (Chapter)" side="bottom">
+                <button
+                  onClick={() => handleOpenAdd(roots[0]?.id || null, 'chapter')}
+                  className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 hover:bg-sky-50 hover:text-sky-600 dark:hover:bg-sky-950/60 rounded text-[10px] font-medium transition flex items-center gap-0.5"
+                >
+                  <Plus className="w-2.5 h-2.5" />
+                  <span>章</span>
+                </button>
+              </Tooltip>
             </div>
           )}
         </div>
@@ -339,31 +354,42 @@ export const OutlineSidebar: React.FC = () => {
 
                     {/* 卷节点专属：快速向卷内添加子章节 */}
                     {isVolume && currentProject && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleOpenAdd(node.id, 'chapter');
-                        }}
-                        title="在当前卷下新增章节"
-                        className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-sky-500 p-0.5 rounded transition"
-                      >
-                        <Plus className="w-3 h-3" />
-                      </button>
+                      <Tooltip content="在此卷下新增章节" side="left">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenAdd(node.id, 'chapter');
+                          }}
+                          className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-sky-500 p-0.5 rounded transition"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </Tooltip>
                     )}
 
                     {/* 删除节点按钮 */}
                     {currentProject && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (confirm(`确认删除【${node.title}】?`)) {
-                            deleteNode(node.id, currentProject.id);
-                          }
-                        }}
-                        className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-rose-500 p-0.5 rounded transition"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
+                      <Tooltip content="删除卷节点" side="left">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toast.warning(`确认彻底删除【${node.title}】？`, {
+                              description: '该操作将同时移除该节点下的全部草稿与内容',
+                              action: {
+                                label: '确认删除',
+                                onClick: () => {
+                                  deleteNode(node.id, currentProject.id);
+                                  toast.info(`已删除【${node.title}】`);
+                                },
+                              },
+                              duration: 5000,
+                            });
+                          }}
+                          className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-rose-500 p-0.5 rounded transition"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </Tooltip>
                     )}
                   </div>
                 </div>
@@ -401,17 +427,27 @@ export const OutlineSidebar: React.FC = () => {
                               </span>
                             )}
                             {currentProject && (
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (confirm(`确认删除章节【${child.title}】?`)) {
-                                    deleteNode(child.id, currentProject.id);
-                                  }
-                                }}
-                                className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-rose-500 p-0.5 rounded transition"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
+                              <Tooltip content="删除章节" side="left">
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toast.warning(`确认删除章节【${child.title}】？`, {
+                                      description: '该操作将同步清理该章节的全部正文',
+                                      action: {
+                                        label: '确认删除',
+                                        onClick: () => {
+                                          deleteNode(child.id, currentProject.id);
+                                          toast.info(`已删除章节【${child.title}】`);
+                                        },
+                                      },
+                                      duration: 5000,
+                                    });
+                                  }}
+                                  className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-rose-500 p-0.5 rounded transition"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </Tooltip>
                             )}
                           </div>
                         </div>
