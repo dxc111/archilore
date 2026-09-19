@@ -1,9 +1,20 @@
 // ============================================================================
-// ArchiLore — 底部状态栏组件 (StatusBar)
+// ArchiLore — 底部状态栏组件 (StatusBar - Lucide 矢量精制版)
 // 展示今日字数达成率、全书进度、存盘状态与专注模式快捷控制
 // ============================================================================
 
 import React from 'react';
+import {
+  PanelLeft,
+  Target,
+  Check,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  Bot,
+  Settings,
+  ChevronRight,
+} from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { useEditorStore } from '../../stores/editor.store';
@@ -40,13 +51,14 @@ export const StatusBar: React.FC = () => {
         <button
           onClick={toggleLeftSidebar}
           title={`${isLeftSidebarOpen ? '收起' : '展开'}大纲树侧边栏 (⌘+Shift+L)`}
-          className={`px-1.5 py-0.5 rounded transition ${
+          className={`px-1.5 py-0.5 rounded transition flex items-center gap-1 ${
             isLeftSidebarOpen
               ? 'text-sky-600 dark:text-sky-400 font-semibold bg-sky-50 dark:bg-sky-950/60'
               : 'hover:text-gray-700 dark:hover:text-gray-200'
           }`}
         >
-          ☰ 大纲
+          <PanelLeft className="w-3.5 h-3.5" />
+          <span>大纲</span>
         </button>
 
         <span className="text-gray-300 dark:text-gray-700">|</span>
@@ -59,11 +71,11 @@ export const StatusBar: React.FC = () => {
 
         {activeNode && (
           <>
-            <span className="text-gray-300 dark:text-gray-700">›</span>
+            <ChevronRight className="w-3 h-3 text-gray-400" />
             <span className="truncate max-w-[180px] font-medium text-gray-800 dark:text-gray-200">
               {activeNode.title}
             </span>
-            <span className="text-[10px] text-gray-400">({activeNode.wordCount || 0} 字)</span>
+            <span className="text-[10px] text-gray-400 font-mono">({activeNode.wordCount || 0} 字)</span>
           </>
         )}
       </div>
@@ -75,7 +87,8 @@ export const StatusBar: React.FC = () => {
           title="点击调整今日目标字数"
           className="hover:underline flex items-center gap-1.5 transition text-gray-600 dark:text-gray-300"
         >
-          <span>🎯 今日目标:</span>
+          <Target className="w-3.5 h-3.5 text-sky-500" />
+          <span>今日目标:</span>
           <span className="font-mono font-semibold text-gray-800 dark:text-gray-100">
             {todayWordCount.toLocaleString()}
           </span>
@@ -95,7 +108,7 @@ export const StatusBar: React.FC = () => {
 
         <span className="text-gray-300 dark:text-gray-700 hidden sm:inline">|</span>
 
-        <span className="text-[10px] text-gray-400 hidden sm:inline">
+        <span className="text-[10px] text-gray-400 hidden sm:inline font-mono">
           全书累计: {totalWords.toLocaleString()} 字
         </span>
       </div>
@@ -106,12 +119,12 @@ export const StatusBar: React.FC = () => {
         <div className="flex items-center gap-1 text-[10px]">
           {isSaving ? (
             <span className="text-amber-500 flex items-center gap-1 font-medium animate-pulse">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+              <Loader2 className="w-3 h-3 animate-spin text-amber-500" />
               正在存盘...
             </span>
           ) : (
             <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <Check className="w-3 h-3 text-emerald-500" />
               已存盘
             </span>
           )}
@@ -129,7 +142,7 @@ export const StatusBar: React.FC = () => {
               : 'hover:text-gray-800 dark:hover:text-gray-200'
           }`}
         >
-          <span>⛶</span>
+          {isZenMode ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
           <span>{isZenMode ? '退出专注' : '专注模式'}</span>
           <kbd className="hidden lg:inline text-[9px] opacity-70 bg-gray-100 dark:bg-gray-800 px-1 rounded">
             ⌘\
@@ -142,13 +155,14 @@ export const StatusBar: React.FC = () => {
         <button
           onClick={toggleRightSidebar}
           title={`${isRightSidebarOpen ? '收起' : '展开'}伴写助手面板 (⌘+Shift+R)`}
-          className={`px-1.5 py-0.5 rounded transition ${
+          className={`px-1.5 py-0.5 rounded transition flex items-center gap-1 ${
             isRightSidebarOpen
               ? 'text-sky-600 dark:text-sky-400 font-semibold bg-sky-50 dark:bg-sky-950/60'
               : 'hover:text-gray-700 dark:hover:text-gray-200'
           }`}
         >
-          🤖 伴写
+          <Bot className="w-3.5 h-3.5" />
+          <span>伴写</span>
         </button>
 
         <span className="text-gray-300 dark:text-gray-700">|</span>
@@ -159,7 +173,7 @@ export const StatusBar: React.FC = () => {
           title="BYOK 密钥配置与系统设置"
           className="hover:text-gray-800 dark:hover:text-gray-200 px-1 py-0.5 rounded transition flex items-center gap-1"
         >
-          <span>⚙️</span>
+          <Settings className="w-3 h-3" />
           <span className="hidden sm:inline">设置</span>
         </button>
       </div>

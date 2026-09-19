@@ -1,15 +1,35 @@
 // ============================================================================
-// ArchiLore — Pi Agent 伴写助手 & 世界观资产面板 (升级版)
-// 支持流式自动吸底滚屏、一键采纳插入正文、复制反馈与中文友好公理标签
+// ArchiLore — Pi Agent 伴写助手 & 世界观资产面板 (Motion + Lucide 矢量重塑版)
+// 包含物理弹簧 Tab 滑动指示器、矢量精密图标、微交互手感与深度自适应
 // ============================================================================
 
 import React, { useState, useRef, useEffect } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  Bot,
+  ScrollText,
+  Users,
+  ShieldAlert,
+  ShieldCheck,
+  ChevronRight,
+  ArrowDownToLine,
+  Copy,
+  Check,
+  RotateCw,
+  Send,
+  Plus,
+  Search,
+  User,
+  Trash2,
+  Sparkles,
+  AlertTriangle,
+} from 'lucide-react';
 import { useAgentStore } from '../../stores/agent.store';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { useEditorStore } from '../../stores/editor.store';
 import { useUIStore } from '../../stores/ui.store';
-import { useToastStore } from '../../stores/toast.store';
+import { showToast } from '../../stores/toast.store';
 
 const CATEGORY_MAP: Record<string, { label: string; color: string }> = {
   power: { label: '力量体系', color: 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400' },
@@ -28,6 +48,13 @@ const INSPIRATION_CHIPS = [
   { label: '🧩 伏笔线索', prompt: '在此处巧妙埋下一处不易察觉但至关重要的线索' },
 ];
 
+const TABS = [
+  { id: 'chat', label: '伴写', icon: Bot },
+  { id: 'axioms', label: '公理', icon: ScrollText },
+  { id: 'characters', label: '角色', icon: Users },
+  { id: 'audit', label: '审计', icon: ShieldAlert },
+] as const;
+
 export const PiAgentPanel: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'chat' | 'axioms' | 'characters' | 'audit'>('chat');
   const [inputText, setInputText] = useState('');
@@ -38,7 +65,6 @@ export const PiAgentPanel: React.FC = () => {
   const { insertTextToEditor } = useEditorStore();
   const { isGenerating, messages, violations, generateCowrite, clearViolations } = useAgentStore();
   const { toggleRightSidebar } = useUIStore();
-  const { showToast } = useToastStore();
 
   const [newAxiomTitle, setNewAxiomTitle] = useState('');
   const [newAxiomContent, setNewAxiomContent] = useState('');
@@ -71,14 +97,14 @@ export const PiAgentPanel: React.FC = () => {
       }
     }
     const promptToUse = prevUserPrompt || '请基于前文剧情，换一个角度重新推演接下来的发展';
-    showToast('正在重新推演剧情分支...', 'info', '🔄');
+    showToast('正在重新推演剧情分支...', 'info');
     await generateCowrite(currentProject.id, activeNode?.id || '', promptToUse);
   };
 
   const handleCreateAxiom = async () => {
     if (!newAxiomTitle.trim() || !newAxiomContent.trim()) return;
     await createAxiom(newAxiomTitle.trim(), newAxiomContent.trim(), newAxiomCategory);
-    showToast(`世界观公理【${newAxiomTitle.trim()}】已建立`, 'success', '📜');
+    showToast(`世界观公理【${newAxiomTitle.trim()}】已建立`, 'success');
     setNewAxiomTitle('');
     setNewAxiomContent('');
     setIsAddingAxiom(false);
@@ -87,73 +113,59 @@ export const PiAgentPanel: React.FC = () => {
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard.writeText(text);
     setCopiedId(id);
-    showToast('推演段落已复制到剪贴板', 'info', '📋');
+    showToast('已复制到剪贴板', 'info');
     setTimeout(() => setCopiedId(null), 2000);
   };
 
   const handleInsertProse = (text: string) => {
     insertTextToEditor(`\n\n${text}\n\n`);
-    showToast('已将推演段落插入正文光标处', 'success', '📥');
+    showToast('已将内容插入正文光标处', 'success');
   };
 
   const handleClearViolations = () => {
     clearViolations();
-    showToast('已清空所有设定违规警告', 'info', '🛡️');
+    showToast('已清空所有设定违规警告', 'info');
   };
 
   return (
     <aside className="w-80 border-l border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex flex-col h-full select-none text-xs">
-      {/* 顶部 Tab 切换与收起按钮 */}
+      {/* 顶部 Tab 切换与收起按钮 (带 Spring 物理滑动指示器) */}
       <div className="flex items-center border-b border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-800/40 p-1 gap-1">
-        <button
-          onClick={() => setActiveTab('chat')}
-          className={`flex-1 py-1.5 rounded-md font-semibold transition ${
-            activeTab === 'chat'
-              ? 'bg-white dark:bg-gray-800 shadow-sm text-sky-600 dark:text-sky-400'
-              : 'text-gray-500 hover:text-gray-700'
-          }`}
-        >
-          🤖 伴写
-        </button>
-        <button
-          onClick={() => setActiveTab('axioms')}
-          className={`flex-1 py-1.5 rounded-md font-semibold transition ${
-            activeTab === 'axioms'
-              ? 'bg-white dark:bg-gray-800 shadow-sm text-sky-600 dark:text-sky-400'
-              : 'text-gray-500 hover:text-gray-700'
-          }`}
-        >
-          📜 公理
-        </button>
-        <button
-          onClick={() => setActiveTab('characters')}
-          className={`flex-1 py-1.5 rounded-md font-semibold transition ${
-            activeTab === 'characters'
-              ? 'bg-white dark:bg-gray-800 shadow-sm text-sky-600 dark:text-sky-400'
-              : 'text-gray-500 hover:text-gray-700'
-          }`}
-        >
-          👤 角色
-        </button>
-        <button
-          onClick={() => setActiveTab('audit')}
-          className={`flex-1 py-1.5 rounded-md font-semibold transition relative ${
-            activeTab === 'audit'
-              ? 'bg-white dark:bg-gray-800 shadow-sm text-sky-600 dark:text-sky-400'
-              : 'text-gray-500 hover:text-gray-700'
-          }`}
-        >
-          🛡️ 审计
-          {violations.length > 0 && (
-            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-500 animate-ping" />
-          )}
-        </button>
+        {TABS.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex-1 py-1.5 rounded-md font-semibold transition relative z-10 flex items-center justify-center gap-1 text-[11px] ${
+                isActive
+                  ? 'text-sky-600 dark:text-sky-400'
+                  : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+              }`}
+            >
+              {isActive && (
+                <motion.div
+                  layoutId="activeTabPill"
+                  className="absolute inset-0 bg-white dark:bg-gray-800 shadow-sm rounded-md -z-10"
+                  transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                />
+              )}
+              <Icon className="w-3.5 h-3.5" />
+              <span>{tab.label}</span>
+              {tab.id === 'audit' && violations.length > 0 && (
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse ml-0.5" />
+              )}
+            </button>
+          );
+        })}
+
         <button
           onClick={toggleRightSidebar}
           title="收起伴写助手面板 (⌘+Shift+R)"
-          className="px-2 py-1.5 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200/50 dark:hover:bg-gray-700/50 rounded transition font-mono text-xs"
+          className="p-1.5 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200/50 dark:hover:bg-gray-700/50 rounded transition"
         >
-          ❯
+          <ChevronRight className="w-3.5 h-3.5" />
         </button>
       </div>
 
@@ -169,7 +181,7 @@ export const PiAgentPanel: React.FC = () => {
                 }`}
               >
                 <div
-                  className={`max-w-[95%] p-3 rounded-2xl leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[95%] p-3 rounded-2xl leading-relaxed whitespace-pre-wrap text-xs ${
                     m.role === 'user'
                       ? 'bg-sky-600 text-white rounded-br-none shadow-xs'
                       : 'bg-gray-100 dark:bg-gray-800/90 text-gray-800 dark:text-gray-200 rounded-bl-none border border-gray-200/50 dark:border-gray-700/50'
@@ -183,26 +195,38 @@ export const PiAgentPanel: React.FC = () => {
                   <div className="flex items-center gap-2 mt-1.5 px-1 text-[11px] text-gray-400">
                     <button
                       onClick={() => handleInsertProse(m.content)}
-                      className="hover:text-sky-600 dark:hover:text-sky-400 flex items-center gap-0.5 transition font-medium"
+                      className="hover:text-sky-600 dark:hover:text-sky-400 flex items-center gap-1 transition font-medium"
                       title="插入到当前光标所在正文位置"
                     >
-                      <span>📥 插入正文</span>
+                      <ArrowDownToLine className="w-3 h-3" />
+                      <span>插入正文</span>
                     </button>
                     <span>·</span>
                     <button
                       onClick={() => handleCopy(m.id, m.content)}
-                      className="hover:text-gray-600 dark:hover:text-gray-200 flex items-center gap-0.5 transition"
+                      className="hover:text-gray-600 dark:hover:text-gray-200 flex items-center gap-1 transition"
                     >
-                      <span>{copiedId === m.id ? '✓ 已复制' : '📋 复制'}</span>
+                      {copiedId === m.id ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-500" />
+                          <span className="text-emerald-500">已复制</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>复制</span>
+                        </>
+                      )}
                     </button>
                     <span>·</span>
                     <button
                       onClick={() => handleRegenerate(messages.indexOf(m))}
                       disabled={isGenerating}
-                      className="hover:text-sky-600 dark:hover:text-sky-400 flex items-center gap-0.5 transition disabled:opacity-40"
+                      className="hover:text-sky-600 dark:hover:text-sky-400 flex items-center gap-1 transition disabled:opacity-40"
                       title="换一个角度重新推演此段剧情"
                     >
-                      <span>🔄 重新推演</span>
+                      <RotateCw className={`w-3 h-3 ${isGenerating ? 'animate-spin' : ''}`} />
+                      <span>重新推演</span>
                     </button>
                   </div>
                 )}
@@ -210,26 +234,29 @@ export const PiAgentPanel: React.FC = () => {
             ))}
             {isGenerating && (
               <div className="flex items-center gap-2 text-sky-600 dark:text-sky-400 p-2 text-[11px] animate-pulse">
-                <span className="w-2 h-2 bg-sky-500 rounded-full" />
+                <Sparkles className="w-3.5 h-3.5 animate-spin" />
                 <span>Pi Agent 微内核正在推演剧情...</span>
               </div>
             )}
             <div ref={messagesEndRef} />
           </div>
 
-          {/* 快捷灵感芯片槽 */}
+          {/* 快捷灵感芯片槽 (Spring 微缩放微交互) */}
           <div className="px-2 py-1.5 border-t border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/70 overflow-x-auto flex items-center gap-1.5 scrollbar-none text-[10px]">
             {INSPIRATION_CHIPS.map((chip) => (
-              <button
+              <motion.button
                 key={chip.label}
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.95 }}
                 onClick={() => setInputText(chip.prompt)}
                 className="px-2 py-0.5 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:border-sky-400 hover:text-sky-600 dark:hover:text-sky-400 transition shrink-0 whitespace-nowrap shadow-xs"
               >
                 {chip.label}
-              </button>
+              </motion.button>
             ))}
           </div>
 
+          {/* 输入框与发送按钮 */}
           <div className="p-2.5 border-t border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/60">
             <div className="flex gap-2">
               <input
@@ -243,13 +270,16 @@ export const PiAgentPanel: React.FC = () => {
                 placeholder="指示 Pi Agent 推进剧情 (Enter 发送)..."
                 className="flex-1 px-3 py-1.5 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-sky-500"
               />
-              <button
+              <motion.button
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.96 }}
                 onClick={handleSendMessage}
                 disabled={isGenerating || !inputText.trim()}
-                className="px-3.5 py-1.5 bg-sky-600 text-white rounded-lg font-medium hover:bg-sky-500 disabled:opacity-50 transition shadow-xs shrink-0"
+                className="px-3.5 py-1.5 bg-sky-600 text-white rounded-lg font-medium hover:bg-sky-500 disabled:opacity-50 transition shadow-xs shrink-0 flex items-center gap-1"
               >
-                推演
-              </button>
+                <Send className="w-3.5 h-3.5" />
+                <span>推演</span>
+              </motion.button>
             </div>
           </div>
         </div>
@@ -264,21 +294,25 @@ export const PiAgentPanel: React.FC = () => {
             </span>
             <button
               onClick={() => setIsAddingAxiom(!isAddingAxiom)}
-              className="text-sky-600 font-bold hover:underline text-xs"
+              className="text-sky-600 font-bold hover:underline text-xs flex items-center gap-1"
             >
-              + 新增
+              <Plus className="w-3.5 h-3.5" />
+              <span>新增</span>
             </button>
           </div>
 
           {/* 公理搜索与分类过滤 */}
           <div className="space-y-1.5 pb-1">
-            <input
-              type="text"
-              placeholder="搜索公理与法则..."
-              value={axiomSearchQuery}
-              onChange={(e) => setAxiomSearchQuery(e.target.value)}
-              className="w-full px-2.5 py-1 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:ring-1 focus:ring-sky-500"
-            />
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-2" />
+              <input
+                type="text"
+                placeholder="搜索公理与法则..."
+                value={axiomSearchQuery}
+                onChange={(e) => setAxiomSearchQuery(e.target.value)}
+                className="w-full pl-8 pr-2.5 py-1 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:ring-1 focus:ring-sky-500"
+              />
+            </div>
             <div className="flex items-center gap-1 overflow-x-auto py-0.5 scrollbar-none text-[10px]">
               {['all', 'power', 'physics', 'geography', 'society', 'constraint'].map((cat) => (
                 <button
@@ -296,51 +330,58 @@ export const PiAgentPanel: React.FC = () => {
             </div>
           </div>
 
-          {isAddingAxiom && (
-            <div className="p-2.5 bg-gray-50 dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 space-y-2">
-              <input
-                type="text"
-                placeholder="公理名称 (如: 魔法能量守恒)"
-                value={newAxiomTitle}
-                onChange={(e) => setNewAxiomTitle(e.target.value)}
-                className="w-full px-2 py-1 bg-white dark:bg-gray-900 border rounded text-xs"
-              />
-              <textarea
-                rows={2}
-                placeholder="具体不可逾越的规则与代价限制..."
-                value={newAxiomContent}
-                onChange={(e) => setNewAxiomContent(e.target.value)}
-                className="w-full px-2 py-1 bg-white dark:bg-gray-900 border rounded text-xs resize-none"
-              />
-              <div className="flex justify-between items-center">
-                <select
-                  value={newAxiomCategory}
-                  onChange={(e) => setNewAxiomCategory(e.target.value)}
-                  className="px-1.5 py-1 text-xs border rounded bg-white dark:bg-gray-900"
-                >
-                  <option value="power">力量体系</option>
-                  <option value="physics">物理法则</option>
-                  <option value="geography">地理空间</option>
-                  <option value="society">社会阶层</option>
-                  <option value="constraint">行为红线</option>
-                </select>
-                <div className="flex gap-1">
-                  <button
-                    onClick={() => setIsAddingAxiom(false)}
-                    className="px-2 py-0.5 text-gray-500 hover:bg-gray-200 rounded"
+          <AnimatePresence>
+            {isAddingAxiom && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="p-2.5 bg-gray-50 dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 space-y-2 overflow-hidden"
+              >
+                <input
+                  type="text"
+                  placeholder="公理名称 (如: 魔法能量守恒)"
+                  value={newAxiomTitle}
+                  onChange={(e) => setNewAxiomTitle(e.target.value)}
+                  className="w-full px-2 py-1 bg-white dark:bg-gray-900 border rounded text-xs"
+                />
+                <textarea
+                  rows={2}
+                  placeholder="具体不可逾越的规则与代价限制..."
+                  value={newAxiomContent}
+                  onChange={(e) => setNewAxiomContent(e.target.value)}
+                  className="w-full px-2 py-1 bg-white dark:bg-gray-900 border rounded text-xs resize-none"
+                />
+                <div className="flex justify-between items-center">
+                  <select
+                    value={newAxiomCategory}
+                    onChange={(e) => setNewAxiomCategory(e.target.value)}
+                    className="px-1.5 py-1 text-xs border rounded bg-white dark:bg-gray-900"
                   >
-                    取消
-                  </button>
-                  <button
-                    onClick={handleCreateAxiom}
-                    className="px-2.5 py-0.5 bg-sky-600 text-white rounded font-medium"
-                  >
-                    保存
-                  </button>
+                    <option value="power">力量体系</option>
+                    <option value="physics">物理法则</option>
+                    <option value="geography">地理空间</option>
+                    <option value="society">社会阶层</option>
+                    <option value="constraint">行为红线</option>
+                  </select>
+                  <div className="flex gap-1">
+                    <button
+                      onClick={() => setIsAddingAxiom(false)}
+                      className="px-2 py-0.5 text-gray-500 hover:bg-gray-200 rounded"
+                    >
+                      取消
+                    </button>
+                    <button
+                      onClick={handleCreateAxiom}
+                      className="px-2.5 py-0.5 bg-sky-600 text-white rounded font-medium"
+                    >
+                      保存
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </div>
-          )}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {currentProject?.axioms && currentProject.axioms.length > 0 ? (
             currentProject.axioms
@@ -364,7 +405,7 @@ export const PiAgentPanel: React.FC = () => {
                       <span className="font-bold text-gray-800 dark:text-gray-200">
                         {idx + 1}. {ax.title}
                       </span>
-                      <span className={`text-[10px] px-1.5 py-0.2 rounded font-medium ${catInfo.color}`}>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${catInfo.color}`}>
                         {catInfo.label}
                       </span>
                     </div>
@@ -376,9 +417,10 @@ export const PiAgentPanel: React.FC = () => {
                         onClick={() =>
                           insertTextToEditor(`\n【公理约束：${ax.title}】${ax.content}\n`)
                         }
-                        className="text-[10px] text-sky-600 dark:text-sky-400 hover:underline font-medium flex items-center gap-0.5"
+                        className="text-[10px] text-sky-600 dark:text-sky-400 hover:underline font-medium flex items-center gap-1"
                       >
-                        ＋ 引用至正文
+                        <ArrowDownToLine className="w-3 h-3" />
+                        <span>引用至正文</span>
                       </button>
                     </div>
                   </div>
@@ -403,7 +445,7 @@ export const PiAgentPanel: React.FC = () => {
             >
               <div className="flex justify-between items-center">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-base">👤</span>
+                  <User className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                   <span className="font-bold text-sm text-gray-900 dark:text-gray-100">
                     {char.name}
                   </span>
@@ -412,12 +454,13 @@ export const PiAgentPanel: React.FC = () => {
                   <button
                     onClick={() => insertTextToEditor(` @${char.name} `)}
                     title="在当前光标处提及该角色"
-                    className="text-[10px] px-2 py-0.5 bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-300 hover:bg-sky-100 rounded-full font-medium transition"
+                    className="text-[10px] px-2 py-0.5 bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-300 hover:bg-sky-100 rounded-full font-medium transition flex items-center gap-0.5"
                   >
-                    ＋ 提及
+                    <Plus className="w-2.5 h-2.5" />
+                    <span>提及</span>
                   </button>
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-300 font-semibold">
-                    {char.role === 'protagonist' ? '主角' : '主要配角'}
+                    {char.role === 'protagonist' ? '主角' : '配角'}
                   </span>
                 </div>
               </div>
@@ -428,13 +471,24 @@ export const PiAgentPanel: React.FC = () => {
                 <div className="p-2.5 bg-white dark:bg-gray-900 rounded-lg border border-gray-100 dark:border-gray-800 space-y-1">
                   <div className="flex justify-between items-center">
                     <div className="text-[10px] text-gray-400 font-semibold flex items-center gap-1">
-                      <span>🎨</span> 视觉生图锚点 Prompt:
+                      <Sparkles className="w-3 h-3 text-purple-500" />
+                      <span>视觉生图锚点 Prompt:</span>
                     </div>
                     <button
                       onClick={() => handleCopy(char.id, char.visualAnchorPrompt!)}
-                      className="text-[9px] text-sky-600 hover:underline font-medium"
+                      className="text-[10px] text-sky-600 hover:underline font-medium flex items-center gap-0.5"
                     >
-                      {copiedId === char.id ? '✓ 已复制' : '复制'}
+                      {copiedId === char.id ? (
+                        <>
+                          <Check className="w-2.5 h-2.5 text-emerald-500" />
+                          <span className="text-emerald-500">已复制</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-2.5 h-2.5" />
+                          <span>复制</span>
+                        </>
+                      )}
                     </button>
                   </div>
                   <div className="font-mono text-[10px] text-sky-700 dark:text-sky-300 break-words bg-sky-50/50 dark:bg-sky-950/30 p-1.5 rounded">
@@ -460,16 +514,17 @@ export const PiAgentPanel: React.FC = () => {
             {violations.length > 0 && (
               <button
                 onClick={handleClearViolations}
-                className="text-gray-400 hover:text-gray-600 text-[11px]"
+                className="text-gray-400 hover:text-rose-500 text-[11px] flex items-center gap-1 transition"
               >
-                清除报告
+                <Trash2 className="w-3 h-3" />
+                <span>清除报告</span>
               </button>
             )}
           </div>
 
           {violations.length === 0 ? (
             <div className="p-8 text-center text-gray-400 space-y-2">
-              <span className="text-3xl">🛡️</span>
+              <ShieldCheck className="w-10 h-10 text-emerald-500 mx-auto" />
               <p className="font-medium text-gray-700 dark:text-gray-300">设定自洽无冲突</p>
               <p className="text-[11px]">未发现违反世界观公理、力量体系或人设底线的语句</p>
             </div>
@@ -480,7 +535,7 @@ export const PiAgentPanel: React.FC = () => {
                 className="p-3.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-xl space-y-2 shadow-xs"
               >
                 <div className="flex items-center gap-1.5 text-red-700 dark:text-red-400 font-bold text-xs">
-                  <span>⚠️</span>
+                  <AlertTriangle className="w-3.5 h-3.5" />
                   <span>{v.type === 'axiom' ? '公理冲突越界' : '角色人设矛盾'}</span>
                 </div>
                 <p className="text-red-800 dark:text-red-200 font-medium text-[11px] leading-relaxed">

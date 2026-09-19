@@ -7,6 +7,31 @@ import React, { useEffect, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Mention from '@tiptap/extension-mention';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  Bold as BoldIcon,
+  Italic as ItalicIcon,
+  Heading2,
+  Quote,
+  Scroll,
+  Crosshair,
+  ShieldAlert,
+  Sparkles,
+  Download,
+  Maximize2,
+  Minimize2,
+  Bot,
+  PanelLeft,
+  BookOpen,
+  User,
+  Trees,
+  Flame,
+  Zap,
+  BrainCircuit,
+  Check,
+  X,
+  ArrowRight,
+} from 'lucide-react';
 import { useEditorStore } from '../../stores/editor.store';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
@@ -336,10 +361,10 @@ export const TipTapEditor: React.FC = () => {
 
   if (!activeNode) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center text-gray-400 p-8">
-        <span className="text-4xl mb-2">📖</span>
-        <p className="text-sm font-medium">请在左侧大纲树中选择或新增章节开始创作</p>
-        <p className="text-xs text-gray-500 mt-1">快捷键: Cmd+J (AI 伴写) · Cmd+S (保存)</p>
+      <div className="flex-1 flex flex-col items-center justify-center text-gray-400 p-8 space-y-2">
+        <BookOpen className="w-12 h-12 text-gray-300 dark:text-gray-700 stroke-[1.2]" />
+        <p className="text-sm font-medium text-gray-600 dark:text-gray-300">请在左侧大纲树中选择或新增章节开始创作</p>
+        <p className="text-xs text-gray-400">快捷键: Cmd+J (AI 伴写) · Cmd+S (保存)</p>
       </div>
     );
   }
@@ -356,9 +381,9 @@ export const TipTapEditor: React.FC = () => {
           <button
             onClick={toggleLeftSidebar}
             title={isLeftSidebarOpen ? '收起大纲树 (⌘+Shift+L)' : '展开大纲树 (⌘+Shift+L)'}
-            className="p-1 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition text-sm"
+            className="p-1.5 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition"
           >
-            ☰
+            <PanelLeft className="w-4 h-4" />
           </button>
           <span className="text-xs font-bold text-gray-800 dark:text-gray-200 truncate max-w-[180px]">
             {activeNode.title}
@@ -370,8 +395,8 @@ export const TipTapEditor: React.FC = () => {
             ~{Math.max(1, Math.ceil((activeNode.wordCount || 0) / 400))}分钟读完
           </span>
           {saveIndicator || isSaving ? (
-            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 animate-pulse font-medium">
-              ✓ 已存盘
+            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 animate-pulse font-medium flex items-center gap-1">
+              <Check className="w-3 h-3" /> 已存盘
             </span>
           ) : lastSavedAt ? (
             <span className="text-[10px] text-gray-400 font-mono hidden lg:inline">保存于 {lastSavedAt}</span>
@@ -384,21 +409,21 @@ export const TipTapEditor: React.FC = () => {
             {/* 基础富文本 */}
             <button
               onClick={() => editor.chain().focus().toggleBold().run()}
-              className={`p-1 rounded text-xs font-bold w-6 h-6 flex items-center justify-center transition ${
+              className={`p-1 rounded text-xs w-6 h-6 flex items-center justify-center transition ${
                 editor.isActive('bold') ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
               }`}
               title="粗体 (Cmd+B)"
             >
-              B
+              <BoldIcon className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={() => editor.chain().focus().toggleItalic().run()}
-              className={`p-1 rounded text-xs italic font-serif w-6 h-6 flex items-center justify-center transition ${
+              className={`p-1 rounded text-xs w-6 h-6 flex items-center justify-center transition ${
                 editor.isActive('italic') ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
               }`}
               title="斜体 (Cmd+I)"
             >
-              I
+              <ItalicIcon className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
@@ -407,7 +432,7 @@ export const TipTapEditor: React.FC = () => {
               }`}
               title="二级标题"
             >
-              H2
+              <Heading2 className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={() => editor.chain().focus().toggleBlockquote().run()}
@@ -416,7 +441,7 @@ export const TipTapEditor: React.FC = () => {
               }`}
               title="引用/对白块"
             >
-              “”
+              <Quote className="w-3.5 h-3.5" />
             </button>
 
             <span className="w-px h-3.5 bg-gray-200 dark:bg-gray-800 mx-1" />
@@ -452,26 +477,26 @@ export const TipTapEditor: React.FC = () => {
             <button
               onClick={togglePaperMode}
               title="切换护眼纸张模式"
-              className={`p-1 rounded text-xs transition ${
+              className={`p-1 rounded transition ${
                 paperMode
                   ? 'bg-amber-100 text-amber-800 border border-amber-300'
                   : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
               }`}
             >
-              📜
+              <Scroll className="w-3.5 h-3.5" />
             </button>
 
             {/* 打字机居中模式 */}
             <button
               onClick={toggleTypewriterMode}
               title={typewriterMode ? '退出打字机居中模式' : '开启打字机居中模式 (光标行自动居中)'}
-              className={`p-1 rounded text-xs transition ${
+              className={`p-1 rounded transition ${
                 typewriterMode
                   ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/80 dark:text-sky-300 border border-sky-300'
                   : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
               }`}
             >
-              🎯
+              <Crosshair className="w-3.5 h-3.5" />
             </button>
           </div>
         )}
@@ -484,7 +509,7 @@ export const TipTapEditor: React.FC = () => {
             title="排查违背世界观公理与人设底线的语句"
             className="px-2 py-1 text-xs text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50 border border-amber-200 dark:border-amber-800/80 rounded-lg transition flex items-center gap-1 font-medium"
           >
-            <span>{isAuditing ? '⏳' : '🛡️'}</span>
+            <ShieldAlert className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">{isAuditing ? '审计中...' : '设定审计'}</span>
           </button>
 
@@ -495,7 +520,7 @@ export const TipTapEditor: React.FC = () => {
             title="基于 L0~L3 分层记忆续写 (快捷键: Cmd+J)"
             className="px-2.5 py-1 text-xs text-white bg-sky-600 hover:bg-sky-500 disabled:opacity-50 rounded-lg shadow-sm transition flex items-center gap-1.5 font-medium"
           >
-            <span>{isGenerating ? '⚡' : '✨'}</span>
+            <Sparkles className="w-3.5 h-3.5" />
             <span>{isGenerating ? 'Pi 伴写中...' : 'AI 续写 (⌘J)'}</span>
           </button>
 
@@ -505,7 +530,7 @@ export const TipTapEditor: React.FC = () => {
             title="导出 EPUB 电子书或 TXT"
             className="px-2 py-1 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg transition flex items-center gap-1 font-medium"
           >
-            <span>📥</span>
+            <Download className="w-3.5 h-3.5" />
             <span className="hidden md:inline">导出</span>
           </button>
 
@@ -519,7 +544,7 @@ export const TipTapEditor: React.FC = () => {
                 : 'text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800'
             }`}
           >
-            ⛶
+            {isZenMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
           </button>
 
           {/* 伴写助手面板切换 */}
@@ -532,7 +557,7 @@ export const TipTapEditor: React.FC = () => {
                 : 'text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800'
             }`}
           >
-            🤖
+            <Bot className="w-3.5 h-3.5" />
           </button>
         </div>
       </header>
@@ -553,27 +578,36 @@ export const TipTapEditor: React.FC = () => {
         {isDraftEmpty && (
           <div className="mb-6 p-4 rounded-2xl bg-sky-50/60 dark:bg-sky-950/20 border border-sky-100 dark:border-sky-900/40 animate-in fade-in slide-in-from-top-2 duration-200">
             <div className="text-xs font-bold text-sky-800 dark:text-sky-300 mb-1 flex items-center gap-1.5">
-              <span>💡</span> 破冰起草 · 灵感引信
+              <Sparkles className="w-3.5 h-3.5 text-sky-600" />
+              <span>破冰起草 · 灵感引信</span>
             </div>
             <p className="text-[11px] text-gray-500 dark:text-gray-400 mb-3">
               面对空白文档无从下笔？选择下方经典开篇范式，一键注入第一行文字：
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {starterTemplates.map((item) => (
-                <button
-                  key={item.title}
-                  onClick={() => handleApplyStarter(item.content)}
-                  className="text-left p-2.5 rounded-xl bg-white dark:bg-gray-800/80 border border-gray-200/80 dark:border-gray-700/60 hover:border-sky-400 dark:hover:border-sky-500 hover:shadow-sm transition group"
-                >
-                  <div className="font-semibold text-xs text-gray-800 dark:text-gray-200 group-hover:text-sky-600 dark:group-hover:text-sky-400 flex items-center justify-between">
-                    <span>{item.title}</span>
-                    <span className="text-[10px] text-gray-400 group-hover:translate-x-0.5 transition">➔</span>
-                  </div>
-                  <div className="text-[10px] text-gray-500 dark:text-gray-400 mt-1 line-clamp-2 leading-relaxed">
-                    {item.content}
-                  </div>
-                </button>
-              ))}
+              {starterTemplates.map((item, idx) => {
+                const Icon = [Trees, Flame, Zap, BrainCircuit][idx] || Sparkles;
+                return (
+                  <motion.button
+                    key={item.title}
+                    whileHover={{ y: -1 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => handleApplyStarter(item.content)}
+                    className="text-left p-2.5 rounded-xl bg-white dark:bg-gray-800/80 border border-gray-200/80 dark:border-gray-700/60 hover:border-sky-400 dark:hover:border-sky-500 hover:shadow-sm transition group"
+                  >
+                    <div className="font-semibold text-xs text-gray-800 dark:text-gray-200 group-hover:text-sky-600 dark:group-hover:text-sky-400 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <Icon className="w-3.5 h-3.5 text-sky-500" />
+                        <span>{item.title}</span>
+                      </span>
+                      <ArrowRight className="w-3 h-3 text-gray-400 group-hover:translate-x-0.5 transition" />
+                    </div>
+                    <div className="text-[10px] text-gray-500 dark:text-gray-400 mt-1 line-clamp-2 leading-relaxed">
+                      {item.content}
+                    </div>
+                  </motion.button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -581,149 +615,173 @@ export const TipTapEditor: React.FC = () => {
         <EditorContent editor={editor} />
       </div>
 
-      {/* 选中文本上下文悬浮操作条 (Selection Floating Bubble) */}
-      {selectionCoords && selectedText && (
-        <div
-          style={{
-            position: 'fixed',
-            top: selectionCoords.top,
-            left: selectionCoords.left,
-            transform: 'translateX(-50%)',
-          }}
-          className="z-50 bg-gray-900/95 text-white dark:bg-gray-800/95 border border-gray-700 shadow-2xl rounded-full px-2.5 py-1 flex items-center gap-1.5 backdrop-blur-md animate-in fade-in zoom-in-95 duration-150 text-xs select-none"
-        >
-          <button
-            onClick={() => editor?.chain().focus().toggleBold().run()}
-            className={`px-1.5 py-0.5 rounded font-bold hover:bg-gray-700 ${
-              editor?.isActive('bold') ? 'text-sky-400' : ''
-            }`}
-            title="粗体"
+      {/* 选中文本上下文悬浮操作条 (Selection Floating Bubble + Motion Spring) */}
+      <AnimatePresence>
+        {selectionCoords && selectedText && (
+          <motion.div
+            initial={{ opacity: 0, y: 6, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 4, scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+            style={{
+              position: 'fixed',
+              top: Math.max(56, selectionCoords.top),
+              left: Math.max(140, Math.min(window.innerWidth - 180, selectionCoords.left)),
+              transform: 'translateX(-50%)',
+            }}
+            className="z-50 bg-gray-900/95 text-white dark:bg-gray-800/95 border border-gray-700 shadow-2xl rounded-full px-2.5 py-1.5 flex items-center gap-1.5 backdrop-blur-md text-xs select-none"
           >
-            B
-          </button>
-          <button
-            onClick={() => editor?.chain().focus().toggleItalic().run()}
-            className={`px-1.5 py-0.5 rounded italic font-serif hover:bg-gray-700 ${
-              editor?.isActive('italic') ? 'text-sky-400' : ''
-            }`}
-            title="斜体"
-          >
-            I
-          </button>
-          <button
-            onClick={() => editor?.chain().focus().toggleBlockquote().run()}
-            className="px-1.5 py-0.5 rounded hover:bg-gray-700"
-            title="转为引用/对白"
-          >
-            “”
-          </button>
-          <span className="w-px h-3.5 bg-gray-700 mx-0.5" />
-          <button
-            onClick={handlePolishSelection}
-            className="px-2.5 py-0.5 rounded bg-sky-600 hover:bg-sky-500 font-medium text-[11px] flex items-center gap-1 shadow-xs transition"
-            title="AI 对所选文字进行文学润色"
-          >
-            <span>✨</span>
-            <span>润色片段</span>
-          </button>
-          <button
-            onClick={handleAuditSelection}
-            className="px-2.5 py-0.5 rounded bg-amber-600 hover:bg-amber-500 font-medium text-[11px] flex items-center gap-1 shadow-xs transition"
-            title="检查选中文句的世界观公理冲突"
-          >
-            <span>🛡️</span>
-            <span>排查冲突</span>
-          </button>
-          <button
-            onClick={() => setSelectionCoords(null)}
-            className="text-gray-400 hover:text-white px-1 text-xs"
-          >
-            ✕
-          </button>
-        </div>
-      )}
+            <button
+              onClick={() => editor?.chain().focus().toggleBold().run()}
+              className={`p-1 rounded hover:bg-gray-700 transition ${
+                editor?.isActive('bold') ? 'text-sky-400' : ''
+              }`}
+              title="粗体"
+            >
+              <BoldIcon className="w-3 h-3" />
+            </button>
+            <button
+              onClick={() => editor?.chain().focus().toggleItalic().run()}
+              className={`p-1 rounded hover:bg-gray-700 transition ${
+                editor?.isActive('italic') ? 'text-sky-400' : ''
+              }`}
+              title="斜体"
+            >
+              <ItalicIcon className="w-3 h-3" />
+            </button>
+            <button
+              onClick={() => editor?.chain().focus().toggleBlockquote().run()}
+              className="p-1 rounded hover:bg-gray-700 transition"
+              title="转为引用/对白"
+            >
+              <Quote className="w-3 h-3" />
+            </button>
+            <span className="w-px h-3.5 bg-gray-700 mx-0.5" />
+            <button
+              onClick={handlePolishSelection}
+              className="px-2.5 py-0.5 rounded bg-sky-600 hover:bg-sky-500 font-medium text-[11px] flex items-center gap-1 shadow-xs transition"
+              title="AI 对所选文字进行文学润色"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>润色片段</span>
+            </button>
+            <button
+              onClick={handleAuditSelection}
+              className="px-2.5 py-0.5 rounded bg-amber-600 hover:bg-amber-500 font-medium text-[11px] flex items-center gap-1 shadow-xs transition"
+              title="检查选中文句的世界观公理冲突"
+            >
+              <ShieldAlert className="w-3 h-3" />
+              <span>排查冲突</span>
+            </button>
+            <button
+              onClick={() => setSelectionCoords(null)}
+              className="text-gray-400 hover:text-white p-0.5 rounded transition"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* 导出弹窗 */}
       <ExportModal isOpen={isExportOpen} onClose={() => setIsExportOpen(false)} />
 
-      {/* 光标原位吸附 @ 角色唤出浮窗 */}
-      {mentionCoords && matchedCharacters.length > 0 && (
-        <div
-          style={{
-            position: 'fixed',
-            top: mentionCoords.top,
-            left: mentionCoords.left,
-          }}
-          className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-2xl rounded-xl p-1.5 z-50 min-w-[220px] animate-in fade-in zoom-in-95 duration-100"
-        >
-          <div className="text-[10px] uppercase font-semibold text-gray-400 px-2 py-1">
-            在场角色 (Enter 选用 / ↑↓ 切换)
-          </div>
-          {matchedCharacters.map((char, index) => (
-            <div
-              key={char.id}
-              onClick={() => {
-                editor?.commands.insertContent(` @${char.name} `);
-                setMentionCoords(null);
-              }}
-              className={`px-2.5 py-1.5 rounded-lg text-xs cursor-pointer flex items-center justify-between transition ${
-                index === selectedIndex
-                  ? 'bg-sky-500 text-white font-medium'
-                  : 'hover:bg-gray-100 dark:hover:bg-gray-700/60 text-gray-800 dark:text-gray-200'
-              }`}
-            >
-              <div className="flex items-center gap-1.5">
-                <span>👤</span>
-                <span className="font-semibold">{char.name}</span>
+      {/* 光标原位吸附 @ 角色唤出浮窗 (带 Motion 过渡) */}
+      <AnimatePresence>
+        {mentionCoords && matchedCharacters.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+            style={{
+              position: 'fixed',
+              top: Math.min(window.innerHeight - 200, mentionCoords.top),
+              left: Math.max(16, Math.min(window.innerWidth - 240, mentionCoords.left)),
+            }}
+            className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-2xl rounded-xl p-1.5 z-50 min-w-[220px]"
+          >
+            <div className="text-[10px] uppercase font-semibold text-gray-400 px-2 py-1">
+              在场角色 (Enter 选用 / ↑↓ 切换)
+            </div>
+            {matchedCharacters.map((char, index) => (
+              <div
+                key={char.id}
+                onClick={() => {
+                  editor?.commands.insertContent(` @${char.name} `);
+                  setMentionCoords(null);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs cursor-pointer flex items-center justify-between transition ${
+                  index === selectedIndex
+                    ? 'bg-sky-500 text-white font-medium'
+                    : 'hover:bg-gray-100 dark:hover:bg-gray-700/60 text-gray-800 dark:text-gray-200'
+                }`}
+              >
+                <div className="flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5" />
+                  <span className="font-semibold">{char.name}</span>
+                </div>
+                <span className={`text-[10px] ${index === selectedIndex ? 'text-sky-100' : 'text-gray-400'}`}>
+                  {char.role === 'protagonist' ? '主角' : '配角'}
+                </span>
               </div>
-              <span className={`text-[10px] ${index === selectedIndex ? 'text-sky-100' : 'text-gray-400'}`}>
-                {char.role === 'protagonist' ? '主角' : '配角'}
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 角色卡片微交互悬浮预览 (Character Hover Card + 自适应防溢出翻转) */}
+      <AnimatePresence>
+        {hoveredCharacter && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.94, y: 4 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+            style={{
+              position: 'fixed',
+              top:
+                hoveredCharacter.rect.top + 210 > window.innerHeight
+                  ? Math.max(60, hoveredCharacter.rect.top - 190)
+                  : hoveredCharacter.rect.top,
+              left: Math.max(16, Math.min(window.innerWidth - 300, hoveredCharacter.rect.left)),
+            }}
+            className="z-50 bg-white/95 dark:bg-gray-800/95 border border-gray-200 dark:border-gray-700 shadow-2xl rounded-xl p-3.5 w-72 backdrop-blur-md pointer-events-none select-none text-xs"
+          >
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <User className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                <span className="font-bold text-gray-900 dark:text-gray-100 text-sm">
+                  {hoveredCharacter.character.name}
+                </span>
+              </div>
+              <span
+                className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
+                  hoveredCharacter.character.role === 'protagonist'
+                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                    : 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'
+                }`}
+              >
+                {hoveredCharacter.character.role === 'protagonist' ? '主角' : '配角'}
               </span>
             </div>
-          ))}
-        </div>
-      )}
 
-      {/* 角色卡片微交互悬浮预览 (Character Hover Card) */}
-      {hoveredCharacter && (
-        <div
-          style={{
-            position: 'fixed',
-            top: hoveredCharacter.rect.top,
-            left: hoveredCharacter.rect.left,
-          }}
-          className="z-50 bg-white/95 dark:bg-gray-800/95 border border-gray-200 dark:border-gray-700 shadow-2xl rounded-xl p-3.5 w-72 backdrop-blur-md animate-in fade-in zoom-in-95 duration-150 pointer-events-none select-none text-xs"
-        >
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2">
-              <span className="text-base">👤</span>
-              <span className="font-bold text-gray-900 dark:text-gray-100 text-sm">
-                {hoveredCharacter.character.name}
-              </span>
-            </div>
-            <span
-              className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
-                hoveredCharacter.character.role === 'protagonist'
-                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                  : 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'
-              }`}
-            >
-              {hoveredCharacter.character.role === 'protagonist' ? '主角' : '配角'}
-            </span>
-          </div>
+            <p className="text-gray-600 dark:text-gray-300 leading-relaxed line-clamp-3 text-[11px] mb-2">
+              {hoveredCharacter.character.summary || hoveredCharacter.character.appearance || '暂无人物小传'}
+            </p>
 
-          <p className="text-gray-600 dark:text-gray-300 leading-relaxed line-clamp-3 text-[11px] mb-2">
-            {hoveredCharacter.character.summary || hoveredCharacter.character.appearance || '暂无人物小传'}
-          </p>
-
-          {hoveredCharacter.character.visualAnchorPrompt && (
-            <div className="pt-2 border-t border-gray-100 dark:border-gray-700/60 text-[10px] text-gray-500 dark:text-gray-400">
-              <span className="font-semibold text-purple-600 dark:text-purple-400">🎨 视觉锚点: </span>
-              <span className="italic">{hoveredCharacter.character.visualAnchorPrompt}</span>
-            </div>
-          )}
-        </div>
-      )}
+            {hoveredCharacter.character.visualAnchorPrompt && (
+              <div className="pt-2 border-t border-gray-100 dark:border-gray-700/60 text-[10px] text-gray-500 dark:text-gray-400">
+                <span className="font-semibold text-purple-600 dark:text-purple-400 flex items-center gap-1 mb-0.5">
+                  <Sparkles className="w-3 h-3 text-purple-500" />
+                  <span>视觉锚点:</span>
+                </span>
+                <span className="italic">{hoveredCharacter.character.visualAnchorPrompt}</span>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

@@ -1,11 +1,21 @@
 // ============================================================================
-// ArchiLore — 出版物导出弹窗 (Export Modal)
-// 支持 EPUB 电子书与 TXT 纯文本一键排版导出
+// ArchiLore — 出版物导出弹窗 (Export Modal - Lucide + Motion 物理动画版)
+// 支持 EPUB 电子书与 TXT 纯文本一键排版导出与退出弹性过渡
 // ============================================================================
 
 import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  Download,
+  BookOpen,
+  FileText,
+  Check,
+  Copy,
+  X,
+  Loader2,
+} from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
-import { useToastStore } from '../../stores/toast.store';
+import { showToast } from '../../stores/toast.store';
 
 interface ExportModalProps {
   isOpen: boolean;
@@ -14,7 +24,6 @@ interface ExportModalProps {
 
 export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => {
   const { currentProject } = useProjectStore();
-  const { showToast } = useToastStore();
   const [format, setFormat] = useState<'epub' | 'txt'>('epub');
   const [author, setAuthor] = useState('筑界作者');
   const [isExporting, setIsExporting] = useState(false);
@@ -33,14 +42,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  if (!isOpen || !currentProject) return null;
-
   const handleExport = async () => {
+    if (!currentProject) return;
     setIsExporting(true);
     setExportResult(null);
 
     try {
-      // 允许用户自选保存路径
       const filters =
         format === 'epub'
           ? [{ name: 'EPUB 电子书', extensions: ['epub'] }]
@@ -61,7 +68,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
 
       if (res.success) {
         setExportResult({ path: res.outputPath, words: res.totalWords });
-        showToast(`【${currentProject.name}】已成功导出为 ${format.toUpperCase()}`, 'success', '📚');
+        showToast(`【${currentProject.name}】已成功导出为 ${format.toUpperCase()}`, 'success');
       }
     } catch (err) {
       alert(`导出失败: ${err instanceof Error ? err.message : String(err)}`);
@@ -71,120 +78,158 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
   };
 
   return (
-    <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 text-xs animate-in fade-in duration-150"
-    >
-      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-        <div className="p-5 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center">
-          <div>
-            <h2 className="text-base font-bold flex items-center gap-2">
-              <span>📚</span> 出版物与成品导出
-            </h2>
-            <p className="text-[11px] text-gray-500 mt-0.5">
-              将【{currentProject.name}】按工业级标准导出为成品文件
-            </p>
-          </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-base">
-            ✕
-          </button>
-        </div>
-
-        <div className="p-5 space-y-4">
-          {/* 格式选择 */}
-          <div>
-            <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
-              导出格式
-            </label>
-            <div className="grid grid-cols-2 gap-2.5">
+    <AnimatePresence>
+      {isOpen && currentProject && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 text-xs"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 10 }}
+            transition={{ type: 'spring', duration: 0.22, bounce: 0.15 }}
+            className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+          >
+            <div className="p-5 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center">
+              <div>
+                <h2 className="text-base font-bold flex items-center gap-2">
+                  <BookOpen className="w-5 h-5 text-sky-600 dark:text-sky-400" />
+                  <span>出版物与成品导出</span>
+                </h2>
+                <p className="text-[11px] text-gray-500 mt-0.5">
+                  将【{currentProject.name}】按工业级标准导出为成品文件
+                </p>
+              </div>
               <button
-                type="button"
-                onClick={() => setFormat('epub')}
-                className={`p-3 rounded-xl border text-left transition ${
-                  format === 'epub'
-                    ? 'border-sky-500 bg-sky-50/50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 ring-2 ring-sky-500/20'
-                    : 'border-gray-200 dark:border-gray-800 hover:bg-gray-50'
-                }`}
+                onClick={onClose}
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 rounded-lg transition"
               >
-                <div className="font-bold text-sm">📱 EPUB 电子书</div>
-                <div className="text-[10px] text-gray-400 mt-1">
-                  EPUB 3.0 标准、移动端阅读器 & 微信读书兼容
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setFormat('txt')}
-                className={`p-3 rounded-xl border text-left transition ${
-                  format === 'txt'
-                    ? 'border-sky-500 bg-sky-50/50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 ring-2 ring-sky-500/20'
-                    : 'border-gray-200 dark:border-gray-800 hover:bg-gray-50'
-                }`}
-              >
-                <div className="font-bold text-sm">📄 TXT 纯文本</div>
-                <div className="text-[10px] text-gray-400 mt-1">
-                  UTF-8 纯文本、包含目录与世界观法则附录
-                </div>
+                <X className="w-4 h-4" />
               </button>
             </div>
-          </div>
 
-          {/* 作者设定 */}
-          <div>
-            <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-              署名作者
-            </label>
-            <input
-              type="text"
-              value={author}
-              onChange={(e) => setAuthor(e.target.value)}
-              className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none"
-            />
-          </div>
+            <div className="p-5 space-y-4">
+              {/* 格式选择 */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                  导出格式
+                </label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setFormat('epub')}
+                    className={`p-3 rounded-xl border text-left transition ${
+                      format === 'epub'
+                        ? 'border-sky-500 bg-sky-50/50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 ring-2 ring-sky-500/20'
+                        : 'border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50'
+                    }`}
+                  >
+                    <div className="font-bold text-sm flex items-center gap-1.5">
+                      <BookOpen className="w-4 h-4 text-sky-500" />
+                      <span>EPUB 电子书</span>
+                    </div>
+                    <div className="text-[10px] text-gray-400 mt-1 leading-relaxed">
+                      EPUB 3.0 标准、移动端阅读器 & 微信读书兼容
+                    </div>
+                  </button>
 
-          {exportResult && (
-            <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl space-y-1.5 animate-in fade-in">
-              <div className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <span>✓</span>
-                  <span>导出成功！(共计约 {exportResult.words} 字)</span>
+                  <button
+                    type="button"
+                    onClick={() => setFormat('txt')}
+                    className={`p-3 rounded-xl border text-left transition ${
+                      format === 'txt'
+                        ? 'border-sky-500 bg-sky-50/50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 ring-2 ring-sky-500/20'
+                        : 'border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50'
+                    }`}
+                  >
+                    <div className="font-bold text-sm flex items-center gap-1.5">
+                      <FileText className="w-4 h-4 text-emerald-500" />
+                      <span>TXT 纯文本</span>
+                    </div>
+                    <div className="text-[10px] text-gray-400 mt-1 leading-relaxed">
+                      UTF-8 纯文本、包含目录与世界观法则附录
+                    </div>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(exportResult.path);
-                    showToast('文件路径已复制到剪贴板', 'info', '📋');
-                  }}
-                  className="px-2 py-0.5 rounded bg-emerald-200/60 dark:bg-emerald-800/60 hover:bg-emerald-300 text-emerald-900 dark:text-emerald-100 text-[10px] font-medium transition"
+              </div>
+
+              {/* 作者设定 */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                  署名作者
+                </label>
+                <input
+                  type="text"
+                  value={author}
+                  onChange={(e) => setAuthor(e.target.value)}
+                  className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-1 focus:ring-sky-500"
+                />
+              </div>
+
+              {exportResult && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl space-y-1.5"
                 >
-                  复制路径
-                </button>
-              </div>
-              <div className="text-[10px] text-gray-500 dark:text-gray-400 break-all font-mono select-all">
-                路径: {exportResult.path}
-              </div>
+                  <div className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <Check className="w-4 h-4 text-emerald-500" />
+                      <span>导出成功！(共计约 {exportResult.words.toLocaleString()} 字)</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(exportResult.path);
+                        showToast('文件路径已复制到剪贴板', 'info');
+                      }}
+                      className="px-2 py-0.5 rounded bg-emerald-200/60 dark:bg-emerald-800/60 hover:bg-emerald-300 text-emerald-900 dark:text-emerald-100 text-[10px] font-medium transition flex items-center gap-1"
+                    >
+                      <Copy className="w-3 h-3" />
+                      <span>复制路径</span>
+                    </button>
+                  </div>
+                  <div className="text-[10px] text-gray-500 dark:text-gray-400 break-all font-mono select-all">
+                    路径: {exportResult.path}
+                  </div>
+                </motion.div>
+              )}
             </div>
-          )}
-        </div>
 
-        <div className="p-4 bg-gray-50 dark:bg-gray-800/40 border-t border-gray-100 dark:border-gray-800 flex justify-end gap-2">
-          <button
-            onClick={onClose}
-            className="px-4 py-1.5 text-gray-600 dark:text-gray-300 hover:bg-gray-200/60 rounded-lg"
-          >
-            关闭
-          </button>
-          <button
-            onClick={handleExport}
-            disabled={isExporting}
-            className="px-5 py-1.5 font-semibold text-white bg-sky-600 hover:bg-sky-500 disabled:opacity-50 rounded-lg shadow-sm transition flex items-center gap-1.5"
-          >
-            {isExporting ? '正在生成出版物...' : '📥 立即导出'}
-          </button>
-        </div>
-      </div>
-    </div>
+            <div className="p-4 bg-gray-50 dark:bg-gray-800/40 border-t border-gray-100 dark:border-gray-800 flex justify-end gap-2">
+              <button
+                onClick={onClose}
+                className="px-4 py-1.5 text-gray-600 dark:text-gray-300 hover:bg-gray-200/60 dark:hover:bg-gray-700 rounded-lg transition"
+              >
+                关闭
+              </button>
+              <button
+                onClick={handleExport}
+                disabled={isExporting}
+                className="px-5 py-1.5 font-semibold text-white bg-sky-600 hover:bg-sky-500 disabled:opacity-50 rounded-lg shadow-sm transition flex items-center gap-1.5"
+              >
+                {isExporting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>正在生成出版物...</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-3.5 h-3.5" />
+                    <span>立即导出</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

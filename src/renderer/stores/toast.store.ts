@@ -1,57 +1,44 @@
 // ============================================================================
-// ArchiLore — Zustand Store: Toast 微反馈系统
-// 轻量无干扰的气泡通知与微交互反馈
+// ArchiLore — 消息通知体系 (Sonner 驱动)
+// 业界顶尖手势抛掷消除、自动堆叠与主题深度适配
 // ============================================================================
 
-import { create } from 'zustand';
+import { toast } from 'sonner';
+
+export type ToastType = 'success' | 'info' | 'warning' | 'error';
 
 export interface ToastItem {
   id: string;
-  type: 'success' | 'info' | 'warning' | 'error';
+  type: ToastType;
   message: string;
-  icon?: string;
+  icon?: React.ReactNode;
 }
 
-interface ToastState {
-  toasts: ToastItem[];
-  showToast: (message: string, type?: ToastItem['type'], icon?: string, duration?: number) => void;
-  dismissToast: (id: string) => void;
-}
+export const showToast = (
+  message: string,
+  type: ToastType = 'success',
+  _icon?: string | React.ReactNode,
+  duration: number = 2600
+): string | number => {
+  const options = {
+    duration,
+  };
 
-export const useToastStore = create<ToastState>((set, get) => ({
-  toasts: [],
+  switch (type) {
+    case 'success':
+      return toast.success(message, options);
+    case 'error':
+      return toast.error(message, options);
+    case 'warning':
+      return toast.warning(message, options);
+    case 'info':
+    default:
+      return toast.info(message, options);
+  }
+};
 
-  showToast: (message, type = 'success', icon, duration = 2400) => {
-    const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const defaultIcons = {
-      success: '✓',
-      info: 'ℹ',
-      warning: '⚠️',
-      error: '✕',
-    };
-
-    const newToast: ToastItem = {
-      id,
-      type,
-      message,
-      icon: icon || defaultIcons[type],
-    };
-
-    // 最多同时保留 3 条 toast
-    set((state) => ({
-      toasts: [...state.toasts.slice(-2), newToast],
-    }));
-
-    if (duration > 0) {
-      setTimeout(() => {
-        get().dismissToast(id);
-      }, duration);
-    }
-  },
-
-  dismissToast: (id) => {
-    set((state) => ({
-      toasts: state.toasts.filter((t) => t.id !== id),
-    }));
-  },
-}));
+// 保持对旧 useToastStore hook 的完全兼容
+export const useToastStore = () => ({
+  showToast,
+  dismissToast: (id: string | number) => toast.dismiss(id),
+});
