@@ -6,11 +6,13 @@
 import React, { useState, useEffect } from 'react';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
+import { useToastStore } from '../../stores/toast.store';
 
 export const StoryWizardModal: React.FC = () => {
   const { isWizardOpen, setIsWizardOpen, createProjectWithWizard, isSettingsOpen, setIsSettingsOpen } =
     useProjectStore();
   const { loadOutline } = useOutlineStore();
+  const { showToast } = useToastStore();
 
   const [prompt, setPrompt] = useState('蒸汽朋克机械侦探，调查雾夜连环失踪案');
   const [provider, setProvider] = useState('openai');
@@ -18,6 +20,19 @@ export const StoryWizardModal: React.FC = () => {
   const [loadingStep, setLoadingStep] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [providers, setProviders] = useState<Array<{ provider: string; hasKey: boolean; enabled: boolean }>>([]);
+
+  // 快捷键 Escape 监听
+  useEffect(() => {
+    if (!isWizardOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !loading) {
+        e.preventDefault();
+        setIsWizardOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isWizardOpen, loading, setIsWizardOpen]);
 
   const refreshProviders = async () => {
     try {
@@ -74,6 +89,7 @@ export const StoryWizardModal: React.FC = () => {
     try {
       const res = await createProjectWithWizard(prompt, provider);
       await loadOutline(res.projectId);
+      showToast('✨ 创世成功！已构建法则公理、在场角色与主线大纲', 'success', '🏛️');
       setIsWizardOpen(false);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -88,7 +104,12 @@ export const StoryWizardModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !loading) setIsWizardOpen(false);
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-150"
+    >
       <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden transition-all animate-in fade-in zoom-in-95 duration-200">
         <div className="p-6 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center">
           <div>

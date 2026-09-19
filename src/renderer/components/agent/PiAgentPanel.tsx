@@ -9,6 +9,7 @@ import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { useEditorStore } from '../../stores/editor.store';
 import { useUIStore } from '../../stores/ui.store';
+import { useToastStore } from '../../stores/toast.store';
 
 const CATEGORY_MAP: Record<string, { label: string; color: string }> = {
   power: { label: '力量体系', color: 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400' },
@@ -37,6 +38,7 @@ export const PiAgentPanel: React.FC = () => {
   const { insertTextToEditor } = useEditorStore();
   const { isGenerating, messages, violations, generateCowrite, clearViolations } = useAgentStore();
   const { toggleRightSidebar } = useUIStore();
+  const { showToast } = useToastStore();
 
   const [newAxiomTitle, setNewAxiomTitle] = useState('');
   const [newAxiomContent, setNewAxiomContent] = useState('');
@@ -59,9 +61,24 @@ export const PiAgentPanel: React.FC = () => {
     await generateCowrite(currentProject.id, activeNode?.id || '', prompt);
   };
 
+  const handleRegenerate = async (msgIndex: number) => {
+    if (!currentProject || isGenerating) return;
+    let prevUserPrompt = '';
+    for (let i = msgIndex - 1; i >= 0; i--) {
+      if (messages[i]?.role === 'user') {
+        prevUserPrompt = messages[i].content;
+        break;
+      }
+    }
+    const promptToUse = prevUserPrompt || '请基于前文剧情，换一个角度重新推演接下来的发展';
+    showToast('正在重新推演剧情分支...', 'info', '🔄');
+    await generateCowrite(currentProject.id, activeNode?.id || '', promptToUse);
+  };
+
   const handleCreateAxiom = async () => {
     if (!newAxiomTitle.trim() || !newAxiomContent.trim()) return;
     await createAxiom(newAxiomTitle.trim(), newAxiomContent.trim(), newAxiomCategory);
+    showToast(`世界观公理【${newAxiomTitle.trim()}】已建立`, 'success', '📜');
     setNewAxiomTitle('');
     setNewAxiomContent('');
     setIsAddingAxiom(false);
@@ -70,11 +87,18 @@ export const PiAgentPanel: React.FC = () => {
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard.writeText(text);
     setCopiedId(id);
+    showToast('推演段落已复制到剪贴板', 'info', '📋');
     setTimeout(() => setCopiedId(null), 2000);
   };
 
   const handleInsertProse = (text: string) => {
     insertTextToEditor(`\n\n${text}\n\n`);
+    showToast('已将推演段落插入正文光标处', 'success', '📥');
+  };
+
+  const handleClearViolations = () => {
+    clearViolations();
+    showToast('已清空所有设定违规警告', 'info', '🛡️');
   };
 
   return (
@@ -154,7 +178,7 @@ export const PiAgentPanel: React.FC = () => {
                   {m.content}
                 </div>
 
-                {/* Assistant 消息操作栏：采纳插入 + 复制 */}
+                {/* Assistant 消息操作栏：采纳插入 + 复制 + 重新推演 */}
                 {m.role === 'assistant' && m.id !== 'init' && (
                   <div className="flex items-center gap-2 mt-1.5 px-1 text-[11px] text-gray-400">
                     <button
@@ -170,6 +194,15 @@ export const PiAgentPanel: React.FC = () => {
                       className="hover:text-gray-600 dark:hover:text-gray-200 flex items-center gap-0.5 transition"
                     >
                       <span>{copiedId === m.id ? '✓ 已复制' : '📋 复制'}</span>
+                    </button>
+                    <span>·</span>
+                    <button
+                      onClick={() => handleRegenerate(messages.indexOf(m))}
+                      disabled={isGenerating}
+                      className="hover:text-sky-600 dark:hover:text-sky-400 flex items-center gap-0.5 transition disabled:opacity-40"
+                      title="换一个角度重新推演此段剧情"
+                    >
+                      <span>🔄 重新推演</span>
                     </button>
                   </div>
                 )}
@@ -426,7 +459,7 @@ export const PiAgentPanel: React.FC = () => {
             </span>
             {violations.length > 0 && (
               <button
-                onClick={clearViolations}
+                onClick={handleClearViolations}
                 className="text-gray-400 hover:text-gray-600 text-[11px]"
               >
                 清除报告

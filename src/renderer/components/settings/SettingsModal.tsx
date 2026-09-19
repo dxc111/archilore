@@ -5,13 +5,28 @@
 
 import React, { useEffect, useState } from 'react';
 import { useProjectStore } from '../../stores/project.store';
+import { useToastStore } from '../../stores/toast.store';
 
 export const SettingsModal: React.FC = () => {
   const { isSettingsOpen, setIsSettingsOpen } = useProjectStore();
+  const { showToast } = useToastStore();
   const [providers, setProviders] = useState<Array<{ provider: string; hasKey: boolean; enabled: boolean }>>([]);
   const [selectedProvider, setSelectedProvider] = useState('openai');
   const [inputKey, setInputKey] = useState('');
   const [savedStatus, setSavedStatus] = useState('');
+
+  // 快捷键 Escape 监听
+  useEffect(() => {
+    if (!isSettingsOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setIsSettingsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isSettingsOpen, setIsSettingsOpen]);
 
   useEffect(() => {
     if (isSettingsOpen) {
@@ -28,6 +43,7 @@ export const SettingsModal: React.FC = () => {
     try {
       await window.api.byok.saveKey(selectedProvider, inputKey.trim());
       setSavedStatus('已加密保存在系统钥匙串 (Keychain/DPAPI)');
+      showToast(`${selectedProvider.toUpperCase()} API Key 已加密存入本地硬件钥匙串`, 'success', '🔑');
       setInputKey('');
       const updated = await window.api.byok.getProviders();
       setProviders(updated);
@@ -38,7 +54,12 @@ export const SettingsModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setIsSettingsOpen(false);
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-150"
+    >
       <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
         <div className="p-5 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center">
           <div>

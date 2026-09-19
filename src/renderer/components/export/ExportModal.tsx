@@ -3,8 +3,9 @@
 // 支持 EPUB 电子书与 TXT 纯文本一键排版导出
 // ============================================================================
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useProjectStore } from '../../stores/project.store';
+import { useToastStore } from '../../stores/toast.store';
 
 interface ExportModalProps {
   isOpen: boolean;
@@ -13,10 +14,24 @@ interface ExportModalProps {
 
 export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => {
   const { currentProject } = useProjectStore();
+  const { showToast } = useToastStore();
   const [format, setFormat] = useState<'epub' | 'txt'>('epub');
   const [author, setAuthor] = useState('筑界作者');
   const [isExporting, setIsExporting] = useState(false);
   const [exportResult, setExportResult] = useState<{ path: string; words: number } | null>(null);
+
+  // 监听 Escape 键快速关闭弹窗
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen || !currentProject) return null;
 
@@ -46,6 +61,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
 
       if (res.success) {
         setExportResult({ path: res.outputPath, words: res.totalWords });
+        showToast(`【${currentProject.name}】已成功导出为 ${format.toUpperCase()}`, 'success', '📚');
       }
     } catch (err) {
       alert(`导出失败: ${err instanceof Error ? err.message : String(err)}`);
@@ -55,7 +71,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 text-xs">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 text-xs animate-in fade-in duration-150"
+    >
       <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
         <div className="p-5 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center">
           <div>
@@ -124,12 +145,24 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
           </div>
 
           {exportResult && (
-            <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl space-y-1">
-              <div className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
-                <span>✓</span>
-                <span>导出成功！(共计约 {exportResult.words} 字)</span>
+            <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl space-y-1.5 animate-in fade-in">
+              <div className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <span>✓</span>
+                  <span>导出成功！(共计约 {exportResult.words} 字)</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(exportResult.path);
+                    showToast('文件路径已复制到剪贴板', 'info', '📋');
+                  }}
+                  className="px-2 py-0.5 rounded bg-emerald-200/60 dark:bg-emerald-800/60 hover:bg-emerald-300 text-emerald-900 dark:text-emerald-100 text-[10px] font-medium transition"
+                >
+                  复制路径
+                </button>
               </div>
-              <div className="text-[10px] text-gray-500 break-all font-mono">
+              <div className="text-[10px] text-gray-500 dark:text-gray-400 break-all font-mono select-all">
                 路径: {exportResult.path}
               </div>
             </div>

@@ -16,6 +16,7 @@ interface UIState {
   fontFamily: 'serif' | 'sans';
   fontSize: number;
   paperMode: boolean;
+  typewriterMode: boolean;
 
   toggleLeftSidebar: () => void;
   toggleRightSidebar: () => void;
@@ -27,6 +28,7 @@ interface UIState {
   toggleFontFamily: () => void;
   setFontSize: (size: number) => void;
   togglePaperMode: () => void;
+  toggleTypewriterMode: () => void;
   handleWindowResize: (width: number) => void;
 }
 
@@ -40,6 +42,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   fontFamily: 'serif',
   fontSize: 17,
   paperMode: false,
+  typewriterMode: false,
 
   toggleLeftSidebar: () => {
     const { isLeftSidebarOpen, isZenMode } = get();
@@ -95,6 +98,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   setFontSize: (size: number) => set({ fontSize: Math.max(14, Math.min(24, size)) }),
 
   togglePaperMode: () => set((state) => ({ paperMode: !state.paperMode })),
+
+  toggleTypewriterMode: () => set((state) => ({ typewriterMode: !state.typewriterMode })),
 
   handleWindowResize: (width: number) => {
     const { isZenMode, isRightSidebarOpen } = get();

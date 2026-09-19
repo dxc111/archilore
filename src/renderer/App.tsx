@@ -13,6 +13,7 @@ import { PiAgentPanel } from './components/agent/PiAgentPanel';
 import { StoryWizardModal } from './components/wizard/StoryWizardModal';
 import { SettingsModal } from './components/settings/SettingsModal';
 import { StatusBar } from './components/common/StatusBar';
+import { ToastContainer } from './components/common/ToastContainer';
 
 export default function App(): React.JSX.Element {
   const { currentProject, projects, fetchProjects, openProject, setIsWizardOpen } =
@@ -146,6 +147,9 @@ export default function App(): React.JSX.Element {
 
       {/* 5. 浮层弹窗：BYOK 密钥配置 */}
       <SettingsModal />
+
+      {/* 6. 全局微交互 Toast 气泡系统 */}
+      <ToastContainer />
     </div>
   );
 }

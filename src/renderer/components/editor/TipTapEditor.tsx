@@ -13,7 +13,8 @@ import { useOutlineStore } from '../../stores/outline.store';
 import { useAgentStore } from '../../stores/agent.store';
 import { useUIStore } from '../../stores/ui.store';
 import { ExportModal } from '../export/ExportModal';
-import type { ContentBlock } from '@shared/types/index.js';
+import { useToastStore } from '../../stores/toast.store';
+import type { ContentBlock, Character } from '@shared/types/index.js';
 
 interface MentionCoords {
   top: number;
@@ -25,6 +26,7 @@ export const TipTapEditor: React.FC = () => {
   const { activeNode } = useOutlineStore();
   const { isSaving, lastSavedAt, loadBlocks, saveBlocks, registerInsertHandler } = useEditorStore();
   const { isGenerating, isAuditing, generateCowrite, auditContent } = useAgentStore();
+  const { showToast } = useToastStore();
   const {
     isLeftSidebarOpen,
     isRightSidebarOpen,
@@ -32,12 +34,14 @@ export const TipTapEditor: React.FC = () => {
     fontFamily,
     fontSize,
     paperMode,
+    typewriterMode,
     toggleLeftSidebar,
     toggleRightSidebar,
     toggleZenMode,
     toggleFontFamily,
     setFontSize,
     togglePaperMode,
+    toggleTypewriterMode,
   } = useUIStore();
 
   const [mentionQuery, setMentionQuery] = useState('');
@@ -49,6 +53,14 @@ export const TipTapEditor: React.FC = () => {
   // 选中文本悬浮工具栏 (Selection Bubble Toolbar)
   const [selectedText, setSelectedText] = useState('');
   const [selectionCoords, setSelectionCoords] = useState<{ top: number; left: number } | null>(null);
+
+  // 角色卡片悬浮预览 (Character Hover Card)
+  const [hoveredCharacter, setHoveredCharacter] = useState<{
+    character: Character;
+    rect: { top: number; left: number };
+  } | null>(null);
+
+  const editorContainerRef = React.useRef<HTMLDivElement>(null);
 
   // 过滤匹配的角色
   const matchedCharacters = characters
@@ -160,11 +172,31 @@ export const TipTapEditor: React.FC = () => {
       }
       setSelectionCoords(null);
       setSelectedText('');
+
+      // 打字机模式：将当前光标所在行自动居中滚动到视口中央
+      if (useUIStore.getState().typewriterMode && editorContainerRef.current) {
+        try {
+          const coords = editor.view.coordsAtPos(from);
+          const container = editorContainerRef.current;
+          const containerRect = container.getBoundingClientRect();
+          const targetY = containerRect.top + containerRect.height / 2;
+          const diff = coords.top - targetY;
+          if (Math.abs(diff) > 15) {
+            container.scrollTo({
+              top: container.scrollTop + diff,
+              behavior: 'smooth',
+            });
+          }
+        } catch {
+          // ignore coordinate errors
+        }
+      }
     },
   });
 
   const handlePolishSelection = async () => {
     if (!currentProject || !activeNode || !selectedText) return;
+    showToast('已启动局部段落深度文学润色...', 'info', '✨');
     const prompt = `请对以下选中的小说片段进行深度文学润色，提升冲突张力、遣词造句与氛围描写：\n"${selectedText}"`;
     await generateCowrite(currentProject.id, activeNode.id, prompt);
     setSelectionCoords(null);
@@ -172,6 +204,7 @@ export const TipTapEditor: React.FC = () => {
 
   const handleAuditSelection = async () => {
     if (!currentProject || !selectedText) return;
+    showToast('正在排查选中文本的世界观公理冲突...', 'info', '🛡️');
     await auditContent(currentProject.id, selectedText);
     setSelectionCoords(null);
   };
@@ -191,6 +224,7 @@ export const TipTapEditor: React.FC = () => {
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         e.preventDefault();
         setSaveIndicator(true);
+        showToast('章节已实时存盘到本地 SQLite', 'success', '💾');
         setTimeout(() => setSaveIndicator(false), 1500);
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 'j') {
@@ -226,6 +260,7 @@ export const TipTapEditor: React.FC = () => {
   // AI 续写指令响应
   const handleCowrite = async () => {
     if (!currentProject || !activeNode || !editor) return;
+    showToast('Pi Agent 正在基于分层记忆续写正文...', 'info', '⚡');
     const currentText = editor.getText();
     const prompt = `请基于前文剧情，继续往下描写紧随其后的冲突与动作展开。当前上下文末尾：\n"${currentText.slice(-300)}"`;
 
@@ -237,8 +272,66 @@ export const TipTapEditor: React.FC = () => {
   // 设定一致性审计
   const handleAudit = async () => {
     if (!currentProject || !editor) return;
+    showToast('正在排查世界观公理与人设一致性...', 'info', '🛡️');
     const currentText = editor.getText();
     await auditContent(currentProject.id, currentText);
+  };
+
+  // 角色卡片微交互鼠标悬浮跟踪
+  const handleEditorMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = (e.target as HTMLElement).closest('.mention-capsule');
+    if (target) {
+      const name = target.textContent?.replace('@', '').trim();
+      const found = characters.find((c) => c.name === name);
+      if (found) {
+        const rect = target.getBoundingClientRect();
+        setHoveredCharacter({
+          character: found,
+          rect: { top: rect.bottom + 6, left: Math.max(16, rect.left) },
+        });
+        return;
+      }
+    }
+    if (hoveredCharacter) {
+      setHoveredCharacter(null);
+    }
+  };
+
+  // 破冰起草预置灵感卡片
+  const editorText = editor?.getText().trim() || '';
+  const isDraftEmpty =
+    !editorText ||
+    editorText.includes('草稿创建完毕。键入 @ 唤出在场角色卡片') ||
+    editorText === '正文内容加载中...';
+
+  const starterTemplates = [
+    {
+      title: '🌲 环境渲染起笔',
+      content:
+        '夜幕低垂，暴雨如瀑布般冲刷着古老长廊的彩色玻璃，闪电撕裂苍穹的瞬间，将斑驳的石雕阴影拉得极长。',
+    },
+    {
+      title: '💥 冲突对白切入',
+      content:
+        '“你明明立过血誓，绝不再踏足这片被神明遗弃的禁域！”愤怒的声音在空荡的大殿石柱间回荡。',
+    },
+    {
+      title: '⚡ 危机动作突发',
+      content:
+        '刺耳的警报骤然划破寂静，液压阀伴随着浓烈蒸汽喷涌而出，厚重的防爆闸门正以不可逆的速度轰然坠落。',
+    },
+    {
+      title: '💭 悬念独白引入',
+      content:
+        '他低头凝视着掌心那枚散发着微弱幽蓝冷光的纹章——这是他在这个崩坏世界中，唯一能证明自己曾经存在过的信物。',
+    },
+  ];
+
+  const handleApplyStarter = (content: string) => {
+    if (!editor) return;
+    editor.commands.setContent(`<p>${content}</p>`);
+    editor.commands.focus('end');
+    showToast('已填入起笔灵感，请继续尽情挥洒！', 'success', '✍️');
   };
 
   if (!activeNode) {
@@ -367,6 +460,19 @@ export const TipTapEditor: React.FC = () => {
             >
               📜
             </button>
+
+            {/* 打字机居中模式 */}
+            <button
+              onClick={toggleTypewriterMode}
+              title={typewriterMode ? '退出打字机居中模式' : '开启打字机居中模式 (光标行自动居中)'}
+              className={`p-1 rounded text-xs transition ${
+                typewriterMode
+                  ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/80 dark:text-sky-300 border border-sky-300'
+                  : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
+              }`}
+            >
+              🎯
+            </button>
           </div>
         )}
 
@@ -433,6 +539,9 @@ export const TipTapEditor: React.FC = () => {
 
       {/* 核心富文本画布区域 */}
       <div
+        ref={editorContainerRef}
+        onMouseMove={handleEditorMouseMove}
+        onMouseLeave={() => setHoveredCharacter(null)}
         className={`flex-1 overflow-y-auto w-full transition-all duration-200 ${
           isZenMode ? 'px-8 sm:px-16 py-12 max-w-3xl mx-auto' : 'px-6 sm:px-12 py-8 max-w-4xl mx-auto'
         } ${fontFamily === 'serif' ? 'font-literary-serif' : 'font-literary-sans'} ${
@@ -440,6 +549,35 @@ export const TipTapEditor: React.FC = () => {
         }`}
         style={{ fontSize: `${fontSize}px` }}
       >
+        {/* 破冰起草灵感引信 (仅在正文为空或默认模板时展示) */}
+        {isDraftEmpty && (
+          <div className="mb-6 p-4 rounded-2xl bg-sky-50/60 dark:bg-sky-950/20 border border-sky-100 dark:border-sky-900/40 animate-in fade-in slide-in-from-top-2 duration-200">
+            <div className="text-xs font-bold text-sky-800 dark:text-sky-300 mb-1 flex items-center gap-1.5">
+              <span>💡</span> 破冰起草 · 灵感引信
+            </div>
+            <p className="text-[11px] text-gray-500 dark:text-gray-400 mb-3">
+              面对空白文档无从下笔？选择下方经典开篇范式，一键注入第一行文字：
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {starterTemplates.map((item) => (
+                <button
+                  key={item.title}
+                  onClick={() => handleApplyStarter(item.content)}
+                  className="text-left p-2.5 rounded-xl bg-white dark:bg-gray-800/80 border border-gray-200/80 dark:border-gray-700/60 hover:border-sky-400 dark:hover:border-sky-500 hover:shadow-sm transition group"
+                >
+                  <div className="font-semibold text-xs text-gray-800 dark:text-gray-200 group-hover:text-sky-600 dark:group-hover:text-sky-400 flex items-center justify-between">
+                    <span>{item.title}</span>
+                    <span className="text-[10px] text-gray-400 group-hover:translate-x-0.5 transition">➔</span>
+                  </div>
+                  <div className="text-[10px] text-gray-500 dark:text-gray-400 mt-1 line-clamp-2 leading-relaxed">
+                    {item.content}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <EditorContent editor={editor} />
       </div>
 
@@ -543,6 +681,47 @@ export const TipTapEditor: React.FC = () => {
               </span>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* 角色卡片微交互悬浮预览 (Character Hover Card) */}
+      {hoveredCharacter && (
+        <div
+          style={{
+            position: 'fixed',
+            top: hoveredCharacter.rect.top,
+            left: hoveredCharacter.rect.left,
+          }}
+          className="z-50 bg-white/95 dark:bg-gray-800/95 border border-gray-200 dark:border-gray-700 shadow-2xl rounded-xl p-3.5 w-72 backdrop-blur-md animate-in fade-in zoom-in-95 duration-150 pointer-events-none select-none text-xs"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2">
+              <span className="text-base">👤</span>
+              <span className="font-bold text-gray-900 dark:text-gray-100 text-sm">
+                {hoveredCharacter.character.name}
+              </span>
+            </div>
+            <span
+              className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
+                hoveredCharacter.character.role === 'protagonist'
+                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'
+              }`}
+            >
+              {hoveredCharacter.character.role === 'protagonist' ? '主角' : '配角'}
+            </span>
+          </div>
+
+          <p className="text-gray-600 dark:text-gray-300 leading-relaxed line-clamp-3 text-[11px] mb-2">
+            {hoveredCharacter.character.summary || hoveredCharacter.character.appearance || '暂无人物小传'}
+          </p>
+
+          {hoveredCharacter.character.visualAnchorPrompt && (
+            <div className="pt-2 border-t border-gray-100 dark:border-gray-700/60 text-[10px] text-gray-500 dark:text-gray-400">
+              <span className="font-semibold text-purple-600 dark:text-purple-400">🎨 视觉锚点: </span>
+              <span className="italic">{hoveredCharacter.character.visualAnchorPrompt}</span>
+            </div>
+          )}
         </div>
       )}
     </div>
