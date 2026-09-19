@@ -3,24 +3,60 @@
 // 一句话构思，Pi Agent 30秒解构世界观与大纲
 // ============================================================================
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
 
 export const StoryWizardModal: React.FC = () => {
-  const { isWizardOpen, setIsWizardOpen, createProjectWithWizard } = useProjectStore();
+  const { isWizardOpen, setIsWizardOpen, createProjectWithWizard, isSettingsOpen, setIsSettingsOpen } =
+    useProjectStore();
   const { loadOutline } = useOutlineStore();
 
   const [prompt, setPrompt] = useState('蒸汽朋克机械侦探，调查雾夜连环失踪案');
   const [provider, setProvider] = useState('openai');
   const [loading, setLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
+  const [providers, setProviders] = useState<Array<{ provider: string; hasKey: boolean; enabled: boolean }>>([]);
+
+  const refreshProviders = async () => {
+    try {
+      const list = await window.api.byok.getProviders();
+      setProviders(list);
+      // 如果当前选择的厂商没有 key，但有其他厂商有 key，自动切换为有 key 的厂商
+      const currentHasKey = list.find((p) => p.provider === provider)?.hasKey;
+      if (!currentHasKey) {
+        const available = list.find((p) => p.hasKey);
+        if (available) {
+          setProvider(available.provider);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    if (isWizardOpen) {
+      refreshProviders();
+      setErrorMessage('');
+    }
+  }, [isWizardOpen, isSettingsOpen]);
 
   if (!isWizardOpen) return null;
 
+  const currentProviderInfo = providers.find((p) => p.provider === provider);
+  const hasKey = currentProviderInfo?.hasKey ?? false;
+
   const handleCreate = async () => {
     if (!prompt.trim()) return;
+    if (!hasKey) {
+      setErrorMessage(`尚未配置 ${provider.toUpperCase()} 的 API Key，请点击下方按钮前往配置。`);
+      return;
+    }
+
     setLoading(true);
+    setErrorMessage('');
     setLoadingStep('Pi Agent 微内核正在解析脑洞意图...');
 
     const timer1 = setTimeout(() => {
@@ -40,7 +76,8 @@ export const StoryWizardModal: React.FC = () => {
       await loadOutline(res.projectId);
       setIsWizardOpen(false);
     } catch (err) {
-      alert(`创世失败: ${err instanceof Error ? err.message : '请检查 API Key 配置'}`);
+      const msg = err instanceof Error ? err.message : String(err);
+      setErrorMessage(msg);
     } finally {
       clearTimeout(timer1);
       clearTimeout(timer2);
@@ -80,17 +117,29 @@ export const StoryWizardModal: React.FC = () => {
               rows={3}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !loading) {
+                  e.preventDefault();
+                  handleCreate();
+                }
+              }}
               disabled={loading}
-              placeholder="例如：赛博朋克九龙城寨里的机械和尚，追查仿生人灵魂觉醒事件..."
+              placeholder="例如：赛博朋克九龙城寨里的机械和尚，追查仿生人灵魂觉醒事件... (⌘+Enter 快速生成)"
               className="w-full px-3.5 py-2.5 text-sm bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-sky-500 focus:outline-none transition resize-none"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                AI 驱动模型 (BYOK)
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-medium text-gray-600 dark:text-gray-400">
+                  AI 驱动模型 (BYOK)
+                </label>
+                <span className={`text-[10px] flex items-center gap-1 ${hasKey ? 'text-emerald-500 font-medium' : 'text-amber-500 font-medium'}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${hasKey ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                  {hasKey ? '已就绪' : '未配密钥'}
+                </span>
+              </div>
               <select
                 value={provider}
                 onChange={(e) => setProvider(e.target.value)}
@@ -117,6 +166,39 @@ export const StoryWizardModal: React.FC = () => {
             </div>
           </div>
 
+          {!hasKey && (
+            <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 rounded-xl flex items-center justify-between text-xs text-amber-800 dark:text-amber-300">
+              <div className="flex items-center gap-2">
+                <span>⚠️</span>
+                <span>未配置 <strong>{provider.toUpperCase()}</strong> API Key，需要配置后方可生成</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSettingsOpen(true)}
+                className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-lg shadow-xs transition"
+              >
+                前往配置
+              </button>
+            </div>
+          )}
+
+          {errorMessage && (
+            <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/80 rounded-xl text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
+              <span className="mt-0.5">❌</span>
+              <div className="flex-1">
+                <div className="font-semibold">创世未完成</div>
+                <div className="text-[11px] opacity-90 mt-0.5">{errorMessage}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSettingsOpen(true)}
+                className="px-2 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded text-[11px]"
+              >
+                检查配置
+              </button>
+            </div>
+          )}
+
           {loading && (
             <div className="p-3.5 bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 rounded-xl flex items-center gap-3">
               <div className="w-4 h-4 border-2 border-sky-600 border-t-transparent rounded-full animate-spin flex-shrink-0" />
@@ -142,7 +224,7 @@ export const StoryWizardModal: React.FC = () => {
             disabled={loading || !prompt.trim()}
             className="px-5 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-sm transition flex items-center gap-1.5"
           >
-            {loading ? '正在构筑世界...' : '⚡ 开始创世'}
+            {loading ? '正在构筑世界...' : '⚡ 开始创世 (⌘+Enter)'}
           </button>
         </div>
       </div>

@@ -6,16 +6,26 @@
 import React, { useEffect } from 'react';
 import { useProjectStore } from './stores/project.store';
 import { useOutlineStore } from './stores/outline.store';
+import { useUIStore } from './stores/ui.store';
 import { OutlineSidebar } from './components/outline/OutlineSidebar';
 import { TipTapEditor } from './components/editor/TipTapEditor';
 import { PiAgentPanel } from './components/agent/PiAgentPanel';
 import { StoryWizardModal } from './components/wizard/StoryWizardModal';
 import { SettingsModal } from './components/settings/SettingsModal';
+import { StatusBar } from './components/common/StatusBar';
 
 export default function App(): React.JSX.Element {
   const { currentProject, projects, fetchProjects, openProject, setIsWizardOpen } =
     useProjectStore();
   const { loadOutline } = useOutlineStore();
+  const {
+    isLeftSidebarOpen,
+    isRightSidebarOpen,
+    isZenMode,
+    toggleLeftSidebar,
+    toggleRightSidebar,
+    toggleZenMode,
+  } = useUIStore();
 
   useEffect(() => {
     fetchProjects().then(() => {
@@ -32,34 +42,74 @@ export default function App(): React.JSX.Element {
     });
   }, []);
 
+  // 全局快捷键监听: 专注模式 (Cmd+\), 侧边栏切换 (Cmd+Shift+L, Cmd+Shift+R)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
+      const mod = isMac ? e.metaKey : e.ctrlKey;
+
+      if (mod && e.key === '\\') {
+        e.preventDefault();
+        toggleZenMode();
+      } else if (mod && e.shiftKey && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        toggleLeftSidebar();
+      } else if (mod && e.shiftKey && e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        toggleRightSidebar();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [toggleZenMode, toggleLeftSidebar, toggleRightSidebar]);
+
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-gray-100 dark:bg-gray-950 font-sans text-gray-900 dark:text-gray-100">
-      {/* 1. 左侧栏：大纲树与项目切换 */}
-      <OutlineSidebar />
+    <div className="flex flex-col h-screen w-screen overflow-hidden bg-gray-100 dark:bg-gray-950 font-sans text-gray-900 dark:text-gray-100">
+      {/* 顶部主工作台三栏布局 */}
+      <div className="flex-1 flex overflow-hidden relative">
+        {/* 1. 左侧栏：大纲树与项目切换 */}
+        {isLeftSidebarOpen && <OutlineSidebar />}
 
-      {/* 2. 中间主区域：TipTap 复合画布编辑器 */}
-      <main className="flex-1 flex flex-col h-full overflow-hidden">
-        {currentProject ? (
-          <TipTapEditor />
-        ) : (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
-            <div className="text-5xl">🏛️</div>
-            <h2 className="text-2xl font-bold">欢迎来到筑界 (ArchiLore)</h2>
-            <p className="text-sm text-gray-500 max-w-md leading-relaxed">
-              个人创作者的「全模态 IP 创世工坊」。以 Pi Agent 为微内核，开启你的跨媒介创作之旅。
-            </p>
+        {/* 2. 中间主区域：TipTap 复合画布编辑器 */}
+        <main className="flex-1 flex flex-col h-full overflow-hidden relative">
+          {currentProject ? (
+            <TipTapEditor />
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
+              <div className="text-5xl">🏛️</div>
+              <h2 className="text-2xl font-bold">欢迎来到筑界 (ArchiLore)</h2>
+              <p className="text-sm text-gray-500 max-w-md leading-relaxed">
+                个人创作者的「全模态 IP 创世工坊」。以 Pi Agent 为微内核，开启你的跨媒介创作之旅。
+              </p>
+              <button
+                onClick={() => setIsWizardOpen(true)}
+                className="px-6 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm rounded-xl shadow-lg shadow-sky-500/20 transition flex items-center gap-2"
+              >
+                <span>✨</span> 一句话开始创世
+              </button>
+            </div>
+          )}
+
+          {/* 专注模式常驻悬浮退出药丸 (Zen Mode Exit Badge) */}
+          {isZenMode && (
             <button
-              onClick={() => setIsWizardOpen(true)}
-              className="px-6 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm rounded-xl shadow-lg shadow-sky-500/20 transition flex items-center gap-2"
+              onClick={toggleZenMode}
+              className="absolute top-3 right-4 z-40 px-3 py-1.5 bg-gray-900/80 hover:bg-gray-900 text-white dark:bg-gray-800/90 dark:hover:bg-gray-800 text-xs font-medium rounded-full shadow-lg backdrop-blur-md transition flex items-center gap-1.5 animate-in fade-in slide-in-from-top-2"
+              title="按 ⌘\ 或点击退出专注模式"
             >
-              <span>✨</span> 一句话开始创世
+              <span className="w-2 h-2 rounded-full bg-purple-400 animate-pulse" />
+              <span>退出专注模式 (⌘\)</span>
             </button>
-          </div>
-        )}
-      </main>
+          )}
+        </main>
 
-      {/* 3. 右侧栏：Pi Agent 伴写助手、世界观公理与设定审计 */}
-      <PiAgentPanel />
+        {/* 3. 右侧栏：Pi Agent 伴写助手、世界观公理与设定审计 */}
+        {isRightSidebarOpen && <PiAgentPanel />}
+      </div>
+
+      {/* 底部常驻状态栏 */}
+      <StatusBar />
 
       {/* 4. 浮层弹窗：一句话创世向导 */}
       <StoryWizardModal />

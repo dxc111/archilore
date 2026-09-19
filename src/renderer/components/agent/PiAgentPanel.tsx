@@ -1,24 +1,46 @@
 // ============================================================================
-// ArchiLore — Pi Agent 伴写助手 & 世界观资产面板 (Right Sidebar)
+// ArchiLore — Pi Agent 伴写助手 & 世界观资产面板 (升级版)
+// 支持流式自动吸底滚屏、一键采纳插入正文、复制反馈与中文友好公理标签
 // ============================================================================
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useAgentStore } from '../../stores/agent.store';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
+import { useEditorStore } from '../../stores/editor.store';
+import { useUIStore } from '../../stores/ui.store';
+
+const CATEGORY_MAP: Record<string, { label: string; color: string }> = {
+  power: { label: '力量体系', color: 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400' },
+  physics: { label: '物理法则', color: 'bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400' },
+  geography: { label: '地理空间', color: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400' },
+  society: { label: '社会阶层', color: 'bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-400' },
+  constraint: { label: '行为红线', color: 'bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-400' },
+  custom: { label: '世界设定', color: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' },
+};
 
 export const PiAgentPanel: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'chat' | 'axioms' | 'characters' | 'audit'>('chat');
   const [inputText, setInputText] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const { currentProject, characters, createAxiom } = useProjectStore();
   const { activeNode } = useOutlineStore();
+  const { insertTextToEditor } = useEditorStore();
   const { isGenerating, messages, violations, generateCowrite, clearViolations } = useAgentStore();
+  const { toggleRightSidebar } = useUIStore();
 
   const [newAxiomTitle, setNewAxiomTitle] = useState('');
   const [newAxiomContent, setNewAxiomContent] = useState('');
   const [newAxiomCategory, setNewAxiomCategory] = useState('power');
   const [isAddingAxiom, setIsAddingAxiom] = useState(false);
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // 流式输出或消息增加时自动吸底滚动
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isGenerating]);
 
   const handleSendMessage = async () => {
     if (!inputText.trim() || !currentProject) return;
@@ -35,10 +57,20 @@ export const PiAgentPanel: React.FC = () => {
     setIsAddingAxiom(false);
   };
 
+  const handleCopy = (id: string, text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const handleInsertProse = (text: string) => {
+    insertTextToEditor(`\n\n${text}\n\n`);
+  };
+
   return (
     <aside className="w-80 border-l border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex flex-col h-full select-none text-xs">
-      {/* 顶部 Tab 切换 */}
-      <div className="flex border-b border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-800/40 p-1 gap-1">
+      {/* 顶部 Tab 切换与收起按钮 */}
+      <div className="flex items-center border-b border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-800/40 p-1 gap-1">
         <button
           onClick={() => setActiveTab('chat')}
           className={`flex-1 py-1.5 rounded-md font-semibold transition ${
@@ -79,15 +111,22 @@ export const PiAgentPanel: React.FC = () => {
         >
           🛡️ 审计
           {violations.length > 0 && (
-            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-500" />
+            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-500 animate-ping" />
           )}
+        </button>
+        <button
+          onClick={toggleRightSidebar}
+          title="收起伴写助手面板 (⌘+Shift+R)"
+          className="px-2 py-1.5 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200/50 dark:hover:bg-gray-700/50 rounded transition font-mono text-xs"
+        >
+          ❯
         </button>
       </div>
 
       {/* Tab 1: AI 伴写对话 */}
       {activeTab === 'chat' && (
         <div className="flex-1 flex flex-col h-full overflow-hidden">
-          <div className="flex-1 overflow-y-auto p-3 space-y-3">
+          <div className="flex-1 overflow-y-auto p-3 space-y-3.5">
             {messages.map((m) => (
               <div
                 key={m.id}
@@ -96,25 +135,46 @@ export const PiAgentPanel: React.FC = () => {
                 }`}
               >
                 <div
-                  className={`max-w-[90%] p-2.5 rounded-xl leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[95%] p-3 rounded-2xl leading-relaxed whitespace-pre-wrap ${
                     m.role === 'user'
-                      ? 'bg-sky-600 text-white rounded-br-none'
-                      : 'bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200 rounded-bl-none'
+                      ? 'bg-sky-600 text-white rounded-br-none shadow-xs'
+                      : 'bg-gray-100 dark:bg-gray-800/90 text-gray-800 dark:text-gray-200 rounded-bl-none border border-gray-200/50 dark:border-gray-700/50'
                   }`}
                 >
                   {m.content}
                 </div>
+
+                {/* Assistant 消息操作栏：采纳插入 + 复制 */}
+                {m.role === 'assistant' && m.id !== 'init' && (
+                  <div className="flex items-center gap-2 mt-1.5 px-1 text-[11px] text-gray-400">
+                    <button
+                      onClick={() => handleInsertProse(m.content)}
+                      className="hover:text-sky-600 dark:hover:text-sky-400 flex items-center gap-0.5 transition font-medium"
+                      title="插入到当前光标所在正文位置"
+                    >
+                      <span>📥 插入正文</span>
+                    </button>
+                    <span>·</span>
+                    <button
+                      onClick={() => handleCopy(m.id, m.content)}
+                      className="hover:text-gray-600 dark:hover:text-gray-200 flex items-center gap-0.5 transition"
+                    >
+                      <span>{copiedId === m.id ? '✓ 已复制' : '📋 复制'}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
             {isGenerating && (
-              <div className="flex items-center gap-1.5 text-gray-400 p-2 text-[11px] animate-pulse">
-                <span className="w-1.5 h-1.5 bg-sky-500 rounded-full" />
-                <span>Pi Agent 正在构思推演...</span>
+              <div className="flex items-center gap-2 text-sky-600 dark:text-sky-400 p-2 text-[11px] animate-pulse">
+                <span className="w-2 h-2 bg-sky-500 rounded-full" />
+                <span>Pi Agent 微内核正在推演剧情...</span>
               </div>
             )}
+            <div ref={messagesEndRef} />
           </div>
 
-          <div className="p-2.5 border-t border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900/60">
+          <div className="p-2.5 border-t border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/60">
             <div className="flex gap-2">
               <input
                 type="text"
@@ -124,15 +184,15 @@ export const PiAgentPanel: React.FC = () => {
                   if (e.key === 'Enter') handleSendMessage();
                 }}
                 disabled={isGenerating}
-                placeholder="指示 Pi Agent 推进剧情或描写细节..."
+                placeholder="指示 Pi Agent 推进剧情 (Enter 发送)..."
                 className="flex-1 px-3 py-1.5 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-sky-500"
               />
               <button
                 onClick={handleSendMessage}
                 disabled={isGenerating || !inputText.trim()}
-                className="px-3 py-1.5 bg-sky-600 text-white rounded-lg font-medium hover:bg-sky-500 disabled:opacity-50 transition"
+                className="px-3.5 py-1.5 bg-sky-600 text-white rounded-lg font-medium hover:bg-sky-500 disabled:opacity-50 transition shadow-xs"
               >
-                发送
+                推演
               </button>
             </div>
           </div>
@@ -201,24 +261,27 @@ export const PiAgentPanel: React.FC = () => {
           )}
 
           {currentProject?.axioms && currentProject.axioms.length > 0 ? (
-            currentProject.axioms.map((ax, idx) => (
-              <div
-                key={ax.id}
-                className="p-2.5 bg-gray-50 dark:bg-gray-800/80 rounded-xl border border-gray-200 dark:border-gray-700/60 space-y-1"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-gray-800 dark:text-gray-200">
-                    {idx + 1}. {ax.title}
-                  </span>
-                  <span className="text-[10px] bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400 px-1.5 py-0.2 rounded font-mono">
-                    {ax.category}
-                  </span>
+            currentProject.axioms.map((ax, idx) => {
+              const catInfo = CATEGORY_MAP[ax.category] || CATEGORY_MAP.custom;
+              return (
+                <div
+                  key={ax.id}
+                  className="p-3 bg-gray-50 dark:bg-gray-800/80 rounded-xl border border-gray-200 dark:border-gray-700/60 space-y-1.5 hover:shadow-xs transition"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-gray-800 dark:text-gray-200">
+                      {idx + 1}. {ax.title}
+                    </span>
+                    <span className={`text-[10px] px-1.5 py-0.2 rounded font-medium ${catInfo.color}`}>
+                      {catInfo.label}
+                    </span>
+                  </div>
+                  <p className="text-gray-600 dark:text-gray-400 leading-relaxed text-[11px]">
+                    {ax.content}
+                  </p>
                 </div>
-                <p className="text-gray-600 dark:text-gray-400 leading-relaxed text-[11px]">
-                  {ax.content}
-                </p>
-              </div>
-            ))
+              );
+            })
           ) : (
             <div className="text-center text-gray-400 p-6">暂无公理设定</div>
           )}
@@ -229,30 +292,33 @@ export const PiAgentPanel: React.FC = () => {
       {activeTab === 'characters' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           <div className="text-gray-400 text-[11px] uppercase font-semibold">
-            出场人物卡片 (L1 知识图谱节点)
+            出场人物档案 (L1 知识图谱)
           </div>
           {characters.map((char) => (
             <div
               key={char.id}
-              className="p-3 bg-gray-50 dark:bg-gray-800/80 rounded-xl border border-gray-200 dark:border-gray-700/60 space-y-2"
+              className="p-3 bg-gray-50 dark:bg-gray-800/80 rounded-xl border border-gray-200 dark:border-gray-700/60 space-y-2 hover:shadow-xs transition"
             >
               <div className="flex justify-between items-center">
-                <span className="font-bold text-sm text-gray-900 dark:text-gray-100">
-                  {char.name}
-                </span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-300 font-medium">
-                  {char.role === 'protagonist' ? '主角' : '配角'}
+                <div className="flex items-center gap-1.5">
+                  <span className="text-base">👤</span>
+                  <span className="font-bold text-sm text-gray-900 dark:text-gray-100">
+                    {char.name}
+                  </span>
+                </div>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-300 font-semibold">
+                  {char.role === 'protagonist' ? '主角' : '主要配角'}
                 </span>
               </div>
               <p className="text-gray-600 dark:text-gray-400 text-[11px] leading-relaxed">
                 {char.summary}
               </p>
               {char.visualAnchorPrompt && (
-                <div className="p-2 bg-white dark:bg-gray-900 rounded-lg border border-gray-100 dark:border-gray-800">
-                  <div className="text-[10px] text-gray-400 font-semibold mb-0.5">
-                    🎨 视觉生图锚点 Prompt:
+                <div className="p-2.5 bg-white dark:bg-gray-900 rounded-lg border border-gray-100 dark:border-gray-800 space-y-1">
+                  <div className="text-[10px] text-gray-400 font-semibold flex items-center gap-1">
+                    <span>🎨</span> 视觉生图锚点 Prompt (一致性画风保证):
                   </div>
-                  <div className="font-mono text-[10px] text-gray-700 dark:text-gray-300 break-words">
+                  <div className="font-mono text-[10px] text-sky-700 dark:text-sky-300 break-words bg-sky-50/50 dark:bg-sky-950/30 p-1.5 rounded">
                     {char.visualAnchorPrompt}
                   </div>
                 </div>
@@ -265,19 +331,19 @@ export const PiAgentPanel: React.FC = () => {
         </div>
       )}
 
-      {/* Tab 4: 设定一致性审计 */}
+      {/* Tab 4: 设定一致性审计报告 */}
       {activeTab === 'audit' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           <div className="flex justify-between items-center">
             <span className="text-gray-400 text-[11px] uppercase font-semibold">
-              一致性冲突检查报告
+              一致性冲突排查报告
             </span>
             {violations.length > 0 && (
               <button
                 onClick={clearViolations}
                 className="text-gray-400 hover:text-gray-600 text-[11px]"
               >
-                清除
+                清除报告
               </button>
             )}
           </div>
@@ -285,30 +351,36 @@ export const PiAgentPanel: React.FC = () => {
           {violations.length === 0 ? (
             <div className="p-8 text-center text-gray-400 space-y-2">
               <span className="text-3xl">🛡️</span>
-              <p className="font-medium">设定完美自洽</p>
-              <p className="text-[11px]">未发现违反世界观公理或人设崩坏现象</p>
+              <p className="font-medium text-gray-700 dark:text-gray-300">设定自洽无冲突</p>
+              <p className="text-[11px]">未发现违反世界观公理、力量体系或人设底线的语句</p>
             </div>
           ) : (
             violations.map((v, idx) => (
               <div
                 key={idx}
-                className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-xl space-y-1.5"
+                className="p-3.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-xl space-y-2 shadow-xs"
               >
-                <div className="flex items-center gap-1.5 text-red-700 dark:text-red-400 font-bold">
+                <div className="flex items-center gap-1.5 text-red-700 dark:text-red-400 font-bold text-xs">
                   <span>⚠️</span>
-                  <span>{v.type === 'axiom' ? '公理越界' : '设定矛盾'}</span>
+                  <span>{v.type === 'axiom' ? '公理冲突越界' : '角色人设矛盾'}</span>
                 </div>
-                <p className="text-red-800 dark:text-red-300 font-medium text-[11px]">
+                <p className="text-red-800 dark:text-red-200 font-medium text-[11px] leading-relaxed">
                   {v.message}
                 </p>
-                <div className="text-[10px] text-gray-500 bg-white/60 dark:bg-gray-900/60 p-1.5 rounded">
-                  <span className="font-semibold text-gray-700 dark:text-gray-300">
+                <div className="text-[10px] text-gray-600 dark:text-gray-400 bg-white/70 dark:bg-gray-900/70 p-2 rounded-lg">
+                  <span className="font-semibold text-gray-700 dark:text-gray-200">
                     依据法则:
                   </span>{' '}
                   {v.rule}
                 </div>
-                <div className="text-[10px] text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 p-1.5 rounded font-medium">
-                  💡 修复建议: {v.suggestion}
+                <div className="text-[10px] text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 p-2 rounded-lg font-medium flex items-start justify-between gap-2">
+                  <div>💡 修复建议: {v.suggestion}</div>
+                  <button
+                    onClick={() => handleInsertProse(v.suggestion)}
+                    className="text-emerald-700 dark:text-emerald-400 hover:underline flex-shrink-0 font-bold"
+                  >
+                    采纳 ➔
+                  </button>
                 </div>
               </div>
             ))

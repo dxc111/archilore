@@ -2,6 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
+/* 窗口拖拽区域（macOS hiddenInset 适配） */
+.app-drag-region {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
 /* 胶囊 Mention 标签样式 */
 .mention-capsule {
   display: inline-flex;

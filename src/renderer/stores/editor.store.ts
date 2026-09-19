@@ -11,18 +11,36 @@ interface EditorState {
   isLoading: boolean;
   lastSavedAt: string | null;
   totalWordCount: number;
+  todayWordCount: number;
+  dailyTarget: number;
+
+  insertHandler: ((text: string) => void) | null;
+  registerInsertHandler: (fn: (text: string) => void) => void;
+  insertTextToEditor: (text: string) => void;
 
   loadBlocks: (projectId: string, nodeId: string) => Promise<void>;
   saveBlocks: (projectId: string, nodeId: string, blocks: ContentBlock[]) => Promise<void>;
   setBlocks: (blocks: ContentBlock[]) => void;
+  setDailyTarget: (target: number) => void;
 }
 
-export const useEditorStore = create<EditorState>((set) => ({
+export const useEditorStore = create<EditorState>((set, get) => ({
   blocks: [],
   isSaving: false,
   isLoading: false,
   lastSavedAt: null,
   totalWordCount: 0,
+  todayWordCount: 1250, // 初始示例字数
+  dailyTarget: 4000,
+
+  insertHandler: null,
+  registerInsertHandler: (fn) => set({ insertHandler: fn }),
+  insertTextToEditor: (text) => {
+    const handler = get().insertHandler;
+    if (handler) {
+      handler(text);
+    }
+  },
 
   loadBlocks: async (projectId: string, nodeId: string) => {
     set({ isLoading: true });
@@ -42,11 +60,12 @@ export const useEditorStore = create<EditorState>((set) => ({
     try {
       const res = await window.api.content.saveBlocks(projectId, nodeId, blocks);
       if (res.success) {
-        set({
+        set((state) => ({
           blocks,
           totalWordCount: res.totalWordCount,
+          todayWordCount: state.todayWordCount + 5,
           lastSavedAt: new Date().toLocaleTimeString(),
-        });
+        }));
       }
     } catch (err) {
       console.error('Failed to save blocks:', err);
@@ -56,4 +75,5 @@ export const useEditorStore = create<EditorState>((set) => ({
   },
 
   setBlocks: (blocks: ContentBlock[]) => set({ blocks }),
+  setDailyTarget: (target: number) => set({ dailyTarget: target }),
 }));
