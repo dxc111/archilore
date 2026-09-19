@@ -29,9 +29,15 @@ export const TipTapEditor: React.FC = () => {
     isLeftSidebarOpen,
     isRightSidebarOpen,
     isZenMode,
+    fontFamily,
+    fontSize,
+    paperMode,
     toggleLeftSidebar,
     toggleRightSidebar,
     toggleZenMode,
+    toggleFontFamily,
+    setFontSize,
+    togglePaperMode,
   } = useUIStore();
 
   const [mentionQuery, setMentionQuery] = useState('');
@@ -39,6 +45,10 @@ export const TipTapEditor: React.FC = () => {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [saveIndicator, setSaveIndicator] = useState(false);
+
+  // 选中文本悬浮工具栏 (Selection Bubble Toolbar)
+  const [selectedText, setSelectedText] = useState('');
+  const [selectionCoords, setSelectionCoords] = useState<{ top: number; left: number } | null>(null);
 
   // 过滤匹配的角色
   const matchedCharacters = characters
@@ -133,7 +143,38 @@ export const TipTapEditor: React.FC = () => {
         saveBlocks(currentProject.id, activeNode.id, [updatedBlock]);
       }
     },
+    onSelectionUpdate: ({ editor }) => {
+      const { from, to, empty } = editor.state.selection;
+      if (!empty) {
+        const text = editor.state.doc.textBetween(from, to, ' ');
+        if (text.trim().length > 0) {
+          const start = editor.view.coordsAtPos(from);
+          const end = editor.view.coordsAtPos(to);
+          setSelectionCoords({
+            top: Math.max(16, start.top - 46),
+            left: (start.left + end.left) / 2,
+          });
+          setSelectedText(text);
+          return;
+        }
+      }
+      setSelectionCoords(null);
+      setSelectedText('');
+    },
   });
+
+  const handlePolishSelection = async () => {
+    if (!currentProject || !activeNode || !selectedText) return;
+    const prompt = `请对以下选中的小说片段进行深度文学润色，提升冲突张力、遣词造句与氛围描写：\n"${selectedText}"`;
+    await generateCowrite(currentProject.id, activeNode.id, prompt);
+    setSelectionCoords(null);
+  };
+
+  const handleAuditSelection = async () => {
+    if (!currentProject || !selectedText) return;
+    await auditContent(currentProject.id, selectedText);
+    setSelectionCoords(null);
+  };
 
   // 注册外部插入光标处理器（允许 Pi Agent 一键将内容插入正文光标处）
   useEffect(() => {
@@ -232,21 +273,25 @@ export const TipTapEditor: React.FC = () => {
           <span className="text-[10px] text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full hidden sm:inline">
             {activeNode.level === 'volume' ? '卷节点' : '章节正文'}
           </span>
+          <span className="text-[10px] text-gray-400 font-mono hidden md:inline">
+            ~{Math.max(1, Math.ceil((activeNode.wordCount || 0) / 400))}分钟读完
+          </span>
           {saveIndicator || isSaving ? (
             <span className="text-[10px] text-emerald-600 dark:text-emerald-400 animate-pulse font-medium">
               ✓ 已存盘
             </span>
           ) : lastSavedAt ? (
-            <span className="text-[10px] text-gray-400 font-mono hidden md:inline">保存于 {lastSavedAt}</span>
+            <span className="text-[10px] text-gray-400 font-mono hidden lg:inline">保存于 {lastSavedAt}</span>
           ) : null}
         </div>
 
-        {/* 常用排版按钮 */}
+        {/* 中间排版格式与文学阅读控制栏 */}
         {editor && (
-          <div className="hidden lg:flex items-center gap-1 border-x border-gray-200 dark:border-gray-800 px-3 mx-2 app-no-drag">
+          <div className="hidden lg:flex items-center gap-1.5 border-x border-gray-200 dark:border-gray-800 px-3 mx-2 app-no-drag">
+            {/* 基础富文本 */}
             <button
               onClick={() => editor.chain().focus().toggleBold().run()}
-              className={`p-1 rounded text-xs font-bold w-6 h-6 flex items-center justify-center ${
+              className={`p-1 rounded text-xs font-bold w-6 h-6 flex items-center justify-center transition ${
                 editor.isActive('bold') ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
               }`}
               title="粗体 (Cmd+B)"
@@ -255,7 +300,7 @@ export const TipTapEditor: React.FC = () => {
             </button>
             <button
               onClick={() => editor.chain().focus().toggleItalic().run()}
-              className={`p-1 rounded text-xs italic font-serif w-6 h-6 flex items-center justify-center ${
+              className={`p-1 rounded text-xs italic font-serif w-6 h-6 flex items-center justify-center transition ${
                 editor.isActive('italic') ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
               }`}
               title="斜体 (Cmd+I)"
@@ -264,7 +309,7 @@ export const TipTapEditor: React.FC = () => {
             </button>
             <button
               onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-              className={`p-1 rounded text-xs font-bold px-1.5 h-6 flex items-center justify-center ${
+              className={`p-1 rounded text-xs font-bold px-1.5 h-6 flex items-center justify-center transition ${
                 editor.isActive('heading', { level: 2 }) ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
               }`}
               title="二级标题"
@@ -273,12 +318,54 @@ export const TipTapEditor: React.FC = () => {
             </button>
             <button
               onClick={() => editor.chain().focus().toggleBlockquote().run()}
-              className={`p-1 rounded text-xs px-1.5 h-6 flex items-center justify-center ${
+              className={`p-1 rounded text-xs px-1.5 h-6 flex items-center justify-center transition ${
                 editor.isActive('blockquote') ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
               }`}
-              title="引用块"
+              title="引用/对白块"
             >
               “”
+            </button>
+
+            <span className="w-px h-3.5 bg-gray-200 dark:bg-gray-800 mx-1" />
+
+            {/* 文学排版字体与字号调节 */}
+            <button
+              onClick={toggleFontFamily}
+              title="切换正文字体（宋体/黑体）"
+              className="px-1.5 py-0.5 rounded text-[11px] font-medium border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+            >
+              {fontFamily === 'serif' ? '宋体' : '黑体'}
+            </button>
+
+            <div className="flex items-center gap-0.5 text-gray-500">
+              <button
+                onClick={() => setFontSize(fontSize - 1)}
+                title="缩小字号"
+                className="px-1 py-0.5 text-[11px] hover:bg-gray-100 dark:hover:bg-gray-800 rounded font-semibold"
+              >
+                A-
+              </button>
+              <span className="text-[10px] font-mono text-gray-400 w-4 text-center">{fontSize}</span>
+              <button
+                onClick={() => setFontSize(fontSize + 1)}
+                title="放大字号"
+                className="px-1 py-0.5 text-[11px] hover:bg-gray-100 dark:hover:bg-gray-800 rounded font-semibold"
+              >
+                A+
+              </button>
+            </div>
+
+            {/* 护眼羊皮纸模式 */}
+            <button
+              onClick={togglePaperMode}
+              title="切换护眼纸张模式"
+              className={`p-1 rounded text-xs transition ${
+                paperMode
+                  ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                  : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
+              }`}
+            >
+              📜
             </button>
           </div>
         )}
@@ -348,10 +435,75 @@ export const TipTapEditor: React.FC = () => {
       <div
         className={`flex-1 overflow-y-auto w-full transition-all duration-200 ${
           isZenMode ? 'px-8 sm:px-16 py-12 max-w-3xl mx-auto' : 'px-6 sm:px-12 py-8 max-w-4xl mx-auto'
+        } ${fontFamily === 'serif' ? 'font-literary-serif' : 'font-literary-sans'} ${
+          paperMode ? 'theme-paper' : ''
         }`}
+        style={{ fontSize: `${fontSize}px` }}
       >
         <EditorContent editor={editor} />
       </div>
+
+      {/* 选中文本上下文悬浮操作条 (Selection Floating Bubble) */}
+      {selectionCoords && selectedText && (
+        <div
+          style={{
+            position: 'fixed',
+            top: selectionCoords.top,
+            left: selectionCoords.left,
+            transform: 'translateX(-50%)',
+          }}
+          className="z-50 bg-gray-900/95 text-white dark:bg-gray-800/95 border border-gray-700 shadow-2xl rounded-full px-2.5 py-1 flex items-center gap-1.5 backdrop-blur-md animate-in fade-in zoom-in-95 duration-150 text-xs select-none"
+        >
+          <button
+            onClick={() => editor?.chain().focus().toggleBold().run()}
+            className={`px-1.5 py-0.5 rounded font-bold hover:bg-gray-700 ${
+              editor?.isActive('bold') ? 'text-sky-400' : ''
+            }`}
+            title="粗体"
+          >
+            B
+          </button>
+          <button
+            onClick={() => editor?.chain().focus().toggleItalic().run()}
+            className={`px-1.5 py-0.5 rounded italic font-serif hover:bg-gray-700 ${
+              editor?.isActive('italic') ? 'text-sky-400' : ''
+            }`}
+            title="斜体"
+          >
+            I
+          </button>
+          <button
+            onClick={() => editor?.chain().focus().toggleBlockquote().run()}
+            className="px-1.5 py-0.5 rounded hover:bg-gray-700"
+            title="转为引用/对白"
+          >
+            “”
+          </button>
+          <span className="w-px h-3.5 bg-gray-700 mx-0.5" />
+          <button
+            onClick={handlePolishSelection}
+            className="px-2.5 py-0.5 rounded bg-sky-600 hover:bg-sky-500 font-medium text-[11px] flex items-center gap-1 shadow-xs transition"
+            title="AI 对所选文字进行文学润色"
+          >
+            <span>✨</span>
+            <span>润色片段</span>
+          </button>
+          <button
+            onClick={handleAuditSelection}
+            className="px-2.5 py-0.5 rounded bg-amber-600 hover:bg-amber-500 font-medium text-[11px] flex items-center gap-1 shadow-xs transition"
+            title="检查选中文句的世界观公理冲突"
+          >
+            <span>🛡️</span>
+            <span>排查冲突</span>
+          </button>
+          <button
+            onClick={() => setSelectionCoords(null)}
+            className="text-gray-400 hover:text-white px-1 text-xs"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* 导出弹窗 */}
       <ExportModal isOpen={isExportOpen} onClose={() => setIsExportOpen(false)} />

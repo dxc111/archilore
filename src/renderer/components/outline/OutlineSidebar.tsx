@@ -1,12 +1,13 @@
 // ============================================================================
-// ArchiLore — 大纲树侧边栏组件 (Outline Sidebar)
-// 适配 macOS 顶栏避让与窗口拖拽，支持层级折叠与快速定位
+// ArchiLore — 大纲树侧边栏组件 (Outline Sidebar 进阶版)
+// 支持多级卷章折叠、即时搜索过滤、卷下新增章节与状态标签
 // ============================================================================
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { useUIStore } from '../../stores/ui.store';
+import type { OutlineNode } from '@shared/types/index.js';
 
 export const OutlineSidebar: React.FC = () => {
   const { currentProject, projects, openProject, setIsWizardOpen, setIsSettingsOpen } =
@@ -15,20 +16,61 @@ export const OutlineSidebar: React.FC = () => {
   const { toggleLeftSidebar } = useUIStore();
 
   const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
-  const [newChapterTitle, setNewChapterTitle] = useState('');
-  const [isAddingChapter, setIsAddingChapter] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [expandedVolumes, setExpandedVolumes] = useState<Record<string, boolean>>({});
+  const [isAddingNode, setIsAddingNode] = useState(false);
+  const [newNodeTitle, setNewNodeTitle] = useState('');
+  const [newNodeParentId, setNewNodeParentId] = useState<string | null>(null);
+  const [newNodeLevel, setNewNodeLevel] = useState<'volume' | 'chapter'>('chapter');
 
-  const handleAddChapter = async (parentId: string | null) => {
-    if (!currentProject || !newChapterTitle.trim()) return;
-    await createNode(currentProject.id, newChapterTitle.trim(), parentId, 'chapter');
-    setNewChapterTitle('');
-    setIsAddingChapter(false);
+  // 卷折叠切换
+  const toggleVolume = (volumeId: string) => {
+    setExpandedVolumes((prev) => ({
+      ...prev,
+      [volumeId]: prev[volumeId] === undefined ? false : !prev[volumeId],
+    }));
   };
 
-  const totalWords = roots.reduce((acc, r) => acc + (r.wordCount || 0), 0);
+  const handleOpenAdd = (parentId: string | null = null, level: 'volume' | 'chapter' = 'chapter') => {
+    setNewNodeParentId(parentId);
+    setNewNodeLevel(level);
+    setNewNodeTitle('');
+    setIsAddingNode(true);
+  };
+
+  const handleCreateConfirm = async () => {
+    if (!currentProject || !newNodeTitle.trim()) return;
+    await createNode(currentProject.id, newNodeTitle.trim(), newNodeParentId, newNodeLevel);
+    setNewNodeTitle('');
+    setIsAddingNode(false);
+  };
+
+  // 全书字数计算
+  const totalWords = useMemo(() => {
+    const calcWords = (nodes: OutlineNode[]): number => {
+      return nodes.reduce((sum, n) => {
+        const childrenWords = n.children ? calcWords(n.children) : 0;
+        return sum + (n.wordCount || 0) + childrenWords;
+      }, 0);
+    };
+    return calcWords(roots);
+  }, [roots]);
+
+  // 搜索过滤节点
+  const filterNodes = (nodes: OutlineNode[]): OutlineNode[] => {
+    if (!searchQuery.trim()) return nodes;
+    const q = searchQuery.toLowerCase();
+    return nodes.filter((n) => {
+      const matchSelf = n.title.toLowerCase().includes(q);
+      const matchChildren = n.children && n.children.some((c) => c.title.toLowerCase().includes(q));
+      return matchSelf || matchChildren;
+    });
+  };
+
+  const filteredRoots = useMemo(() => filterNodes(roots), [roots, searchQuery]);
 
   return (
-    <aside className="w-64 border-r border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex flex-col h-full select-none">
+    <aside className="w-64 border-r border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex flex-col h-full select-none shrink-0 transition-all duration-200">
       {/* 顶栏：macOS 避让红绿灯按钮 (pt-8) + 窗口拖拽区域 */}
       <div className="pt-8 pb-3 px-3 border-b border-gray-200 dark:border-gray-800 relative app-drag-region bg-gray-50/50 dark:bg-gray-900/50">
         <div className="flex items-center justify-between">
@@ -46,7 +88,7 @@ export const OutlineSidebar: React.FC = () => {
             <button
               onClick={() => setIsWizardOpen(true)}
               title="一句话创世向导"
-              className="px-2 py-1 bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400 text-xs font-semibold rounded-md hover:bg-sky-100 transition flex items-center gap-1 shadow-xs"
+              className="px-2 py-1 bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400 text-xs font-semibold rounded-md hover:bg-sky-100 dark:hover:bg-sky-900 transition flex items-center gap-1 shadow-xs"
             >
               <span>✨</span> 创世
             </button>
@@ -100,68 +142,115 @@ export const OutlineSidebar: React.FC = () => {
         )}
       </div>
 
-      {/* 目录大纲树展示 */}
-      <div className="flex-1 overflow-y-auto p-2 space-y-1">
-        <div className="px-2 py-1 text-[11px] font-semibold text-gray-400 uppercase tracking-wider flex justify-between items-center">
-          <span>章节目录树</span>
-          {currentProject && (
+      {/* 搜索过滤与快捷新建 */}
+      <div className="p-2 border-b border-gray-100 dark:border-gray-800 space-y-1.5">
+        <div className="relative">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="搜索章节或卷名..."
+            className="w-full pl-6 pr-2 py-1 text-xs bg-gray-50 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:ring-1 focus:ring-sky-500 transition placeholder:text-gray-400"
+          />
+          <span className="absolute left-2 top-1.5 text-[10px] text-gray-400">🔍</span>
+          {searchQuery && (
             <button
-              onClick={() => setIsAddingChapter(!isAddingChapter)}
-              className="text-gray-400 hover:text-sky-500 text-xs font-bold"
-              title="新增章节"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2 top-1.5 text-[10px] text-gray-400 hover:text-gray-600"
             >
-              +
+              ✕
             </button>
           )}
         </div>
 
-        {isAddingChapter && (
-          <div className="p-2 bg-gray-50 dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 mb-2">
-            <input
-              type="text"
-              autoFocus
-              placeholder="输入章节名称..."
-              value={newChapterTitle}
-              onChange={(e) => setNewChapterTitle(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleAddChapter(roots[0]?.id || null);
-                if (e.key === 'Escape') setIsAddingChapter(false);
-              }}
-              className="w-full text-xs px-2 py-1 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded outline-none"
-            />
-            <div className="flex justify-end gap-1.5 mt-1.5">
+        <div className="flex items-center justify-between text-[11px] text-gray-500 px-1 pt-0.5">
+          <span className="font-semibold uppercase tracking-wider text-[10px] text-gray-400">
+            大纲树 ({roots.length} 卷/章)
+          </span>
+          {currentProject && (
+            <div className="flex items-center gap-1">
               <button
-                onClick={() => setIsAddingChapter(false)}
-                className="px-2 py-0.5 text-[10px] text-gray-500 hover:bg-gray-200 rounded"
+                onClick={() => handleOpenAdd(null, 'volume')}
+                className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 hover:bg-sky-50 hover:text-sky-600 dark:hover:bg-sky-950/60 rounded text-[10px] font-medium transition"
+                title="新建卷 (Volume)"
               >
-                取消
+                + 卷
               </button>
               <button
-                onClick={() => handleAddChapter(roots[0]?.id || null)}
-                className="px-2 py-0.5 text-[10px] bg-sky-600 text-white rounded font-medium"
+                onClick={() => handleOpenAdd(roots[0]?.id || null, 'chapter')}
+                className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 hover:bg-sky-50 hover:text-sky-600 dark:hover:bg-sky-950/60 rounded text-[10px] font-medium transition"
+                title="新建章 (Chapter)"
               >
-                确定
+                + 章
               </button>
             </div>
-          </div>
-        )}
+          )}
+        </div>
+      </div>
 
-        {roots.length === 0 ? (
-          <div className="p-6 text-center text-xs text-gray-400">
-            <p>尚未建立大纲树</p>
+      {/* 节点新增内嵌表单 */}
+      {isAddingNode && (
+        <div className="p-2.5 mx-2 my-1.5 bg-sky-50/60 dark:bg-sky-950/40 rounded-xl border border-sky-200 dark:border-sky-800 space-y-1.5 animate-in fade-in zoom-in-95 duration-100">
+          <div className="flex items-center justify-between text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+            <span>新增{newNodeLevel === 'volume' ? '卷节点' : '章节正文'}</span>
+            <span className="text-[10px] text-gray-400">
+              {newNodeParentId ? '所属卷' : '根目录'}
+            </span>
+          </div>
+          <input
+            type="text"
+            autoFocus
+            placeholder={newNodeLevel === 'volume' ? '例如：第一卷 雾夜迷案' : '例如：第 1 章 齿轮鸣响'}
+            value={newNodeTitle}
+            onChange={(e) => setNewNodeTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleCreateConfirm();
+              if (e.key === 'Escape') setIsAddingNode(false);
+            }}
+            className="w-full text-xs px-2 py-1 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:ring-1 focus:ring-sky-500"
+          />
+          <div className="flex justify-end gap-1.5 pt-0.5">
             <button
-              onClick={() => setIsWizardOpen(true)}
-              className="mt-3 text-sky-600 hover:underline font-medium"
+              onClick={() => setIsAddingNode(false)}
+              className="px-2 py-0.5 text-[10px] text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-800 rounded"
             >
-              点击通过向导初始化 ➔
+              取消
+            </button>
+            <button
+              onClick={handleCreateConfirm}
+              disabled={!newNodeTitle.trim()}
+              className="px-2.5 py-0.5 text-[10px] bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white rounded font-medium transition"
+            >
+              确定
             </button>
           </div>
+        </div>
+      )}
+
+      {/* 树形节点主列表 */}
+      <div className="flex-1 overflow-y-auto p-2 space-y-1">
+        {filteredRoots.length === 0 ? (
+          <div className="p-6 text-center text-xs text-gray-400 space-y-2">
+            <p>{searchQuery ? '无匹配章节' : '尚未建立大纲树'}</p>
+            {!searchQuery && (
+              <button
+                onClick={() => setIsWizardOpen(true)}
+                className="text-sky-600 hover:underline font-medium text-xs block mx-auto"
+              >
+                点击通过向导初始化 ➔
+              </button>
+            )}
+          </div>
         ) : (
-          roots.map((node) => {
+          filteredRoots.map((node) => {
             const isVolume = node.level === 'volume';
+            const isExpanded = expandedVolumes[node.id] !== false; // 默认展开
             const isActive = activeNodeId === node.id;
+            const hasChildren = node.children && node.children.length > 0;
+
             return (
               <div key={node.id} className="space-y-0.5">
+                {/* 节点行 */}
                 <div
                   onClick={() => setActiveNodeId(node.id)}
                   className={`group flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition ${
@@ -173,13 +262,26 @@ export const OutlineSidebar: React.FC = () => {
                   }`}
                 >
                   <div className="flex items-center gap-1.5 truncate">
-                    <span>{isVolume ? '📖' : '📄'}</span>
+                    {isVolume && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleVolume(node.id);
+                        }}
+                        className="text-[10px] w-3 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                      >
+                        {isExpanded ? '▼' : '▶'}
+                      </button>
+                    )}
+                    <span>{isVolume ? '📁' : '📄'}</span>
                     <span className="truncate">{node.title}</span>
                   </div>
-                  <div className="flex items-center gap-1">
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {/* 字数徽章 */}
                     {node.wordCount > 0 && (
                       <span
-                        className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${
+                        className={`text-[9px] px-1.5 py-0.2 rounded font-mono ${
                           isActive
                             ? 'bg-sky-600 text-sky-100'
                             : 'bg-gray-100 dark:bg-gray-800 text-gray-400'
@@ -188,6 +290,22 @@ export const OutlineSidebar: React.FC = () => {
                         {node.wordCount}字
                       </span>
                     )}
+
+                    {/* 卷节点专属：快速向卷内添加子章节 */}
+                    {isVolume && currentProject && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenAdd(node.id, 'chapter');
+                        }}
+                        title="在当前卷下新增章节"
+                        className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-sky-500 px-1 text-xs"
+                      >
+                        +
+                      </button>
+                    )}
+
+                    {/* 删除节点按钮 */}
                     {currentProject && (
                       <button
                         onClick={(e) => {
@@ -196,13 +314,65 @@ export const OutlineSidebar: React.FC = () => {
                             deleteNode(node.id, currentProject.id);
                           }
                         }}
-                        className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 px-1"
+                        className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 px-1 text-xs"
                       >
                         ×
                       </button>
                     )}
                   </div>
                 </div>
+
+                {/* 卷子章节列表 */}
+                {isVolume && isExpanded && node.children && node.children.length > 0 && (
+                  <div className="pl-4 space-y-0.5 border-l border-gray-100 dark:border-gray-800 ml-3">
+                    {node.children.map((child) => {
+                      const isChildActive = activeNodeId === child.id;
+                      return (
+                        <div
+                          key={child.id}
+                          onClick={() => setActiveNodeId(child.id)}
+                          className={`group flex items-center justify-between px-2 py-1 rounded-md text-xs cursor-pointer transition ${
+                            isChildActive
+                              ? 'bg-sky-500 text-white font-medium shadow-xs'
+                              : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 truncate">
+                            <span className="text-[10px]">📖</span>
+                            <span className="truncate">{child.title}</span>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            {child.wordCount > 0 && (
+                              <span
+                                className={`text-[9px] px-1.5 py-0.2 rounded font-mono ${
+                                  isChildActive
+                                    ? 'bg-sky-600 text-sky-100'
+                                    : 'bg-gray-100 dark:bg-gray-800 text-gray-400'
+                                }`}
+                              >
+                                {child.wordCount}字
+                              </span>
+                            )}
+                            {currentProject && (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (confirm(`确认删除章节【${child.title}】?`)) {
+                                    deleteNode(child.id, currentProject.id);
+                                  }
+                                }}
+                                className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 px-1 text-xs"
+                              >
+                                ×
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             );
           })

@@ -11,19 +11,73 @@
   -webkit-app-region: no-drag;
 }
 
+/* 优雅极简 macOS 自定义滚动条 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(156, 163, 175, 0.35);
+  border-radius: 9999px;
+  transition: background 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(156, 163, 175, 0.65);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(75, 85, 99, 0.45);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(107, 114, 128, 0.7);
+}
+
+/* 文学字体族定义 */
+.font-literary-serif {
+  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", "SimSun", Georgia, serif;
+}
+
+.font-literary-sans {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+}
+
+/* 护眼羊皮纸模式 (Paper Theme) */
+.theme-paper {
+  background-color: #fbf8f1 !important;
+  color: #2b2823 !important;
+}
+
+.theme-paper .bg-white {
+  background-color: #f7f3e8 !important;
+}
+
+.theme-paper .border-gray-200 {
+  border-color: #e5ded0 !important;
+}
+
 /* 胶囊 Mention 标签样式 */
 .mention-capsule {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  padding: 0.1rem 0.45rem;
+  padding: 0.1rem 0.5rem;
+  margin: 0 0.15rem;
   border-radius: 9999px;
-  background-color: #e0f2fe;
-  color: #0369a1;
-  font-weight: 500;
-  font-size: 0.875rem;
+  background-color: #f0f9ff;
+  color: #0284c7;
+  font-weight: 600;
+  font-size: 0.85rem;
   border: 1px solid #bae6fd;
   user-select: none;
+  vertical-align: baseline;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .dark .mention-capsule {
@@ -35,13 +89,19 @@
 /* TipTap 编辑器 Prose 样式 */
 .ProseMirror {
   outline: none;
-  min-height: 400px;
-  line-height: 1.8;
-  font-size: 1.05rem;
+  min-height: 500px;
+  line-height: 1.9;
+  font-size: 1.075rem;
+  letter-spacing: 0.015em;
+  caret-color: #0284c7;
+}
+
+.ProseMirror ::selection {
+  background: rgba(14, 165, 233, 0.25);
 }
 
 .ProseMirror p {
-  margin-bottom: 1.25rem;
+  margin-bottom: 1.35rem;
   text-indent: 2em;
 }
 
@@ -49,20 +109,48 @@
 .ProseMirror h2,
 .ProseMirror h3 {
   font-weight: 700;
-  margin-top: 1.5rem;
-  margin-bottom: 0.75rem;
+  margin-top: 1.8rem;
+  margin-bottom: 0.85rem;
+  letter-spacing: -0.01em;
+  text-indent: 0;
 }
 
 .ProseMirror h1 {
-  font-size: 1.75rem;
+  font-size: 1.85rem;
 }
 
 .ProseMirror h2 {
-  font-size: 1.4rem;
+  font-size: 1.45rem;
 }
 
 .ProseMirror h3 {
-  font-size: 1.15rem;
+  font-size: 1.2rem;
+}
+
+.ProseMirror blockquote {
+  border-left: 3px solid #38bdf8;
+  padding: 0.5rem 1.25rem;
+  margin: 1.25rem 0;
+  color: #64748b;
+  font-style: italic;
+  background: rgba(240, 249, 255, 0.5);
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
+.dark .ProseMirror blockquote {
+  border-left-color: #0284c7;
+  color: #94a3b8;
+  background: rgba(12, 74, 110, 0.2);
+}
+
+.ProseMirror hr {
+  border: none;
+  border-top: 1px dashed #cbd5e1;
+  margin: 2.5rem 0;
+}
+
+.dark .ProseMirror hr {
+  border-top-color: #334155;
 }
 
 /* 设定冲突波浪线 */

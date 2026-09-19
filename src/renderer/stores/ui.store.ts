@@ -12,12 +12,22 @@ interface UIState {
   savedLeftState: boolean;
   savedRightState: boolean;
 
+  // 字体与阅读护眼偏好
+  fontFamily: 'serif' | 'sans';
+  fontSize: number;
+  paperMode: boolean;
+
   toggleLeftSidebar: () => void;
   toggleRightSidebar: () => void;
   toggleZenMode: () => void;
   setLeftSidebarOpen: (open: boolean) => void;
   setRightSidebarOpen: (open: boolean) => void;
   setZenMode: (zen: boolean) => void;
+
+  toggleFontFamily: () => void;
+  setFontSize: (size: number) => void;
+  togglePaperMode: () => void;
+  handleWindowResize: (width: number) => void;
 }
 
 export const useUIStore = create<UIState>((set, get) => ({
@@ -26,6 +36,10 @@ export const useUIStore = create<UIState>((set, get) => ({
   isZenMode: false,
   savedLeftState: true,
   savedRightState: true,
+
+  fontFamily: 'serif',
+  fontSize: 17,
+  paperMode: false,
 
   toggleLeftSidebar: () => {
     const { isLeftSidebarOpen, isZenMode } = get();
@@ -72,6 +86,22 @@ export const useUIStore = create<UIState>((set, get) => ({
     const { isZenMode } = get();
     if (zen !== isZenMode) {
       get().toggleZenMode();
+    }
+  },
+
+  toggleFontFamily: () =>
+    set((state) => ({ fontFamily: state.fontFamily === 'serif' ? 'sans' : 'serif' })),
+
+  setFontSize: (size: number) => set({ fontSize: Math.max(14, Math.min(24, size)) }),
+
+  togglePaperMode: () => set((state) => ({ paperMode: !state.paperMode })),
+
+  handleWindowResize: (width: number) => {
+    const { isZenMode, isRightSidebarOpen } = get();
+    if (isZenMode) return;
+    // 视口小于 1024px 时自动收起右侧伴写面板以保证编辑器画布宽度
+    if (width < 1024 && isRightSidebarOpen) {
+      set({ isRightSidebarOpen: false });
     }
   },
 }));

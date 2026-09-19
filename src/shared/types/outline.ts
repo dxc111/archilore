@@ -30,6 +30,8 @@ export interface OutlineNode {
   parentId: string | null;
   /** 子节点 ID 列表 */
   childIds: string[];
+  /** 子节点列表 (内存树结构) */
+  children?: OutlineNode[];
   /** 节点状态 */
   status: NodeStatus;
 

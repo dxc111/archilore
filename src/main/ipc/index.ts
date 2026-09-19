@@ -83,14 +83,17 @@ export function registerIpcHandlers(): void {
     // 构建父子树结构
     const nodeMap = new Map<string, OutlineNode>();
     nodes.forEach((n) => {
-      nodeMap.set(n.id, { ...n, childIds: [] });
+      nodeMap.set(n.id, { ...n, childIds: [], children: [] });
     });
 
     const roots: OutlineNode[] = [];
     nodes.forEach((n) => {
       const node = nodeMap.get(n.id)!;
       if (n.parentId && nodeMap.has(n.parentId)) {
-        nodeMap.get(n.parentId)!.childIds.push(n.id);
+        const parent = nodeMap.get(n.parentId)!;
+        parent.childIds.push(n.id);
+        if (!parent.children) parent.children = [];
+        parent.children.push(node);
       } else {
         roots.push(node);
       }

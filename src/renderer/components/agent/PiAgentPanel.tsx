@@ -19,6 +19,14 @@ const CATEGORY_MAP: Record<string, { label: string; color: string }> = {
   custom: { label: '世界设定', color: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' },
 };
 
+const INSPIRATION_CHIPS = [
+  { label: '⚔️ 激化冲突', prompt: '加快当前叙事节奏，引入突发危机或理念交锋' },
+  { label: '🌧️ 环境渲染', prompt: '丰富当前场景的光影细节、气味声效与压抑/神秘氛围' },
+  { label: '💭 心理独白', prompt: '深入挖掘主角当前的潜意识动机与复杂心理活动' },
+  { label: '🎭 生动交锋', prompt: '展开一段性格鲜明、带有言外之意的交锋对白' },
+  { label: '🧩 伏笔线索', prompt: '在此处巧妙埋下一处不易察觉但至关重要的线索' },
+];
+
 export const PiAgentPanel: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'chat' | 'axioms' | 'characters' | 'audit'>('chat');
   const [inputText, setInputText] = useState('');
@@ -34,6 +42,8 @@ export const PiAgentPanel: React.FC = () => {
   const [newAxiomContent, setNewAxiomContent] = useState('');
   const [newAxiomCategory, setNewAxiomCategory] = useState('power');
   const [isAddingAxiom, setIsAddingAxiom] = useState(false);
+  const [selectedAxiomCategory, setSelectedAxiomCategory] = useState<string>('all');
+  const [axiomSearchQuery, setAxiomSearchQuery] = useState<string>('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -174,6 +184,19 @@ export const PiAgentPanel: React.FC = () => {
             <div ref={messagesEndRef} />
           </div>
 
+          {/* 快捷灵感芯片槽 */}
+          <div className="px-2 py-1.5 border-t border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/70 overflow-x-auto flex items-center gap-1.5 scrollbar-none text-[10px]">
+            {INSPIRATION_CHIPS.map((chip) => (
+              <button
+                key={chip.label}
+                onClick={() => setInputText(chip.prompt)}
+                className="px-2 py-0.5 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:border-sky-400 hover:text-sky-600 dark:hover:text-sky-400 transition shrink-0 whitespace-nowrap shadow-xs"
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+
           <div className="p-2.5 border-t border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/60">
             <div className="flex gap-2">
               <input
@@ -190,7 +213,7 @@ export const PiAgentPanel: React.FC = () => {
               <button
                 onClick={handleSendMessage}
                 disabled={isGenerating || !inputText.trim()}
-                className="px-3.5 py-1.5 bg-sky-600 text-white rounded-lg font-medium hover:bg-sky-500 disabled:opacity-50 transition shadow-xs"
+                className="px-3.5 py-1.5 bg-sky-600 text-white rounded-lg font-medium hover:bg-sky-500 disabled:opacity-50 transition shadow-xs shrink-0"
               >
                 推演
               </button>
@@ -201,7 +224,7 @@ export const PiAgentPanel: React.FC = () => {
 
       {/* Tab 2: L0 世界观绝对公理 */}
       {activeTab === 'axioms' && (
-        <div className="flex-1 overflow-y-auto p-3 space-y-3">
+        <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
           <div className="flex justify-between items-center">
             <span className="text-gray-400 text-[11px] uppercase font-semibold">
               L0 绝对法则 (Prompt Caching 命中)
@@ -212,6 +235,32 @@ export const PiAgentPanel: React.FC = () => {
             >
               + 新增
             </button>
+          </div>
+
+          {/* 公理搜索与分类过滤 */}
+          <div className="space-y-1.5 pb-1">
+            <input
+              type="text"
+              placeholder="搜索公理与法则..."
+              value={axiomSearchQuery}
+              onChange={(e) => setAxiomSearchQuery(e.target.value)}
+              className="w-full px-2.5 py-1 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:ring-1 focus:ring-sky-500"
+            />
+            <div className="flex items-center gap-1 overflow-x-auto py-0.5 scrollbar-none text-[10px]">
+              {['all', 'power', 'physics', 'geography', 'society', 'constraint'].map((cat) => (
+                <button
+                  key={cat}
+                  onClick={() => setSelectedAxiomCategory(cat)}
+                  className={`px-2 py-0.5 rounded-full transition shrink-0 ${
+                    selectedAxiomCategory === cat
+                      ? 'bg-sky-500 text-white font-medium'
+                      : 'bg-gray-100 dark:bg-gray-800 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
+                  }`}
+                >
+                  {cat === 'all' ? '全部' : CATEGORY_MAP[cat]?.label || cat}
+                </button>
+              ))}
+            </div>
           </div>
 
           {isAddingAxiom && (
@@ -261,27 +310,47 @@ export const PiAgentPanel: React.FC = () => {
           )}
 
           {currentProject?.axioms && currentProject.axioms.length > 0 ? (
-            currentProject.axioms.map((ax, idx) => {
-              const catInfo = CATEGORY_MAP[ax.category] || CATEGORY_MAP.custom;
-              return (
-                <div
-                  key={ax.id}
-                  className="p-3 bg-gray-50 dark:bg-gray-800/80 rounded-xl border border-gray-200 dark:border-gray-700/60 space-y-1.5 hover:shadow-xs transition"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-gray-800 dark:text-gray-200">
-                      {idx + 1}. {ax.title}
-                    </span>
-                    <span className={`text-[10px] px-1.5 py-0.2 rounded font-medium ${catInfo.color}`}>
-                      {catInfo.label}
-                    </span>
+            currentProject.axioms
+              .filter((ax) => {
+                const matchCat =
+                  selectedAxiomCategory === 'all' || ax.category === selectedAxiomCategory;
+                const matchSearch =
+                  !axiomSearchQuery ||
+                  ax.title.toLowerCase().includes(axiomSearchQuery.toLowerCase()) ||
+                  ax.content.toLowerCase().includes(axiomSearchQuery.toLowerCase());
+                return matchCat && matchSearch;
+              })
+              .map((ax, idx) => {
+                const catInfo = CATEGORY_MAP[ax.category] || CATEGORY_MAP.custom;
+                return (
+                  <div
+                    key={ax.id}
+                    className="p-3 bg-gray-50 dark:bg-gray-800/80 rounded-xl border border-gray-200 dark:border-gray-700/60 space-y-1.5 hover:shadow-xs transition"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-gray-800 dark:text-gray-200">
+                        {idx + 1}. {ax.title}
+                      </span>
+                      <span className={`text-[10px] px-1.5 py-0.2 rounded font-medium ${catInfo.color}`}>
+                        {catInfo.label}
+                      </span>
+                    </div>
+                    <p className="text-gray-600 dark:text-gray-400 leading-relaxed text-[11px]">
+                      {ax.content}
+                    </p>
+                    <div className="flex justify-end pt-1 border-t border-gray-100 dark:border-gray-700/40">
+                      <button
+                        onClick={() =>
+                          insertTextToEditor(`\n【公理约束：${ax.title}】${ax.content}\n`)
+                        }
+                        className="text-[10px] text-sky-600 dark:text-sky-400 hover:underline font-medium flex items-center gap-0.5"
+                      >
+                        ＋ 引用至正文
+                      </button>
+                    </div>
                   </div>
-                  <p className="text-gray-600 dark:text-gray-400 leading-relaxed text-[11px]">
-                    {ax.content}
-                  </p>
-                </div>
-              );
-            })
+                );
+              })
           ) : (
             <div className="text-center text-gray-400 p-6">暂无公理设定</div>
           )}
@@ -306,17 +375,34 @@ export const PiAgentPanel: React.FC = () => {
                     {char.name}
                   </span>
                 </div>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-300 font-semibold">
-                  {char.role === 'protagonist' ? '主角' : '主要配角'}
-                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => insertTextToEditor(` @${char.name} `)}
+                    title="在当前光标处提及该角色"
+                    className="text-[10px] px-2 py-0.5 bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-300 hover:bg-sky-100 rounded-full font-medium transition"
+                  >
+                    ＋ 提及
+                  </button>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-300 font-semibold">
+                    {char.role === 'protagonist' ? '主角' : '主要配角'}
+                  </span>
+                </div>
               </div>
               <p className="text-gray-600 dark:text-gray-400 text-[11px] leading-relaxed">
                 {char.summary}
               </p>
               {char.visualAnchorPrompt && (
                 <div className="p-2.5 bg-white dark:bg-gray-900 rounded-lg border border-gray-100 dark:border-gray-800 space-y-1">
-                  <div className="text-[10px] text-gray-400 font-semibold flex items-center gap-1">
-                    <span>🎨</span> 视觉生图锚点 Prompt (一致性画风保证):
+                  <div className="flex justify-between items-center">
+                    <div className="text-[10px] text-gray-400 font-semibold flex items-center gap-1">
+                      <span>🎨</span> 视觉生图锚点 Prompt:
+                    </div>
+                    <button
+                      onClick={() => handleCopy(char.id, char.visualAnchorPrompt!)}
+                      className="text-[9px] text-sky-600 hover:underline font-medium"
+                    >
+                      {copiedId === char.id ? '✓ 已复制' : '复制'}
+                    </button>
                   </div>
                   <div className="font-mono text-[10px] text-sky-700 dark:text-sky-300 break-words bg-sky-50/50 dark:bg-sky-950/30 p-1.5 rounded">
                     {char.visualAnchorPrompt}

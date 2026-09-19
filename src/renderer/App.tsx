@@ -22,9 +22,11 @@ export default function App(): React.JSX.Element {
     isLeftSidebarOpen,
     isRightSidebarOpen,
     isZenMode,
+    paperMode,
     toggleLeftSidebar,
     toggleRightSidebar,
     toggleZenMode,
+    handleWindowResize,
   } = useUIStore();
 
   useEffect(() => {
@@ -41,6 +43,16 @@ export default function App(): React.JSX.Element {
       }
     });
   }, []);
+
+  // 自适应窗口大小监听：小屏幕自适应收起面板
+  useEffect(() => {
+    const onResize = () => {
+      handleWindowResize(window.innerWidth);
+    };
+    window.addEventListener('resize', onResize);
+    onResize();
+    return () => window.removeEventListener('resize', onResize);
+  }, [handleWindowResize]);
 
   // 全局快捷键监听: 专注模式 (Cmd+\), 侧边栏切换 (Cmd+Shift+L, Cmd+Shift+R)
   useEffect(() => {
@@ -65,14 +77,26 @@ export default function App(): React.JSX.Element {
   }, [toggleZenMode, toggleLeftSidebar, toggleRightSidebar]);
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-gray-100 dark:bg-gray-950 font-sans text-gray-900 dark:text-gray-100">
+    <div
+      className={`flex flex-col h-screen w-screen overflow-hidden font-sans transition-colors duration-200 ${
+        paperMode
+          ? 'theme-paper bg-[#fbf8f1] text-[#2b2823]'
+          : 'bg-gray-100 dark:bg-gray-950 text-gray-900 dark:text-gray-100'
+      }`}
+    >
       {/* 顶部主工作台三栏布局 */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* 1. 左侧栏：大纲树与项目切换 */}
-        {isLeftSidebarOpen && <OutlineSidebar />}
+        {/* 1. 左侧栏：大纲树与项目切换 (流体平滑折叠容器) */}
+        <div
+          className={`h-full transition-all duration-300 ease-in-out overflow-hidden flex-shrink-0 ${
+            isLeftSidebarOpen ? 'w-64 opacity-100' : 'w-0 opacity-0 pointer-events-none'
+          }`}
+        >
+          <OutlineSidebar />
+        </div>
 
         {/* 2. 中间主区域：TipTap 复合画布编辑器 */}
-        <main className="flex-1 flex flex-col h-full overflow-hidden relative">
+        <main className="flex-1 flex flex-col h-full overflow-hidden relative min-w-0">
           {currentProject ? (
             <TipTapEditor />
           ) : (
@@ -104,8 +128,14 @@ export default function App(): React.JSX.Element {
           )}
         </main>
 
-        {/* 3. 右侧栏：Pi Agent 伴写助手、世界观公理与设定审计 */}
-        {isRightSidebarOpen && <PiAgentPanel />}
+        {/* 3. 右侧栏：Pi Agent 伴写助手、世界观公理与设定审计 (流体平滑折叠容器) */}
+        <div
+          className={`h-full transition-all duration-300 ease-in-out overflow-hidden flex-shrink-0 ${
+            isRightSidebarOpen ? 'w-80 opacity-100' : 'w-0 opacity-0 pointer-events-none'
+          }`}
+        >
+          <PiAgentPanel />
+        </div>
       </div>
 
       {/* 底部常驻状态栏 */}
