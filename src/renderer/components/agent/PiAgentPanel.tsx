@@ -32,6 +32,7 @@ import {
   Cpu,
   BrainCircuit,
   Sliders,
+  RefreshCw,
 } from 'lucide-react';
 import { useAgentStore } from '../../stores/agent.store';
 import { useProjectStore } from '../../stores/project.store';
@@ -44,6 +45,7 @@ import {
   getModelsForProvider,
   getDefaultModelForProvider,
   findModelMeta,
+  type ModelMeta,
 } from '@shared/models';
 
 const CATEGORY_MAP: Record<string, { label: string; color: string }> = {
@@ -93,9 +95,51 @@ export const PiAgentPanel: React.FC = () => {
   const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
   const [isCustomModelInput, setIsCustomModelInput] = useState(false);
   const [customModelInput, setCustomModelInput] = useState('');
+  const [models, setModels] = useState<ModelMeta[]>(() => getModelsForProvider(activeProvider || 'zai-coding-cn'));
+  const [isSyncingModels, setIsSyncingModels] = useState(false);
 
-  const activeModelMeta = findModelMeta(activeProvider, activeModelId);
-  const providerModels = getModelsForProvider(activeProvider);
+  const loadModelsForProvider = async (p: string) => {
+    try {
+      const list = await window.api.byok.getModels(p);
+      if (list && list.length > 0) {
+        setModels(list);
+        return list;
+      }
+    } catch {
+      // ignore
+    }
+    const fallback = getModelsForProvider(p);
+    setModels(fallback);
+    return fallback;
+  };
+
+  useEffect(() => {
+    loadModelsForProvider(activeProvider);
+  }, [activeProvider]);
+
+  const handleSyncModels = async () => {
+    setIsSyncingModels(true);
+    try {
+      const res = await window.api.byok.fetchRemoteModels(activeProvider);
+      if (res.success && res.models) {
+        setModels(res.models);
+        showToast(res.message || `成功同步 ${res.count} 个模型`, 'success');
+      } else {
+        showToast(res.message || '模型同步失败', 'error');
+      }
+    } catch (err) {
+      showToast(
+        `同步失败: ${err instanceof Error ? err.message : String(err)}`,
+        'error'
+      );
+    } finally {
+      setIsSyncingModels(false);
+    }
+  };
+
+  const activeModelMeta =
+    models.find((m) => m.id === activeModelId) ||
+    findModelMeta(activeProvider, activeModelId);
 
   const [newAxiomTitle, setNewAxiomTitle] = useState('');
   const [newAxiomContent, setNewAxiomContent] = useState('');
@@ -279,7 +323,19 @@ export const PiAgentPanel: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] text-gray-500 mb-0.5">模型</label>
+                  <div className="flex items-center justify-between mb-0.5">
+                    <label className="text-[10px] text-gray-500">模型</label>
+                    <button
+                      type="button"
+                      onClick={handleSyncModels}
+                      disabled={isSyncingModels}
+                      className="inline-flex items-center gap-0.5 text-[9px] text-sky-600 dark:text-sky-400 hover:underline disabled:opacity-50"
+                      title="从服务商端点同步最新模型"
+                    >
+                      <RefreshCw className={`w-2 h-2 ${isSyncingModels ? 'animate-spin' : ''}`} />
+                      <span>{isSyncingModels ? '同步中' : '同步模型'}</span>
+                    </button>
+                  </div>
                   <select
                     value={isCustomModelInput ? '__custom__' : activeModelId}
                     onChange={(e) => {
@@ -292,11 +348,16 @@ export const PiAgentPanel: React.FC = () => {
                     }}
                     className="w-full px-2 py-1 text-[11px] bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none font-medium"
                   >
-                    {providerModels.map((m) => (
+                    {models.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.name} {m.tag ? `[${m.tag}]` : ''}
+                        {m.name} {m.tag ? `[${m.tag}]` : m.reasoning ? '[思维链]' : ''}
                       </option>
                     ))}
+                    {!isCustomModelInput && activeModelId && !models.some((m) => m.id === activeModelId) && (
+                      <option value={activeModelId}>
+                        {activeModelId} (当前已选)
+                      </option>
+                    )}
                     <option value="__custom__">✏️ 自定义输入模型...</option>
                   </select>
                 </div>

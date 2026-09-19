@@ -11,12 +11,16 @@ import { exportToTxt } from '../export/txt.js';
 import { exportToEpub } from '../export/epub.js';
 import {
   saveApiKey,
+  getApiKey,
   getConfiguredProviders,
   saveDefaultModel,
   getDefaultModel,
 } from '../agent/llm-client.js';
 import {
-  getModelsForProvider,
+  fetchRemoteModelsForProvider,
+  getMergedModelsForProvider,
+} from '../agent/remote-models.js';
+import {
   PROVIDER_MODELS,
 } from '../../shared/models.js';
 import {
@@ -460,8 +464,16 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.BYOK_GET_MODELS, async (_, provider?: string) => {
-    return provider ? getModelsForProvider(provider) : PROVIDER_MODELS;
+    return provider ? getMergedModelsForProvider(provider) : PROVIDER_MODELS;
   });
+
+  ipcMain.handle(
+    IPC_CHANNELS.BYOK_FETCH_REMOTE_MODELS,
+    async (_, provider: string) => {
+      const apiKey = getApiKey(provider) || '';
+      return fetchRemoteModelsForProvider(provider, apiKey);
+    }
+  );
 
   ipcMain.handle(
     IPC_CHANNELS.BYOK_SAVE_DEFAULT_MODEL,

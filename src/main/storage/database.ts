@@ -265,6 +265,21 @@ function initializeSchema(db: Database.Database): void {
       last_sync_at TEXT,
       config TEXT NOT NULL DEFAULT '{}'
     );
+
+    -- ============================================
+    -- 云端拉取的远程模型缓存表
+    -- ============================================
+    CREATE TABLE IF NOT EXISTS cached_models (
+      provider TEXT NOT NULL,
+      id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      context_window INTEGER,
+      reasoning INTEGER DEFAULT 0,
+      description TEXT,
+      tag TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (provider, id)
+    );
   `);
 
   // 针对已有本地库增加 default_model 字段平滑升级
@@ -272,5 +287,22 @@ function initializeSchema(db: Database.Database): void {
     db.exec(`ALTER TABLE api_providers ADD COLUMN default_model TEXT NOT NULL DEFAULT ''`);
   } catch {
     // 字段已存在时忽略
+  }
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS cached_models (
+        provider TEXT NOT NULL,
+        id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        context_window INTEGER,
+        reasoning INTEGER DEFAULT 0,
+        description TEXT,
+        tag TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (provider, id)
+      );
+    `);
+  } catch {
+    // ignore
   }
 }

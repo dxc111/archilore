@@ -6,6 +6,7 @@ import type {
   ContentBlock,
   AuditResult,
 } from '@shared/types/index.js';
+import type { ModelMeta } from '@shared/models.js';
 
 export interface WindowApi {
   project: {
@@ -63,17 +64,13 @@ export interface WindowApi {
   byok: {
     saveKey: (provider: string, key: string) => Promise<{ success: boolean }>;
     getProviders: () => Promise<Array<{ provider: string; hasKey: boolean; enabled: boolean; defaultModel?: string }>>;
-    getModels: (provider?: string) => Promise<Array<{
-      id: string;
-      name: string;
-      provider: string;
-      contextWindow?: number;
-      maxTokens?: number;
-      reasoning?: boolean;
-      description?: string;
-      tag?: string;
-      isDefault?: boolean;
-    }>>;
+    getModels: (provider?: string) => Promise<ModelMeta[]>;
+    fetchRemoteModels: (provider: string) => Promise<{
+      success: boolean;
+      models: ModelMeta[];
+      message?: string;
+      count: number;
+    }>;
     saveDefaultModel: (provider: string, modelId: string) => Promise<{ success: boolean }>;
     getDefaultModel: (provider: string) => Promise<string | null>;
   };

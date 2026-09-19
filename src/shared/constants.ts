@@ -55,6 +55,7 @@ export const IPC_CHANNELS = {
   BYOK_SAVE_KEY: 'byok:save-key',
   BYOK_GET_PROVIDERS: 'byok:get-providers',
   BYOK_GET_MODELS: 'byok:get-models',
+  BYOK_FETCH_REMOTE_MODELS: 'byok:fetch-remote-models',
   BYOK_SAVE_DEFAULT_MODEL: 'byok:save-default-model',
   BYOK_GET_DEFAULT_MODEL: 'byok:get-default-model',
   SYNC_CONFIGURE: 'sync:configure',

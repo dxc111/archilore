@@ -80,6 +80,8 @@ contextBridge.exposeInMainWorld('api', {
     getProviders: () => ipcRenderer.invoke('byok:get-providers'),
     getModels: (provider?: string) =>
       ipcRenderer.invoke('byok:get-models', provider),
+    fetchRemoteModels: (provider: string) =>
+      ipcRenderer.invoke('byok:fetch-remote-models', provider),
     saveDefaultModel: (provider: string, modelId: string) =>
       ipcRenderer.invoke('byok:save-default-model', { provider, modelId }),
     getDefaultModel: (provider: string) =>

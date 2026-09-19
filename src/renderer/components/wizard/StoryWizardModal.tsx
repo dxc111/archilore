@@ -15,6 +15,7 @@ import {
   Cpu,
   BrainCircuit,
   Sliders,
+  RefreshCw,
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
@@ -34,6 +35,8 @@ export const StoryWizardModal: React.FC = () => {
   const [prompt, setPrompt] = useState('蒸汽朋克机械侦探，调查雾夜连环失踪案');
   const [provider, setProvider] = useState('zai-coding-cn');
   const [modelId, setModelId] = useState('glm-5.3-flash');
+  const [models, setModels] = useState<ModelMeta[]>(() => getModelsForProvider('zai-coding-cn'));
+  const [isSyncing, setIsSyncing] = useState(false);
   const [isCustomModel, setIsCustomModel] = useState(false);
   const [customModelId, setCustomModelId] = useState('');
   const [loading, setLoading] = useState(false);
@@ -56,10 +59,26 @@ export const StoryWizardModal: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isWizardOpen, loading, setIsWizardOpen]);
 
+  const loadModelsForProvider = async (p: string) => {
+    try {
+      const list = await window.api.byok.getModels(p);
+      if (list && list.length > 0) {
+        setModels(list);
+        return list;
+      }
+    } catch {
+      // ignore
+    }
+    const fallback = getModelsForProvider(p);
+    setModels(fallback);
+    return fallback;
+  };
+
   const refreshProviders = async () => {
     try {
       const list = await window.api.byok.getProviders();
       setProviders(list);
+      let activeP = provider;
       const current = list.find((p) => p.provider === provider);
       if (current?.defaultModel) {
         setModelId(current.defaultModel);
@@ -70,10 +89,12 @@ export const StoryWizardModal: React.FC = () => {
       if (!current?.hasKey) {
         const available = list.find((p) => p.hasKey);
         if (available) {
+          activeP = available.provider;
           setProvider(available.provider);
           setModelId(available.defaultModel || getDefaultModelForProvider(available.provider));
         }
       }
+      await loadModelsForProvider(activeP);
     } catch {
       // ignore
     }
@@ -86,20 +107,41 @@ export const StoryWizardModal: React.FC = () => {
     }
   }, [isWizardOpen, isSettingsOpen]);
 
+  const handleSyncModels = async () => {
+    setIsSyncing(true);
+    try {
+      const res = await window.api.byok.fetchRemoteModels(provider);
+      if (res.success && res.models) {
+        setModels(res.models);
+        showToast(res.message || `成功同步 ${res.count} 个模型`, 'success');
+      } else {
+        showToast(res.message || '模型同步失败', 'error');
+      }
+    } catch (err) {
+      showToast(
+        `同步失败: ${err instanceof Error ? err.message : String(err)}`,
+        'error'
+      );
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   const currentProviderInfo = providers.find((p) => p.provider === provider);
   const hasKey = currentProviderInfo?.hasKey ?? false;
 
-  const currentModels = getModelsForProvider(provider);
-  const activeMeta = findModelMeta(provider, modelId);
+  const activeMeta =
+    models.find((m) => m.id === modelId) || findModelMeta(provider, modelId);
   const targetModelId = isCustomModel ? customModelId.trim() : modelId;
 
-  const handleProviderChange = (newProvider: string) => {
+  const handleProviderChange = async (newProvider: string) => {
     setProvider(newProvider);
     setIsCustomModel(false);
     setCustomModelId('');
     const pInfo = providers.find((p) => p.provider === newProvider);
     const def = pInfo?.defaultModel || getDefaultModelForProvider(newProvider);
     setModelId(def);
+    await loadModelsForProvider(newProvider);
   };
 
   const handleModelSelectChange = (val: string) => {
@@ -260,9 +302,21 @@ export const StoryWizardModal: React.FC = () => {
               {/* 动态模型选择列表 */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400">
-                    选择具体创作模型 (Model)
-                  </label>
+                  <div className="flex items-center gap-2">
+                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400">
+                      选择具体创作模型 (Model)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleSyncModels}
+                      disabled={isSyncing || loading}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-sky-600 dark:text-sky-400 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/40 dark:hover:bg-sky-900/60 rounded border border-sky-200/60 dark:border-sky-800/60 transition disabled:opacity-50"
+                      title="从服务商官方端点同步最新模型列表"
+                    >
+                      <RefreshCw className={`w-2.5 h-2.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                      <span>{isSyncing ? '同步中' : '同步模型'}</span>
+                    </button>
+                  </div>
                   {activeMeta?.contextWindow && (
                     <span className="text-[10px] text-gray-400">
                       上下文容量: {(activeMeta.contextWindow / 1000).toFixed(0)}K Tokens
@@ -277,11 +331,16 @@ export const StoryWizardModal: React.FC = () => {
                     disabled={loading}
                     className="w-full px-3 py-2 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none font-medium text-gray-800 dark:text-gray-200"
                   >
-                    {currentModels.map((m) => (
+                    {models.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.name} {m.tag ? `[${m.tag}]` : ''}
+                        {m.name} {m.tag ? `[${m.tag}]` : m.reasoning ? '[思维链]' : ''}
                       </option>
                     ))}
+                    {!isCustomModel && modelId && !models.some((m) => m.id === modelId) && (
+                      <option value={modelId}>
+                        {modelId} (当前已选)
+                      </option>
+                    )}
                     <option value="__custom__">✏️ 自定义输入模型 ID (Custom Model)...</option>
                   </select>
 

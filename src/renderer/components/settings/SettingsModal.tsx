@@ -5,7 +5,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Key, Lock, Check, X, Shield, Cpu, Sparkles } from 'lucide-react';
+import { Key, Lock, Check, X, Shield, Cpu, Sparkles, RefreshCw } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import { showToast } from '../../stores/toast.store';
 
@@ -61,6 +61,8 @@ export const SettingsModal: React.FC = () => {
   >([]);
   const [selectedProvider, setSelectedProvider] = useState('zai-coding-cn');
   const [selectedModel, setSelectedModel] = useState('glm-5.3-flash');
+  const [models, setModels] = useState<ModelMeta[]>(() => getModelsForProvider('zai-coding-cn'));
+  const [isSyncing, setIsSyncing] = useState(false);
   const [isCustomModel, setIsCustomModel] = useState(false);
   const [customModelText, setCustomModelText] = useState('');
   const [inputKey, setInputKey] = useState('');
@@ -79,6 +81,21 @@ export const SettingsModal: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isSettingsOpen, setIsSettingsOpen]);
 
+  const loadModelsForProvider = async (p: string) => {
+    try {
+      const list = await window.api.byok.getModels(p);
+      if (list && list.length > 0) {
+        setModels(list);
+        return list;
+      }
+    } catch {
+      // ignore
+    }
+    const fallback = getModelsForProvider(p);
+    setModels(fallback);
+    return fallback;
+  };
+
   const loadProviders = async () => {
     try {
       const list = await window.api.byok.getProviders();
@@ -86,6 +103,7 @@ export const SettingsModal: React.FC = () => {
       const current = list.find((item) => item.provider === selectedProvider);
       const def = current?.defaultModel || getDefaultModelForProvider(selectedProvider);
       setSelectedModel(def);
+      await loadModelsForProvider(selectedProvider);
     } catch {
       // ignore
     }
@@ -99,13 +117,14 @@ export const SettingsModal: React.FC = () => {
     }
   }, [isSettingsOpen]);
 
-  const handleProviderSelect = (p: string) => {
+  const handleProviderSelect = async (p: string) => {
     setSelectedProvider(p);
     setIsCustomModel(false);
     setCustomModelText('');
     const pInfo = providers.find((item) => item.provider === p);
     const def = pInfo?.defaultModel || getDefaultModelForProvider(p);
     setSelectedModel(def);
+    await loadModelsForProvider(p);
   };
 
   const handleModelSelect = (val: string) => {
@@ -117,8 +136,29 @@ export const SettingsModal: React.FC = () => {
     }
   };
 
-  const currentModels = getModelsForProvider(selectedProvider);
-  const activeMeta = findModelMeta(selectedProvider, selectedModel);
+  const handleSyncModels = async () => {
+    setIsSyncing(true);
+    try {
+      const res = await window.api.byok.fetchRemoteModels(selectedProvider);
+      if (res.success && res.models) {
+        setModels(res.models);
+        showToast(res.message || `成功同步 ${res.count} 个模型`, 'success');
+      } else {
+        showToast(res.message || '模型同步失败', 'error');
+      }
+    } catch (err) {
+      showToast(
+        `同步失败: ${err instanceof Error ? err.message : String(err)}`,
+        'error'
+      );
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const activeMeta =
+    models.find((m) => m.id === selectedModel) ||
+    findModelMeta(selectedProvider, selectedModel);
   const targetModel = isCustomModel ? customModelText.trim() : selectedModel;
 
   const handleSaveConfig = async () => {
@@ -245,9 +285,21 @@ export const SettingsModal: React.FC = () => {
               {/* 默认创作模型选择 */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                    默认创作模型 (Default Model)
-                  </label>
+                  <div className="flex items-center gap-2">
+                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      默认创作模型 (Default Model)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleSyncModels}
+                      disabled={isSyncing}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium text-sky-600 dark:text-sky-400 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 rounded-full border border-sky-200 dark:border-sky-800 transition disabled:opacity-50"
+                      title="直连服务商官方接口拉取最新模型列表"
+                    >
+                      <RefreshCw className={`w-2.5 h-2.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                      <span>{isSyncing ? '正在同步...' : '从服务商同步'}</span>
+                    </button>
+                  </div>
                   {activeMeta?.contextWindow && (
                     <span className="text-[10px] text-gray-400">
                       {(activeMeta.contextWindow / 1000).toFixed(0)}K 上下文
@@ -259,11 +311,16 @@ export const SettingsModal: React.FC = () => {
                   onChange={(e) => handleModelSelect(e.target.value)}
                   className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-1 focus:ring-sky-500 font-medium"
                 >
-                  {currentModels.map((m) => (
+                  {models.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.name} {m.tag ? `[${m.tag}]` : ''}
+                      {m.name} {m.tag ? `[${m.tag}]` : m.reasoning ? '[思维链/推理]' : ''}
                     </option>
                   ))}
+                  {!isCustomModel && selectedModel && !models.some((m) => m.id === selectedModel) && (
+                    <option value={selectedModel}>
+                      {selectedModel} (当前已存)
+                    </option>
+                  )}
                   <option value="__custom__">✏️ 自定义输入模型 ID...</option>
                 </select>
 
