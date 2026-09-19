@@ -1,13 +1,19 @@
 // ============================================================================
-// ArchiLore — SQLite 数据库管理
+// ArchiLore — 数据库持久化层：Drizzle ORM + better-sqlite3
 // ============================================================================
 
 import Database from 'better-sqlite3';
+import { drizzle, BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { app } from 'electron';
 import { join } from 'path';
 import { mkdirSync, existsSync } from 'fs';
+import * as schema from './schema/index.js';
 
-let db: Database.Database | null = null;
+export { schema };
+export * from './schema/index.js';
+
+let rawDb: Database.Database | null = null;
+let drizzleDb: BetterSQLite3Database<typeof schema> | null = null;
 
 /**
  * 获取用户数据目录下的数据库路径。
@@ -22,32 +28,54 @@ function getDbPath(): string {
 }
 
 /**
- * 获取数据库实例（单例）。
+ * 获取底层的 better-sqlite3 数据库实例（单例）。
  */
 export function getDatabase(): Database.Database {
-  if (!db) {
-    db = new Database(getDbPath());
-    db.pragma('journal_mode = WAL');
-    db.pragma('foreign_keys = ON');
-    initializeSchema(db);
+  if (!rawDb) {
+    rawDb = new Database(getDbPath());
+    rawDb.pragma('journal_mode = WAL');
+    initializeSchema(rawDb);
+    rawDb.pragma('foreign_keys = ON');
+    drizzleDb = drizzle(rawDb, { schema });
   }
-  return db;
+  return rawDb;
+}
+
+/**
+ * 获取强类型的 Drizzle ORM 数据库实例。
+ */
+export function getDrizzleDb(): BetterSQLite3Database<typeof schema> {
+  if (!drizzleDb) {
+    getDatabase();
+  }
+  return drizzleDb!;
 }
 
 /**
  * 关闭数据库连接。
  */
 export function closeDatabase(): void {
-  if (db) {
-    db.close();
-    db = null;
+  if (rawDb) {
+    rawDb.close();
+    rawDb = null;
+    drizzleDb = null;
   }
 }
 
 /**
- * 初始化数据库 Schema。
+ * 初始化数据库 Schema 并执行向后兼容增量迁移。
  */
-function initializeSchema(db: Database.Database): void {
+export function initializeSchema(db: Database.Database): void {
+  // 1. 先行对历史旧库补充增量字段，彻底杜绝索引创建时的 "no such column" 崩溃
+  try { db.exec(`ALTER TABLE workspaces ADD COLUMN vault_path TEXT NOT NULL DEFAULT ''`); } catch {}
+  try { db.exec(`ALTER TABLE projects ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'default'`); } catch {}
+  try { db.exec(`ALTER TABLE axioms ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'default'`); } catch {}
+  try { db.exec(`ALTER TABLE axioms ADD COLUMN scope TEXT NOT NULL DEFAULT 'project'`); } catch {}
+  try { db.exec(`ALTER TABLE characters ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'default'`); } catch {}
+  try { db.exec(`ALTER TABLE characters ADD COLUMN scope TEXT NOT NULL DEFAULT 'project'`); } catch {}
+  try { db.exec(`ALTER TABLE api_providers ADD COLUMN default_model TEXT NOT NULL DEFAULT ''`); } catch {}
+
+  // 2. 幂等创建所有核心业务表与索引
   db.exec(`
     -- ============================================
     -- 工作区 / IP 宇宙表 (Workspaces)
@@ -310,125 +338,24 @@ function initializeSchema(db: Database.Database): void {
     );
   `);
 
-  // 针对已有本地库增加 default_model 字段平滑升级
-  try {
-    db.exec(`ALTER TABLE api_providers ADD COLUMN default_model TEXT NOT NULL DEFAULT ''`);
-  } catch {
-    // 字段已存在时忽略
-  }
-  try {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS cached_models (
-        provider TEXT NOT NULL,
-        id TEXT NOT NULL,
-        name TEXT NOT NULL,
-        context_window INTEGER,
-        reasoning INTEGER DEFAULT 0,
-        description TEXT,
-        tag TEXT,
-        created_at TEXT NOT NULL DEFAULT (datetime('now')),
-        PRIMARY KEY (provider, id)
-      );
-    `);
-  } catch {
-    // ignore
-  }
-
-  // 针对历史库平滑升级：工作区表与默认宇宙数据
-  try {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS workspaces (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        description TEXT NOT NULL DEFAULT '',
-        color TEXT NOT NULL DEFAULT '#0ea5e9',
-        icon TEXT NOT NULL DEFAULT 'Sparkles',
-        is_default INTEGER NOT NULL DEFAULT 0,
-        created_at TEXT NOT NULL DEFAULT (datetime('now')),
-        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-      );
-    `);
-  } catch {
-    // ignore
-  }
-
+  // 3. 补充默认母体 IP 宇宙数据
   try {
     db.exec(`
       INSERT OR IGNORE INTO workspaces (id, name, description, color, icon, is_default)
       VALUES ('default', '主创世宇宙', '默认母体 IP 宇宙，承载主要创作系列与公理', '#0ea5e9', 'Sparkles', 1);
     `);
-  } catch {
-    // ignore
-  }
+  } catch {}
 
-  try {
-    db.exec(`ALTER TABLE projects ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'default'`);
-  } catch {
-    // 字段已存在时忽略
-  }
-
-  try {
-    db.exec(`CREATE INDEX IF NOT EXISTS idx_projects_workspace ON projects(workspace_id);`);
-  } catch {
-    // ignore
-  }
-
-  // 针对历史库平滑升级：工作区 vault_path 字段
-  try {
-    db.exec(`ALTER TABLE workspaces ADD COLUMN vault_path TEXT NOT NULL DEFAULT ''`);
-  } catch {
-    // ignore
-  }
-
-  // 针对历史库平滑升级：公理支持 workspace_id 与 scope
-  try {
-    db.exec(`ALTER TABLE axioms ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'default'`);
-  } catch {
-    // ignore
-  }
-  try {
-    db.exec(`ALTER TABLE axioms ADD COLUMN scope TEXT NOT NULL DEFAULT 'project'`);
-  } catch {
-    // ignore
-  }
-  try {
-    db.exec(`CREATE INDEX IF NOT EXISTS idx_axioms_workspace ON axioms(workspace_id);`);
-    db.exec(`CREATE INDEX IF NOT EXISTS idx_axioms_scope ON axioms(scope);`);
-  } catch {
-    // ignore
-  }
-
-  // 针对历史库平滑升级：角色支持 workspace_id 与 scope
-  try {
-    db.exec(`ALTER TABLE characters ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'default'`);
-  } catch {
-    // ignore
-  }
-  try {
-    db.exec(`ALTER TABLE characters ADD COLUMN scope TEXT NOT NULL DEFAULT 'project'`);
-  } catch {
-    // ignore
-  }
-  try {
-    db.exec(`CREATE INDEX IF NOT EXISTS idx_characters_workspace ON characters(workspace_id);`);
-    db.exec(`CREATE INDEX IF NOT EXISTS idx_characters_scope ON characters(scope);`);
-  } catch {
-    // ignore
-  }
-
-  // 同步历史数据：让已有关联项目的公理和角色自动同步其项目的 workspace_id
+  // 4. 同步历史数据：让已有关联项目的公理和角色自动同步其所属项目的 workspace_id
   try {
     db.exec(`
       UPDATE axioms
       SET workspace_id = (SELECT workspace_id FROM projects WHERE projects.id = axioms.project_id)
       WHERE project_id IS NOT NULL AND project_id IN (SELECT id FROM projects);
-    `);
-    db.exec(`
+
       UPDATE characters
       SET workspace_id = (SELECT workspace_id FROM projects WHERE projects.id = characters.project_id)
       WHERE project_id IS NOT NULL AND project_id IN (SELECT id FROM projects);
     `);
-  } catch {
-    // ignore
-  }
+  } catch {}
 }

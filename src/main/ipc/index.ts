@@ -4,7 +4,8 @@
 
 import { ipcMain, dialog, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
-import { getDatabase } from '../storage/database.js';
+import { getDatabase, getDrizzleDb, schema } from '../storage/database.js';
+import { eq, desc, asc, and, or, sql } from 'drizzle-orm';
 import { loadBlocks, saveBlocks } from '../storage/block-store.js';
 import { getProjectAssetDir } from '../storage/asset-cache.js';
 import { exportToTxt } from '../export/txt.js';
@@ -47,15 +48,20 @@ import type {
 
 export function registerIpcHandlers(): void {
   const db = getDatabase();
+  const drizzleDb = getDrizzleDb();
 
   // ==========================================================================
   // 工作区 / IP 宇宙 (Workspace)
   // ==========================================================================
 
   ipcMain.handle(IPC_CHANNELS.WORKSPACE_LIST, async () => {
-    return db
-      .prepare('SELECT id, name, description, color, icon, is_default as isDefault, vault_path as vaultPath, created_at as createdAt, updated_at as updatedAt FROM workspaces ORDER BY is_default DESC, created_at ASC')
-      .all();
+    const list = await drizzleDb.query.workspaces.findMany({
+      orderBy: [desc(schema.workspaces.isDefault), asc(schema.workspaces.createdAt)],
+    });
+    return list.map((w) => ({
+      ...w,
+      isDefault: Boolean(w.isDefault),
+    }));
   });
 
   ipcMain.handle(IPC_CHANNELS.WORKSPACE_CREATE, async (_, data: Partial<Workspace>) => {
@@ -66,32 +72,42 @@ export function registerIpcHandlers(): void {
     const icon = data.icon || 'Sparkles';
     const now = new Date().toISOString();
 
-    db.prepare(`
-      INSERT INTO workspaces (id, name, description, color, icon, is_default, vault_path, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, 0, '', ?, ?)
-    `).run(id, name, description, color, icon, now, now);
+    await drizzleDb.insert(schema.workspaces).values({
+      id,
+      name,
+      description,
+      color,
+      icon,
+      isDefault: 0,
+      vaultPath: '',
+      createdAt: now,
+      updatedAt: now,
+    });
 
-    return db
-      .prepare('SELECT id, name, description, color, icon, is_default as isDefault, vault_path as vaultPath, created_at as createdAt, updated_at as updatedAt FROM workspaces WHERE id = ?')
-      .get(id);
+    const item = await drizzleDb.query.workspaces.findFirst({
+      where: eq(schema.workspaces.id, id),
+    });
+    return item ? { ...item, isDefault: Boolean(item.isDefault) } : null;
   });
 
   ipcMain.handle(IPC_CHANNELS.WORKSPACE_UPDATE, async (_, data: Partial<Workspace> & { id: string }) => {
     const now = new Date().toISOString();
-    db.prepare(`
-      UPDATE workspaces SET
-        name = COALESCE(?, name),
-        description = COALESCE(?, description),
-        color = COALESCE(?, color),
-        icon = COALESCE(?, icon),
-        vault_path = COALESCE(?, vault_path),
-        updated_at = ?
-      WHERE id = ?
-    `).run(data.name, data.description, data.color, data.icon, data.vaultPath, now, data.id);
+    await drizzleDb
+      .update(schema.workspaces)
+      .set({
+        ...(data.name !== undefined ? { name: data.name } : {}),
+        ...(data.description !== undefined ? { description: data.description } : {}),
+        ...(data.color !== undefined ? { color: data.color } : {}),
+        ...(data.icon !== undefined ? { icon: data.icon } : {}),
+        ...(data.vaultPath !== undefined ? { vaultPath: data.vaultPath } : {}),
+        updatedAt: now,
+      })
+      .where(eq(schema.workspaces.id, data.id));
 
-    return db
-      .prepare('SELECT id, name, description, color, icon, is_default as isDefault, vault_path as vaultPath, created_at as createdAt, updated_at as updatedAt FROM workspaces WHERE id = ?')
-      .get(data.id);
+    const item = await drizzleDb.query.workspaces.findFirst({
+      where: eq(schema.workspaces.id, data.id),
+    });
+    return item ? { ...item, isDefault: Boolean(item.isDefault) } : null;
   });
 
   ipcMain.handle(IPC_CHANNELS.WORKSPACE_DELETE, async (_, id: string) => {
@@ -99,8 +115,11 @@ export function registerIpcHandlers(): void {
       throw new Error('默认主创世宇宙不可删除');
     }
     // 将其下项目平滑迁移至默认宇宙
-    db.prepare("UPDATE projects SET workspace_id = 'default' WHERE workspace_id = ?").run(id);
-    db.prepare('DELETE FROM workspaces WHERE id = ?').run(id);
+    await drizzleDb
+      .update(schema.projects)
+      .set({ workspaceId: 'default' })
+      .where(eq(schema.projects.workspaceId, id));
+    await drizzleDb.delete(schema.workspaces).where(eq(schema.workspaces.id, id));
     return { success: true };
   });
 
@@ -136,14 +155,17 @@ export function registerIpcHandlers(): void {
   // ==========================================================================
 
   ipcMain.handle(IPC_CHANNELS.PROJECT_LIST, async (_, workspaceId?: string) => {
-    if (workspaceId && workspaceId !== '__all__') {
-      return db
-        .prepare('SELECT id, workspace_id as workspaceId, name, description, template, settings, created_at as createdAt, updated_at as updatedAt FROM projects WHERE workspace_id = ? ORDER BY updated_at DESC')
-        .all(workspaceId);
-    }
-    return db
-      .prepare('SELECT id, workspace_id as workspaceId, name, description, template, settings, created_at as createdAt, updated_at as updatedAt FROM projects ORDER BY updated_at DESC')
-      .all();
+    const rows = await drizzleDb.query.projects.findMany({
+      where:
+        workspaceId && workspaceId !== '__all__'
+          ? eq(schema.projects.workspaceId, workspaceId)
+          : undefined,
+      orderBy: [desc(schema.projects.updatedAt)],
+    });
+    return rows.map((p) => ({
+      ...p,
+      settings: typeof p.settings === 'string' ? JSON.parse(p.settings || '{}') : p.settings,
+    }));
   });
 
   ipcMain.handle(IPC_CHANNELS.PROJECT_CREATE, async (_, data: Partial<Project> & { workspaceId?: string }) => {
@@ -154,37 +176,68 @@ export function registerIpcHandlers(): void {
     const template = data.template || 'novel';
     const now = new Date().toISOString();
 
-    db.prepare(`
-      INSERT INTO projects (id, workspace_id, name, description, template, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(id, workspaceId, name, description, template, now, now);
+    await drizzleDb.insert(schema.projects).values({
+      id,
+      workspaceId,
+      name,
+      description,
+      template,
+      createdAt: now,
+      updatedAt: now,
+    });
 
-    return db
-      .prepare('SELECT id, workspace_id as workspaceId, name, description, template, settings, created_at as createdAt, updated_at as updatedAt FROM projects WHERE id = ?')
-      .get(id);
+    const item = await drizzleDb.query.projects.findFirst({
+      where: eq(schema.projects.id, id),
+    });
+    return item
+      ? {
+          ...item,
+          settings: typeof item.settings === 'string' ? JSON.parse(item.settings || '{}') : item.settings,
+        }
+      : null;
   });
 
   ipcMain.handle(IPC_CHANNELS.PROJECT_OPEN, async (_, projectId: string) => {
-    const project = db
-      .prepare('SELECT id, workspace_id as workspaceId, name, description, template, settings, created_at as createdAt, updated_at as updatedAt FROM projects WHERE id = ?')
-      .get(projectId) as any;
+    const project = await drizzleDb.query.projects.findFirst({
+      where: eq(schema.projects.id, projectId),
+    });
     if (!project) return null;
 
     const wsId = project.workspaceId || 'default';
-    const axioms = db
-      .prepare(`
-        SELECT id, project_id as projectId, workspace_id as workspaceId, scope, title, content, category, enabled, sort_order as sortOrder, created_at as createdAt
-        FROM axioms
-        WHERE project_id = ? OR (workspace_id = ? AND scope = 'universe')
-        ORDER BY CASE WHEN scope = 'universe' THEN 0 ELSE 1 END, sort_order ASC
-      `)
-      .all(projectId, wsId);
+    const axioms = await drizzleDb
+      .select({
+        id: schema.axioms.id,
+        projectId: schema.axioms.projectId,
+        workspaceId: schema.axioms.workspaceId,
+        scope: schema.axioms.scope,
+        title: schema.axioms.title,
+        content: schema.axioms.content,
+        category: schema.axioms.category,
+        enabled: schema.axioms.enabled,
+        sortOrder: schema.axioms.sortOrder,
+        createdAt: schema.axioms.createdAt,
+      })
+      .from(schema.axioms)
+      .where(
+        or(
+          eq(schema.axioms.projectId, projectId),
+          and(eq(schema.axioms.workspaceId, wsId), eq(schema.axioms.scope, 'universe'))
+        )
+      )
+      .orderBy(
+        sql`CASE WHEN ${schema.axioms.scope} = 'universe' THEN 0 ELSE 1 END`,
+        asc(schema.axioms.sortOrder)
+      );
 
-    return { ...project, axioms };
+    return {
+      ...project,
+      settings: typeof project.settings === 'string' ? JSON.parse(project.settings || '{}') : project.settings,
+      axioms: axioms.map((a) => ({ ...a, enabled: Boolean(a.enabled) })),
+    };
   });
 
   ipcMain.handle(IPC_CHANNELS.PROJECT_DELETE, async (_, projectId: string) => {
-    db.prepare('DELETE FROM projects WHERE id = ?').run(projectId);
+    await drizzleDb.delete(schema.projects).where(eq(schema.projects.id, projectId));
     return { success: true };
   });
 
@@ -263,113 +316,132 @@ export function registerIpcHandlers(): void {
   // ==========================================================================
 
   ipcMain.handle(IPC_CHANNELS.CHARACTER_LIST, async (_, projectId: string) => {
-    const proj = db.prepare('SELECT workspace_id FROM projects WHERE id = ?').get(projectId) as any;
-    const wsId = proj?.workspace_id || 'default';
+    const proj = await drizzleDb.query.projects.findFirst({
+      where: eq(schema.projects.id, projectId),
+    });
+    const wsId = proj?.workspaceId || 'default';
 
-    const rows = db
-      .prepare(`
-        SELECT * FROM characters
-        WHERE project_id = ? OR (workspace_id = ? AND scope = 'universe')
-        ORDER BY CASE WHEN scope = 'universe' THEN 0 ELSE 1 END, created_at ASC
-      `)
-      .all(projectId, wsId) as Array<Record<string, unknown>>;
+    const rows = await drizzleDb
+      .select()
+      .from(schema.characters)
+      .where(
+        or(
+          eq(schema.characters.projectId, projectId),
+          and(eq(schema.characters.workspaceId, wsId), eq(schema.characters.scope, 'universe'))
+        )
+      )
+      .orderBy(
+        sql`CASE WHEN ${schema.characters.scope} = 'universe' THEN 0 ELSE 1 END`,
+        asc(schema.characters.createdAt)
+      );
 
     return rows.map((r) => ({
       ...r,
-      projectId: r.project_id,
-      workspaceId: r.workspace_id,
-      scope: r.scope || 'project',
-      aliases: JSON.parse((r.aliases as string) || '[]'),
-      personality: JSON.parse((r.personality as string) || '[]'),
-      weaknesses: JSON.parse((r.weaknesses as string) || '[]'),
-      abilities: JSON.parse((r.abilities as string) || '[]'),
-      constraints: JSON.parse((r.constraints as string) || '[]'),
+      aliases: JSON.parse(r.aliases || '[]'),
+      personality: JSON.parse(r.personality || '[]'),
+      weaknesses: JSON.parse(r.weaknesses || '[]'),
+      abilities: JSON.parse(r.abilities || '[]'),
+      constraints: JSON.parse(r.constraints || '[]'),
     }));
   });
 
-  ipcMain.handle(IPC_CHANNELS.CHARACTER_CREATE, async (_, data: Partial<Character> & { workspaceId?: string; scope?: string }) => {
-    const id = data.id || uuidv4();
-    const projectId = data.projectId || null;
-    let workspaceId = data.workspaceId;
-    if (!workspaceId && projectId) {
-      const p = db.prepare('SELECT workspace_id FROM projects WHERE id = ?').get(projectId) as any;
-      workspaceId = p?.workspace_id || 'default';
+  ipcMain.handle(
+    IPC_CHANNELS.CHARACTER_CREATE,
+    async (_, data: Partial<Character> & { workspaceId?: string; scope?: string }) => {
+      const id = data.id || uuidv4();
+      const projectId = data.projectId || null;
+      let workspaceId = data.workspaceId;
+      if (!workspaceId && projectId) {
+        const p = await drizzleDb.query.projects.findFirst({
+          where: eq(schema.projects.id, projectId),
+        });
+        workspaceId = p?.workspaceId || 'default';
+      }
+      const scope = data.scope || (projectId ? 'project' : 'universe');
+      const name = data.name || '新角色';
+      const role = data.role || 'supporting';
+      const summary = data.summary || '';
+      const appearance = data.appearance || '';
+      const visualAnchorPrompt = data.visualAnchorPrompt || '';
+      const now = new Date().toISOString();
+
+      await drizzleDb.insert(schema.characters).values({
+        id,
+        projectId,
+        workspaceId: workspaceId || 'default',
+        scope,
+        name,
+        aliases: JSON.stringify(data.aliases || []),
+        role,
+        summary,
+        appearance,
+        visualAnchorPrompt,
+        personality: JSON.stringify(data.personality || []),
+        backstory: data.backstory || '',
+        motivation: data.motivation || '',
+        abilities: JSON.stringify(data.abilities || []),
+        constraints: JSON.stringify(data.constraints || []),
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      // 同步到 L1 知识图谱实体表
+      if (projectId) {
+        await drizzleDb
+          .insert(schema.knowledgeEntities)
+          .values({
+            id,
+            projectId,
+            type: 'character',
+            name,
+            summary,
+          })
+          .onConflictDoUpdate({
+            target: schema.knowledgeEntities.id,
+            set: { name, summary },
+          });
+      }
+
+      const row = await drizzleDb.query.characters.findFirst({
+        where: eq(schema.characters.id, id),
+      });
+      return row
+        ? {
+            ...row,
+            aliases: JSON.parse(row.aliases || '[]'),
+            personality: JSON.parse(row.personality || '[]'),
+            weaknesses: JSON.parse(row.weaknesses || '[]'),
+            abilities: JSON.parse(row.abilities || '[]'),
+            constraints: JSON.parse(row.constraints || '[]'),
+          }
+        : null;
     }
-    const scope = data.scope || (projectId ? 'project' : 'universe');
-    const name = data.name || '新角色';
-    const role = data.role || 'supporting';
-    const summary = data.summary || '';
-    const appearance = data.appearance || '';
-    const visualAnchorPrompt = data.visualAnchorPrompt || '';
-    const now = new Date().toISOString();
-
-    db.prepare(`
-      INSERT INTO characters (
-        id, project_id, workspace_id, scope, name, aliases, role, summary, appearance,
-        visual_anchor_prompt, personality, backstory, motivation,
-        abilities, constraints, created_at, updated_at
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      id,
-      projectId,
-      workspaceId || 'default',
-      scope,
-      name,
-      JSON.stringify(data.aliases || []),
-      role,
-      summary,
-      appearance,
-      visualAnchorPrompt,
-      JSON.stringify(data.personality || []),
-      data.backstory || '',
-      data.motivation || '',
-      JSON.stringify(data.abilities || []),
-      JSON.stringify(data.constraints || []),
-      now,
-      now
-    );
-
-    // 同步到 L1 知识图谱实体表
-    if (projectId) {
-      db.prepare(`
-        INSERT INTO knowledge_entities (id, project_id, type, name, summary)
-        VALUES (?, ?, 'character', ?, ?)
-        ON CONFLICT(id) DO UPDATE SET name = excluded.name, summary = excluded.summary
-      `).run(id, projectId, name, summary);
-    }
-
-    const row = db.prepare('SELECT * FROM characters WHERE id = ?').get(id) as any;
-    return {
-      ...row,
-      projectId: row.project_id,
-      workspaceId: row.workspace_id,
-      scope: row.scope,
-      aliases: JSON.parse(row.aliases || '[]'),
-      personality: JSON.parse(row.personality || '[]'),
-      weaknesses: JSON.parse(row.weaknesses || '[]'),
-      abilities: JSON.parse(row.abilities || '[]'),
-      constraints: JSON.parse(row.constraints || '[]'),
-    };
-  });
+  );
 
   ipcMain.handle(IPC_CHANNELS.CHARACTER_TOGGLE_SCOPE, async (_, id: string) => {
-    const item = db.prepare('SELECT * FROM characters WHERE id = ?').get(id) as any;
+    const item = await drizzleDb.query.characters.findFirst({
+      where: eq(schema.characters.id, id),
+    });
     if (!item) throw new Error('角色未找到');
     const newScope = item.scope === 'universe' ? 'project' : 'universe';
-    db.prepare('UPDATE characters SET scope = ?, updated_at = datetime("now") WHERE id = ?').run(newScope, id);
-    const row = db.prepare('SELECT * FROM characters WHERE id = ?').get(id) as any;
-    return {
-      ...row,
-      projectId: row.project_id,
-      workspaceId: row.workspace_id,
-      scope: row.scope,
-      aliases: JSON.parse(row.aliases || '[]'),
-      personality: JSON.parse(row.personality || '[]'),
-      weaknesses: JSON.parse(row.weaknesses || '[]'),
-      abilities: JSON.parse(row.abilities || '[]'),
-      constraints: JSON.parse(row.constraints || '[]'),
-    };
+    await drizzleDb
+      .update(schema.characters)
+      .set({ scope: newScope, updatedAt: new Date().toISOString() })
+      .where(eq(schema.characters.id, id));
+
+    const row = await drizzleDb.query.characters.findFirst({
+      where: eq(schema.characters.id, id),
+    });
+    return row
+      ? {
+          ...row,
+          aliases: JSON.parse(row.aliases || '[]'),
+          personality: JSON.parse(row.personality || '[]'),
+          weaknesses: JSON.parse(row.weaknesses || '[]'),
+          abilities: JSON.parse(row.abilities || '[]'),
+          constraints: JSON.parse(row.constraints || '[]'),
+        }
+      : null;
   });
 
   // ==========================================================================
@@ -377,47 +449,91 @@ export function registerIpcHandlers(): void {
   // ==========================================================================
 
   ipcMain.handle(IPC_CHANNELS.AXIOM_LIST, async (_, projectId: string) => {
-    const proj = db.prepare('SELECT workspace_id FROM projects WHERE id = ?').get(projectId) as any;
-    const wsId = proj?.workspace_id || 'default';
+    const proj = await drizzleDb.query.projects.findFirst({
+      where: eq(schema.projects.id, projectId),
+    });
+    const wsId = proj?.workspaceId || 'default';
 
-    return db
-      .prepare(`
-        SELECT id, project_id as projectId, workspace_id as workspaceId, scope, title, content, category, enabled, sort_order as sortOrder, created_at as createdAt
-        FROM axioms
-        WHERE project_id = ? OR (workspace_id = ? AND scope = 'universe')
-        ORDER BY CASE WHEN scope = 'universe' THEN 0 ELSE 1 END, sort_order ASC
-      `)
-      .all(projectId, wsId);
+    const rows = await drizzleDb
+      .select({
+        id: schema.axioms.id,
+        projectId: schema.axioms.projectId,
+        workspaceId: schema.axioms.workspaceId,
+        scope: schema.axioms.scope,
+        title: schema.axioms.title,
+        content: schema.axioms.content,
+        category: schema.axioms.category,
+        enabled: schema.axioms.enabled,
+        sortOrder: schema.axioms.sortOrder,
+        createdAt: schema.axioms.createdAt,
+      })
+      .from(schema.axioms)
+      .where(
+        or(
+          eq(schema.axioms.projectId, projectId),
+          and(eq(schema.axioms.workspaceId, wsId), eq(schema.axioms.scope, 'universe'))
+        )
+      )
+      .orderBy(
+        sql`CASE WHEN ${schema.axioms.scope} = 'universe' THEN 0 ELSE 1 END`,
+        asc(schema.axioms.sortOrder)
+      );
+
+    return rows.map((a) => ({ ...a, enabled: Boolean(a.enabled) }));
   });
 
-  ipcMain.handle(IPC_CHANNELS.AXIOM_CREATE, async (_, data: Partial<Axiom> & { projectId?: string; workspaceId?: string; scope?: string }) => {
-    const id = data.id || uuidv4();
-    const projectId = data.projectId || null;
-    let workspaceId = data.workspaceId;
-    if (!workspaceId && projectId) {
-      const p = db.prepare('SELECT workspace_id FROM projects WHERE id = ?').get(projectId) as any;
-      workspaceId = p?.workspace_id || 'default';
+  ipcMain.handle(
+    IPC_CHANNELS.AXIOM_CREATE,
+    async (_, data: Partial<Axiom> & { projectId?: string; workspaceId?: string; scope?: string }) => {
+      const id = data.id || uuidv4();
+      const projectId = data.projectId || null;
+      let workspaceId = data.workspaceId;
+      if (!workspaceId && projectId) {
+        const p = await drizzleDb.query.projects.findFirst({
+          where: eq(schema.projects.id, projectId),
+        });
+        workspaceId = p?.workspaceId || 'default';
+      }
+      const scope = data.scope || (projectId ? 'project' : 'universe');
+      const title = data.title || '新公理';
+      const content = data.content || '';
+      const category = data.category || 'custom';
+      const now = new Date().toISOString();
+
+      await drizzleDb.insert(schema.axioms).values({
+        id,
+        projectId,
+        workspaceId: workspaceId || 'default',
+        scope,
+        title,
+        content,
+        category,
+        enabled: 1,
+        createdAt: now,
+      });
+
+      const row = await drizzleDb.query.axioms.findFirst({
+        where: eq(schema.axioms.id, id),
+      });
+      return row ? { ...row, enabled: Boolean(row.enabled) } : null;
     }
-    const scope = data.scope || (projectId ? 'project' : 'universe');
-    const title = data.title || '新公理';
-    const content = data.content || '';
-    const category = data.category || 'custom';
-    const now = new Date().toISOString();
-
-    db.prepare(`
-      INSERT INTO axioms (id, project_id, workspace_id, scope, title, content, category, enabled, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
-    `).run(id, projectId, workspaceId || 'default', scope, title, content, category, now);
-
-    return db.prepare('SELECT id, project_id as projectId, workspace_id as workspaceId, scope, title, content, category, enabled, sort_order as sortOrder, created_at as createdAt FROM axioms WHERE id = ?').get(id);
-  });
+  );
 
   ipcMain.handle(IPC_CHANNELS.AXIOM_TOGGLE_SCOPE, async (_, id: string) => {
-    const item = db.prepare('SELECT * FROM axioms WHERE id = ?').get(id) as any;
+    const item = await drizzleDb.query.axioms.findFirst({
+      where: eq(schema.axioms.id, id),
+    });
     if (!item) throw new Error('公理未找到');
     const newScope = item.scope === 'universe' ? 'project' : 'universe';
-    db.prepare('UPDATE axioms SET scope = ? WHERE id = ?').run(newScope, id);
-    return db.prepare('SELECT id, project_id as projectId, workspace_id as workspaceId, scope, title, content, category, enabled, sort_order as sortOrder, created_at as createdAt FROM axioms WHERE id = ?').get(id);
+    await drizzleDb
+      .update(schema.axioms)
+      .set({ scope: newScope })
+      .where(eq(schema.axioms.id, id));
+
+    const row = await drizzleDb.query.axioms.findFirst({
+      where: eq(schema.axioms.id, id),
+    });
+    return row ? { ...row, enabled: Boolean(row.enabled) } : null;
   });
 
   // ==========================================================================
