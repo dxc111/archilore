@@ -1,0 +1,44 @@
+// ============================================================================
+// ArchiLore — 共享类型：Pi Agent 交互
+// ============================================================================
+
+export interface WizardOutput {
+  projectName: string;
+  axioms: Array<{
+    title: string;
+    content: string;
+    category: string;
+  }>;
+  protagonist: {
+    name: string;
+    aliases: string[];
+    summary: string;
+    appearance: string;
+    visualAnchorPrompt: string;
+    personality: string[];
+    backstory: string;
+    motivation: string;
+    abilities: Array<{ name: string; description: string }>;
+  };
+  outline: {
+    volumeTitle: string;
+    chapters: Array<{
+      title: string;
+      synopsis: string;
+    }>;
+  };
+}
+
+export interface AuditResult {
+  passed: boolean;
+  violations: AuditViolation[];
+}
+
+export interface AuditViolation {
+  type: 'axiom' | 'character' | 'geography' | 'timeline' | 'foreshadowing';
+  severity: 'error' | 'warning';
+  message: string;
+  rule: string;
+  suggestion: string;
+  relatedId?: string;
+}

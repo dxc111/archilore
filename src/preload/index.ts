@@ -1,0 +1,99 @@
+// ============================================================================
+// ArchiLore — Electron Preload 脚本
+// ============================================================================
+
+import { contextBridge, ipcRenderer } from 'electron';
+
+/**
+ * 通过 contextBridge 安全地向渲染进程暴露 IPC API。
+ * 渲染进程通过 window.api 调用。
+ */
+contextBridge.exposeInMainWorld('api', {
+  // ---- 项目管理 ----
+  project: {
+    create: (data: unknown) => ipcRenderer.invoke('project:create', data),
+    open: (id: string) => ipcRenderer.invoke('project:open', id),
+    list: () => ipcRenderer.invoke('project:list'),
+    save: (data: unknown) => ipcRenderer.invoke('project:save', data),
+    delete: (id: string) => ipcRenderer.invoke('project:delete', id),
+  },
+
+  // ---- 大纲树 ----
+  outline: {
+    load: (projectId: string) => ipcRenderer.invoke('outline:load', projectId),
+    createNode: (data: unknown) => ipcRenderer.invoke('outline:create-node', data),
+    updateNode: (data: unknown) => ipcRenderer.invoke('outline:update-node', data),
+    deleteNode: (nodeId: string) => ipcRenderer.invoke('outline:delete-node', nodeId),
+    moveNode: (data: unknown) => ipcRenderer.invoke('outline:move-node', data),
+  },
+
+  // ---- 角色卡片 ----
+  character: {
+    list: (projectId: string) => ipcRenderer.invoke('character:list', projectId),
+    create: (data: unknown) => ipcRenderer.invoke('character:create', data),
+    update: (data: unknown) => ipcRenderer.invoke('character:update', data),
+    delete: (id: string) => ipcRenderer.invoke('character:delete', id),
+    search: (query: string) => ipcRenderer.invoke('character:search', query),
+  },
+
+  // ---- 公理 ----
+  axiom: {
+    list: (projectId: string) => ipcRenderer.invoke('axiom:list', projectId),
+    create: (data: unknown) => ipcRenderer.invoke('axiom:create', data),
+    update: (data: unknown) => ipcRenderer.invoke('axiom:update', data),
+    delete: (id: string) => ipcRenderer.invoke('axiom:delete', id),
+  },
+
+  // ---- 内容 ----
+  content: {
+    loadBlocks: (nodeId: string) => ipcRenderer.invoke('content:load-blocks', nodeId),
+    saveBlocks: (data: unknown) => ipcRenderer.invoke('content:save-blocks', data),
+  },
+
+  // ---- Pi Agent ----
+  agent: {
+    generate: (data: unknown) => ipcRenderer.invoke('agent:generate', data),
+    audit: (data: unknown) => ipcRenderer.invoke('agent:audit', data),
+    wizard: (data: unknown) => ipcRenderer.invoke('agent:wizard', data),
+    cancel: () => ipcRenderer.invoke('agent:cancel'),
+    onStream: (callback: (chunk: string) => void) => {
+      const listener = (_event: unknown, chunk: string) => callback(chunk);
+      ipcRenderer.on('agent:stream', listener);
+      return () => ipcRenderer.removeListener('agent:stream', listener);
+    },
+  },
+
+  // ---- 安全 ----
+  byok: {
+    saveKey: (provider: string, key: string) =>
+      ipcRenderer.invoke('byok:save-key', provider, key),
+    getProviders: () => ipcRenderer.invoke('byok:get-providers'),
+  },
+
+  // ---- 同步 ----
+  sync: {
+    configure: (config: unknown) => ipcRenderer.invoke('sync:configure', config),
+    start: () => ipcRenderer.invoke('sync:start'),
+    status: () => ipcRenderer.invoke('sync:status'),
+  },
+
+  // ---- 导出 ----
+  export: {
+    start: (config: unknown) => ipcRenderer.invoke('export:start', config),
+    onProgress: (callback: (progress: unknown) => void) => {
+      const listener = (_event: unknown, progress: unknown) => callback(progress);
+      ipcRenderer.on('export:progress', listener);
+      return () => ipcRenderer.removeListener('export:progress', listener);
+    },
+  },
+
+  // ---- 系统 ----
+  app: {
+    getVersion: () => ipcRenderer.invoke('app:get-version'),
+    getLocale: () => ipcRenderer.invoke('app:get-locale'),
+  },
+  dialog: {
+    openFile: (options: unknown) => ipcRenderer.invoke('dialog:open-file', options),
+    saveFile: (options: unknown) => ipcRenderer.invoke('dialog:save-file', options),
+  },
+});
