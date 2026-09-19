@@ -5,14 +5,52 @@
 
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Key, Lock, Check, X, Shield, Cpu } from 'lucide-react';
+import { Key, Lock, Check, X, Shield, Cpu, Sparkles } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import { showToast } from '../../stores/toast.store';
+
+const PROVIDER_METAS: Record<string, { label: string; badge: string; hint: string }> = {
+  'zai-coding-cn': {
+    label: '智谱 Coding Plan',
+    badge: 'open.bigmodel.cn 专享端点',
+    hint: '智谱开放平台个人/团队编程套餐 API Key，专属端点：https://open.bigmodel.cn/api/coding/paas/v4，扣减套餐额度，享 1M 极速流式上下文。',
+  },
+  openai: {
+    label: 'OpenAI',
+    badge: 'GPT-4o 官方直连',
+    hint: '支持 platform.openai.com 官方 API Key。',
+  },
+  deepseek: {
+    label: 'DeepSeek',
+    badge: 'V3 / R1 官方直连',
+    hint: '支持 api.deepseek.com 官方 API Key。',
+  },
+  google: {
+    label: 'Google Gemini',
+    badge: 'Gemini 2.5 官方直连',
+    hint: '支持 Google AI Studio 官方 API Key。',
+  },
+  anthropic: {
+    label: 'Anthropic Claude',
+    badge: 'Claude 3.5 官方直连',
+    hint: '支持 console.anthropic.com 官方 API Key。',
+  },
+  openrouter: {
+    label: 'OpenRouter',
+    badge: '聚合中继网关',
+    hint: '支持 openrouter.ai 统一 API Key。',
+  },
+  zai: {
+    label: 'Z.AI Coding (Global)',
+    badge: 'api.z.ai 国际端点',
+    hint: '支持 Z.AI 国际版 Coding Plan 套餐。',
+  },
+};
 
 export const SettingsModal: React.FC = () => {
   const { isSettingsOpen, setIsSettingsOpen } = useProjectStore();
   const [providers, setProviders] = useState<Array<{ provider: string; hasKey: boolean; enabled: boolean }>>([]);
-  const [selectedProvider, setSelectedProvider] = useState('openai');
+  const [selectedProvider, setSelectedProvider] = useState('zai-coding-cn');
   const [inputKey, setInputKey] = useState('');
   const [savedStatus, setSavedStatus] = useState('');
 
@@ -91,35 +129,43 @@ export const SettingsModal: React.FC = () => {
 
             <div className="p-5 space-y-4 text-xs">
               {/* 已配置状态一览 */}
-              <div className="grid grid-cols-2 gap-2">
-                {['openai', 'google', 'anthropic', 'deepseek'].map((p) => {
+              <div className="grid grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
+                {Object.entries(PROVIDER_METAS).map(([p, meta]) => {
                   const info = providers.find((item) => item.provider === p);
                   const has = info?.hasKey;
                   return (
                     <div
                       key={p}
-                      className={`p-2 rounded-lg border flex items-center justify-between transition ${
+                      onClick={() => setSelectedProvider(p)}
+                      className={`p-2 rounded-xl border flex items-center justify-between cursor-pointer transition ${
+                        selectedProvider === p
+                          ? 'ring-2 ring-sky-500/40 border-sky-500'
+                          : ''
+                      } ${
                         has
                           ? 'bg-emerald-50/50 border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-800'
                           : 'bg-gray-50 border-gray-200 dark:bg-gray-800/40 dark:border-gray-700'
                       }`}
                     >
-                      <div className="flex items-center gap-1.5">
-                        <Cpu className="w-3.5 h-3.5 text-gray-400" />
-                        <span className="font-semibold uppercase text-[10px]">{p}</span>
+                      <div className="flex items-center gap-1.5 truncate">
+                        <Cpu className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                        <div className="truncate">
+                          <div className="font-semibold text-[11px] truncate">{meta.label}</div>
+                          <div className="text-[9px] text-gray-400 truncate">{meta.badge}</div>
+                        </div>
                       </div>
                       <span
-                        className={`text-[10px] font-medium flex items-center gap-1 ${
+                        className={`text-[10px] font-medium shrink-0 flex items-center gap-1 ${
                           has ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-400'
                         }`}
                       >
                         {has ? (
                           <>
                             <Check className="w-3 h-3" />
-                            <span>已就绪</span>
+                            <span>就绪</span>
                           </>
                         ) : (
-                          '未设置'
+                          '未配'
                         )}
                       </span>
                     </div>
@@ -129,20 +175,33 @@ export const SettingsModal: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
-                  选择模型厂商
+                  选择模型服务商
                 </label>
                 <select
                   value={selectedProvider}
                   onChange={(e) => setSelectedProvider(e.target.value)}
-                  className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-1 focus:ring-sky-500"
+                  className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-1 focus:ring-sky-500 font-medium"
                 >
+                  <option value="zai-coding-cn">智谱 GLM Coding Plan (open.bigmodel.cn 专享端点)</option>
                   <option value="openai">OpenAI (官方端点)</option>
-                  <option value="google">Google Gemini (官方端点)</option>
-                  <option value="anthropic">Anthropic (官方端点)</option>
                   <option value="deepseek">DeepSeek (官方端点)</option>
-                  <option value="openrouter">OpenRouter</option>
+                  <option value="google">Google Gemini (官方端点)</option>
+                  <option value="anthropic">Anthropic Claude (官方端点)</option>
+                  <option value="openrouter">OpenRouter (多模型网关)</option>
+                  <option value="zai">Z.AI Coding Plan (国际端点)</option>
                 </select>
               </div>
+
+              {/* 服务商端点说明提示卡片 */}
+              {PROVIDER_METAS[selectedProvider]?.hint && (
+                <div className="p-2.5 rounded-xl bg-sky-50/70 dark:bg-sky-950/40 border border-sky-200/80 dark:border-sky-800/80 text-[11px] text-sky-800 dark:text-sky-300 leading-relaxed">
+                  <div className="font-semibold mb-0.5 flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-sky-500" />
+                    <span>端点与额度说明:</span>
+                  </div>
+                  <div>{PROVIDER_METAS[selectedProvider].hint}</div>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">

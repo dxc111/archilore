@@ -16,9 +16,32 @@ import { googleProvider } from '@earendil-works/pi-ai/providers/google';
 import { anthropicProvider } from '@earendil-works/pi-ai/providers/anthropic';
 import { deepseekProvider } from '@earendil-works/pi-ai/providers/deepseek';
 import { openrouterProvider } from '@earendil-works/pi-ai/providers/openrouter';
+import { zaiCodingCnProvider } from '@earendil-works/pi-ai/providers/zai-coding-cn';
+import { zaiProvider } from '@earendil-works/pi-ai/providers/zai';
 import { getDatabase } from '../storage/database.js';
 
 let modelsInstance: Models | null = null;
+
+/**
+ * 统一归一化 Provider ID，支持智谱别名
+ */
+export function normalizeProviderId(provider: string): string {
+  const p = (provider || '').toLowerCase().trim();
+  if (
+    p === 'zhipu' ||
+    p === 'zhipu-coding' ||
+    p === 'glm' ||
+    p === 'glm-coding' ||
+    p === 'zai-coding' ||
+    p === 'zai-coding-cn'
+  ) {
+    return 'zai-coding-cn';
+  }
+  if (p === 'zai' || p === 'z.ai') {
+    return 'zai';
+  }
+  return p || 'zai-coding-cn';
+}
 
 // ============================================================================
 // BYOK 凭据管理 (系统钥匙串 Keychain / DPAPI)
@@ -28,6 +51,7 @@ let modelsInstance: Models | null = null;
  * 安全保存 API Key 到系统钥匙串（由 Electron safeStorage 加密）。
  */
 export function saveApiKey(provider: string, apiKey: string): void {
+  const norm = normalizeProviderId(provider);
   const db = getDatabase();
   const encrypted = safeStorage.encryptString(apiKey);
   const base64 = encrypted.toString('base64');
@@ -36,11 +60,11 @@ export function saveApiKey(provider: string, apiKey: string): void {
     INSERT INTO api_providers (id, provider, model, enabled)
     VALUES (?, ?, '', 1)
     ON CONFLICT(provider) DO UPDATE SET enabled = 1
-  `).run(provider, provider);
+  `).run(norm, norm);
 
   db.prepare(`
     UPDATE api_providers SET model = ? WHERE provider = ?
-  `).run(base64, provider);
+  `).run(base64, norm);
 
   // 凭据更新后重建 Models 单例
   modelsInstance = null;
@@ -50,19 +74,29 @@ export function saveApiKey(provider: string, apiKey: string): void {
  * 从系统钥匙串获取解密后的 API Key。
  */
 export function getApiKey(provider: string): string | null {
+  const norm = normalizeProviderId(provider);
   const db = getDatabase();
-  const row = db.prepare(
-    'SELECT model FROM api_providers WHERE provider = ? AND enabled = 1'
-  ).get(provider) as { model: string } | undefined;
 
-  if (!row || !row.model) return null;
+  const candidates = norm === 'zai-coding-cn'
+    ? ['zai-coding-cn', 'zhipu', 'zhipu-coding', 'zai']
+    : [norm];
 
-  try {
-    const encrypted = Buffer.from(row.model, 'base64');
-    return safeStorage.decryptString(encrypted);
-  } catch {
-    return null;
+  for (const p of candidates) {
+    const row = db.prepare(
+      'SELECT model FROM api_providers WHERE provider = ? AND enabled = 1'
+    ).get(p) as { model: string } | undefined;
+
+    if (row && row.model) {
+      try {
+        const encrypted = Buffer.from(row.model, 'base64');
+        return safeStorage.decryptString(encrypted);
+      } catch {
+        // continue
+      }
+    }
   }
+
+  return null;
 }
 
 /**
@@ -73,18 +107,24 @@ export function getConfiguredProviders(): Array<{
   hasKey: boolean;
   enabled: boolean;
 }> {
-  const db = getDatabase();
-  const rows = db.prepare(
-    'SELECT provider, model, enabled FROM api_providers'
-  ).all() as Array<{ provider: string; model: string; enabled: number }>;
+  const supported = [
+    'zai-coding-cn',
+    'openai',
+    'deepseek',
+    'google',
+    'anthropic',
+    'openrouter',
+    'zai',
+  ];
 
-  const configured = new Set(rows.filter((r) => !!r.model).map((r) => r.provider));
-
-  return ['openai', 'google', 'anthropic', 'ollama'].map((provider) => ({
-    provider,
-    hasKey: configured.has(provider),
-    enabled: rows.find((r) => r.provider === provider)?.enabled === 1,
-  }));
+  return supported.map((p) => {
+    const key = getApiKey(p);
+    return {
+      provider: p,
+      hasKey: !!key,
+      enabled: !!key,
+    };
+  });
 }
 
 // ============================================================================
@@ -101,6 +141,8 @@ export function getPiModels(): Models {
   const models = createModels();
 
   // 注册支持的 Provider 工厂
+  models.setProvider(zaiCodingCnProvider()); // 智谱开放平台 GLM Coding Plan (open.bigmodel.cn)
+  models.setProvider(zaiProvider());         // Z.AI Coding (国际端点)
   models.setProvider(openaiProvider());
   models.setProvider(googleProvider());
   models.setProvider(anthropicProvider());
@@ -114,9 +156,12 @@ export function getPiModels(): Models {
 /**
  * 根据 provider 和 modelId 获取 Pi-AI Model 实例。
  */
-export function resolvePiModel(provider = 'openai', modelId?: string): Model<any> {
+export function resolvePiModel(provider = 'zai-coding-cn', modelId?: string): Model<any> {
+  const norm = normalizeProviderId(provider);
   const models = getPiModels();
   const defaultModelMap: Record<string, string> = {
+    'zai-coding-cn': 'glm-5.3-flash',
+    zai: 'glm-5.3-flash',
     openai: 'gpt-4o-mini',
     google: 'gemini-2.5-flash',
     anthropic: 'claude-3-5-haiku',
@@ -124,16 +169,16 @@ export function resolvePiModel(provider = 'openai', modelId?: string): Model<any
     openrouter: 'openai/gpt-4o-mini',
   };
 
-  const targetModelId = modelId || defaultModelMap[provider] || 'gpt-4o-mini';
-  const model = models.getModel(provider, targetModelId);
+  const targetModelId = modelId || defaultModelMap[norm] || 'glm-5.3-flash';
+  const model = models.getModel(norm, targetModelId);
 
   if (!model) {
     // 若特定型号未列在静态表中，尝试从 provider 获取首个可用模型
-    const providerModels = models.getModels(provider);
+    const providerModels = models.getModels(norm);
     if (providerModels.length > 0) {
       return providerModels[0];
     }
-    throw new Error(`Model not found for provider: ${provider}, model: ${targetModelId}`);
+    throw new Error(`Model not found for provider: ${norm}, model: ${targetModelId}`);
   }
 
   return model;
@@ -143,7 +188,8 @@ export function resolvePiModel(provider = 'openai', modelId?: string): Model<any
  * 为指定 Provider 获取调用鉴权参数（优先使用解密的 BYOK Key）。
  */
 export function getProviderCallAuth(provider: string): { apiKey?: string } {
-  const key = getApiKey(provider);
+  const norm = normalizeProviderId(provider);
+  const key = getApiKey(norm);
   if (key) {
     return { apiKey: key };
   }

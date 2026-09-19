@@ -16,7 +16,7 @@ export const StoryWizardModal: React.FC = () => {
   const { loadOutline } = useOutlineStore();
 
   const [prompt, setPrompt] = useState('蒸汽朋克机械侦探，调查雾夜连环失踪案');
-  const [provider, setProvider] = useState('openai');
+  const [provider, setProvider] = useState('zai-coding-cn');
   const [loading, setLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -175,13 +175,15 @@ export const StoryWizardModal: React.FC = () => {
                     value={provider}
                     onChange={(e) => setProvider(e.target.value)}
                     disabled={loading}
-                    className="w-full px-3 py-2 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none"
+                    className="w-full px-3 py-2 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none font-medium"
                   >
+                    <option value="zai-coding-cn">智谱 GLM Coding Plan (GLM-5.3-Flash)</option>
                     <option value="openai">OpenAI (GPT-4o-mini)</option>
+                    <option value="deepseek">DeepSeek (Chat V3)</option>
                     <option value="google">Google (Gemini 2.5 Flash)</option>
                     <option value="anthropic">Anthropic (Claude 3.5 Haiku)</option>
-                    <option value="deepseek">DeepSeek (Chat V3)</option>
                     <option value="openrouter">OpenRouter (Multi-model)</option>
+                    <option value="zai">Z.AI Coding (Global)</option>
                   </select>
                 </div>
                 <div>
