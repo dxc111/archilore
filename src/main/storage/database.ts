@@ -248,6 +248,7 @@ function initializeSchema(db: Database.Database): void {
       id TEXT PRIMARY KEY,
       provider TEXT NOT NULL UNIQUE,
       model TEXT NOT NULL DEFAULT '',
+      default_model TEXT NOT NULL DEFAULT '',
       base_url TEXT,
       enabled INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -265,4 +266,11 @@ function initializeSchema(db: Database.Database): void {
       config TEXT NOT NULL DEFAULT '{}'
     );
   `);
+
+  // 针对已有本地库增加 default_model 字段平滑升级
+  try {
+    db.exec(`ALTER TABLE api_providers ADD COLUMN default_model TEXT NOT NULL DEFAULT ''`);
+  } catch {
+    // 字段已存在时忽略
+  }
 }

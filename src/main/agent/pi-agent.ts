@@ -305,10 +305,11 @@ export function createPiAgent(options: PiAgentOptions): { agent: Agent; model: M
  */
 export async function executeStoryWizard(
   ideaPrompt: string,
-  provider = 'openai'
+  provider = 'zai-coding-cn',
+  modelId?: string
 ): Promise<WizardOutput> {
   const models = getPiModels();
-  const model = resolvePiModel(provider);
+  const model = resolvePiModel(provider, modelId);
   const auth = getProviderCallAuth(provider);
 
   const context = {

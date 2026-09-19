@@ -5,10 +5,26 @@
 
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Sparkles, X, AlertTriangle, AlertCircle, Zap, Loader2 } from 'lucide-react';
+import {
+  Sparkles,
+  X,
+  AlertTriangle,
+  AlertCircle,
+  Zap,
+  Loader2,
+  Cpu,
+  BrainCircuit,
+  Sliders,
+} from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { showToast } from '../../stores/toast.store';
+import {
+  getModelsForProvider,
+  getDefaultModelForProvider,
+  findModelMeta,
+  type ModelMeta,
+} from '@shared/models';
 
 export const StoryWizardModal: React.FC = () => {
   const { isWizardOpen, setIsWizardOpen, createProjectWithWizard, isSettingsOpen, setIsSettingsOpen } =
@@ -17,10 +33,15 @@ export const StoryWizardModal: React.FC = () => {
 
   const [prompt, setPrompt] = useState('蒸汽朋克机械侦探，调查雾夜连环失踪案');
   const [provider, setProvider] = useState('zai-coding-cn');
+  const [modelId, setModelId] = useState('glm-5.3-flash');
+  const [isCustomModel, setIsCustomModel] = useState(false);
+  const [customModelId, setCustomModelId] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
-  const [providers, setProviders] = useState<Array<{ provider: string; hasKey: boolean; enabled: boolean }>>([]);
+  const [providers, setProviders] = useState<
+    Array<{ provider: string; hasKey: boolean; enabled: boolean; defaultModel?: string }>
+  >([]);
 
   // 快捷键 Escape 监听
   useEffect(() => {
@@ -39,11 +60,18 @@ export const StoryWizardModal: React.FC = () => {
     try {
       const list = await window.api.byok.getProviders();
       setProviders(list);
-      const currentHasKey = list.find((p) => p.provider === provider)?.hasKey;
-      if (!currentHasKey) {
+      const current = list.find((p) => p.provider === provider);
+      if (current?.defaultModel) {
+        setModelId(current.defaultModel);
+      } else {
+        setModelId(getDefaultModelForProvider(provider));
+      }
+
+      if (!current?.hasKey) {
         const available = list.find((p) => p.hasKey);
         if (available) {
           setProvider(available.provider);
+          setModelId(available.defaultModel || getDefaultModelForProvider(available.provider));
         }
       }
     } catch {
@@ -61,8 +89,34 @@ export const StoryWizardModal: React.FC = () => {
   const currentProviderInfo = providers.find((p) => p.provider === provider);
   const hasKey = currentProviderInfo?.hasKey ?? false;
 
+  const currentModels = getModelsForProvider(provider);
+  const activeMeta = findModelMeta(provider, modelId);
+  const targetModelId = isCustomModel ? customModelId.trim() : modelId;
+
+  const handleProviderChange = (newProvider: string) => {
+    setProvider(newProvider);
+    setIsCustomModel(false);
+    setCustomModelId('');
+    const pInfo = providers.find((p) => p.provider === newProvider);
+    const def = pInfo?.defaultModel || getDefaultModelForProvider(newProvider);
+    setModelId(def);
+  };
+
+  const handleModelSelectChange = (val: string) => {
+    if (val === '__custom__') {
+      setIsCustomModel(true);
+    } else {
+      setIsCustomModel(false);
+      setModelId(val);
+    }
+  };
+
   const handleCreate = async () => {
     if (!prompt.trim()) return;
+    if (!targetModelId) {
+      setErrorMessage('请输入或选择有效的模型 ID');
+      return;
+    }
     if (!hasKey) {
       setErrorMessage(`尚未配置 ${provider.toUpperCase()} 的 API Key，请点击下方按钮前往配置。`);
       return;
@@ -85,7 +139,7 @@ export const StoryWizardModal: React.FC = () => {
     }, 12000);
 
     try {
-      const res = await createProjectWithWizard(prompt, provider);
+      const res = await createProjectWithWizard(prompt, provider, targetModelId);
       await loadOutline(res.projectId);
       showToast('✨ 创世成功！已构建法则公理、在场角色与主线大纲', 'success');
       setIsWizardOpen(false);
@@ -118,22 +172,26 @@ export const StoryWizardModal: React.FC = () => {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
             transition={{ type: 'spring', duration: 0.22, bounce: 0.15 }}
-            className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden"
+            className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col"
           >
-            <div className="p-6 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center">
-              <div>
-                <h2 className="text-xl font-bold flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-sky-500" />
-                  <span>灵感创世向导 (Wizard)</span>
-                </h2>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  一句话输入你的故事构思，Pi Agent 自动生成世界观、角色与大纲
-                </p>
+            <div className="p-6 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-linear-to-r from-sky-500/5 to-indigo-500/5">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-sky-500/10 text-sky-500">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold flex items-center gap-2">
+                    <span>一句话创世向导 (Story Wizard)</span>
+                  </h2>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    输入核心故事脑洞，Pi Agent 自动化解构世界观公理、角色卡与主线大纲
+                  </p>
+                </div>
               </div>
               <button
-                onClick={() => setIsWizardOpen(false)}
+                onClick={() => !loading && setIsWizardOpen(false)}
                 disabled={loading}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 rounded-lg transition"
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 rounded-lg transition hover:bg-gray-100 dark:hover:bg-gray-800"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -142,7 +200,7 @@ export const StoryWizardModal: React.FC = () => {
             <div className="p-6 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
-                  故事脑洞 / 核心冲突
+                  故事核心脑洞 / 创作梗概
                 </label>
                 <textarea
                   rows={3}
@@ -155,7 +213,7 @@ export const StoryWizardModal: React.FC = () => {
                     }
                   }}
                   disabled={loading}
-                  placeholder="例如：赛博朋克九龙城寨里的机械和尚，追查仿生人灵魂觉醒事件... (⌘+Enter 快速生成)"
+                  placeholder="例如：赛博朋克九龙城寨，一名能听见电路低语的仿生人针灸医师..."
                   className="w-full px-3.5 py-2.5 text-sm bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-sky-500 focus:outline-none transition resize-none"
                 />
               </div>
@@ -164,7 +222,7 @@ export const StoryWizardModal: React.FC = () => {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs font-medium text-gray-600 dark:text-gray-400">
-                      AI 驱动模型 (BYOK)
+                      模型服务商 (Provider)
                     </label>
                     <span className={`text-[10px] flex items-center gap-1 ${hasKey ? 'text-emerald-500 font-medium' : 'text-amber-500 font-medium'}`}>
                       <span className={`w-1.5 h-1.5 rounded-full ${hasKey ? 'bg-emerald-500' : 'bg-amber-500'}`} />
@@ -173,17 +231,17 @@ export const StoryWizardModal: React.FC = () => {
                   </div>
                   <select
                     value={provider}
-                    onChange={(e) => setProvider(e.target.value)}
+                    onChange={(e) => handleProviderChange(e.target.value)}
                     disabled={loading}
-                    className="w-full px-3 py-2 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none font-medium"
+                    className="w-full px-3 py-2 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none font-medium text-gray-800 dark:text-gray-200"
                   >
-                    <option value="zai-coding-cn">智谱 GLM Coding Plan (GLM-5.3-Flash)</option>
-                    <option value="openai">OpenAI (GPT-4o-mini)</option>
-                    <option value="deepseek">DeepSeek (Chat V3)</option>
-                    <option value="google">Google (Gemini 2.5 Flash)</option>
-                    <option value="anthropic">Anthropic (Claude 3.5 Haiku)</option>
-                    <option value="openrouter">OpenRouter (Multi-model)</option>
-                    <option value="zai">Z.AI Coding (Global)</option>
+                    <option value="zai-coding-cn">智谱 GLM Coding Plan (专享端点)</option>
+                    <option value="deepseek">DeepSeek (官方端点)</option>
+                    <option value="openai">OpenAI (官方端点)</option>
+                    <option value="google">Google Gemini (官方端点)</option>
+                    <option value="anthropic">Anthropic Claude (官方端点)</option>
+                    <option value="openrouter">OpenRouter (多模型网关)</option>
+                    <option value="zai">Z.AI Coding (国际端点)</option>
                   </select>
                 </div>
                 <div>
@@ -197,6 +255,76 @@ export const StoryWizardModal: React.FC = () => {
                     <option>长篇小说 (Epic Novel)</option>
                   </select>
                 </div>
+              </div>
+
+              {/* 动态模型选择列表 */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400">
+                    选择具体创作模型 (Model)
+                  </label>
+                  {activeMeta?.contextWindow && (
+                    <span className="text-[10px] text-gray-400">
+                      上下文容量: {(activeMeta.contextWindow / 1000).toFixed(0)}K Tokens
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-2">
+                  <select
+                    value={isCustomModel ? '__custom__' : modelId}
+                    onChange={(e) => handleModelSelectChange(e.target.value)}
+                    disabled={loading}
+                    className="w-full px-3 py-2 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none font-medium text-gray-800 dark:text-gray-200"
+                  >
+                    {currentModels.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} {m.tag ? `[${m.tag}]` : ''}
+                      </option>
+                    ))}
+                    <option value="__custom__">✏️ 自定义输入模型 ID (Custom Model)...</option>
+                  </select>
+
+                  {/* 自定义模型输入框 */}
+                  {isCustomModel && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      className="pt-1"
+                    >
+                      <input
+                        type="text"
+                        value={customModelId}
+                        onChange={(e) => setCustomModelId(e.target.value)}
+                        placeholder="输入厂商合规模型名称，如 deepseek-chat 或 gpt-4o-2024-11-20"
+                        className="w-full px-3 py-2 text-xs bg-white dark:bg-gray-900 border border-sky-300 dark:border-sky-600 rounded-lg focus:outline-none focus:ring-1 focus:ring-sky-500 font-mono"
+                      />
+                    </motion.div>
+                  )}
+                </div>
+
+                {/* 当前模型特性卡片 */}
+                {!isCustomModel && activeMeta && (
+                  <div className="mt-2 p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200/70 dark:border-gray-700/70 flex items-center justify-between text-[11px] text-gray-600 dark:text-gray-300">
+                    <div className="flex items-center gap-2 truncate pr-2">
+                      <Cpu className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                      <span className="truncate">{activeMeta.description || activeMeta.name}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {activeMeta.reasoning && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-300 text-[10px] font-medium flex items-center gap-1">
+                          <BrainCircuit className="w-2.5 h-2.5" />
+                          <span>思维链</span>
+                        </span>
+                      )}
+                      {activeMeta.contextWindow && activeMeta.contextWindow >= 500000 && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-300 text-[10px] font-medium">
+                          1M 超长
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {!hasKey && (

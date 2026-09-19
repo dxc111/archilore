@@ -28,6 +28,10 @@ import {
   MessageSquareQuote,
   Theater,
   Puzzle,
+  ChevronDown,
+  Cpu,
+  BrainCircuit,
+  Sliders,
 } from 'lucide-react';
 import { useAgentStore } from '../../stores/agent.store';
 import { useProjectStore } from '../../stores/project.store';
@@ -36,6 +40,11 @@ import { useEditorStore } from '../../stores/editor.store';
 import { useUIStore } from '../../stores/ui.store';
 import { showToast } from '../../stores/toast.store';
 import { Tooltip } from '../common/Tooltip';
+import {
+  getModelsForProvider,
+  getDefaultModelForProvider,
+  findModelMeta,
+} from '@shared/models';
 
 const CATEGORY_MAP: Record<string, { label: string; color: string }> = {
   power: { label: '力量体系', color: 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400' },
@@ -69,8 +78,24 @@ export const PiAgentPanel: React.FC = () => {
   const { currentProject, characters, createAxiom } = useProjectStore();
   const { activeNode } = useOutlineStore();
   const { insertTextToEditor } = useEditorStore();
-  const { isGenerating, messages, violations, generateCowrite, clearViolations } = useAgentStore();
+  const {
+    isGenerating,
+    messages,
+    violations,
+    generateCowrite,
+    clearViolations,
+    activeProvider,
+    activeModelId,
+    setActiveModel,
+  } = useAgentStore();
   const { toggleRightSidebar } = useUIStore();
+
+  const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
+  const [isCustomModelInput, setIsCustomModelInput] = useState(false);
+  const [customModelInput, setCustomModelInput] = useState('');
+
+  const activeModelMeta = findModelMeta(activeProvider, activeModelId);
+  const providerModels = getModelsForProvider(activeProvider);
 
   const [newAxiomTitle, setNewAxiomTitle] = useState('');
   const [newAxiomContent, setNewAxiomContent] = useState('');
@@ -178,7 +203,131 @@ export const PiAgentPanel: React.FC = () => {
 
       {/* Tab 1: AI 伴写对话 */}
       {activeTab === 'chat' && (
-        <div className="flex-1 flex flex-col h-full overflow-hidden">
+        <div className="flex-1 flex flex-col h-full overflow-hidden relative">
+          {/* 顶部模型状态条与快速切换胶囊 */}
+          <div className="px-3 py-1.5 bg-gray-50/90 dark:bg-gray-800/40 border-b border-gray-200/60 dark:border-gray-800/60 flex items-center justify-between">
+            <button
+              onClick={() => setIsModelMenuOpen(!isModelMenuOpen)}
+              className="flex items-center gap-1.5 text-left text-[11px] font-medium text-gray-700 dark:text-gray-300 hover:text-sky-600 dark:hover:text-sky-400 transition truncate max-w-[210px]"
+            >
+              <Cpu className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+              <span className="truncate">{activeModelMeta?.name || activeModelId}</span>
+              <ChevronDown
+                className={`w-3 h-3 text-gray-400 shrink-0 transition-transform ${
+                  isModelMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              {activeModelMeta?.reasoning && (
+                <span className="px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-300 text-[9px] font-medium flex items-center gap-0.5">
+                  <BrainCircuit className="w-2.5 h-2.5" />
+                  <span>思维链</span>
+                </span>
+              )}
+              {activeModelMeta?.contextWindow && activeModelMeta.contextWindow >= 500000 && (
+                <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-300 text-[9px] font-medium">
+                  1M
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* 模型快速切换面板 */}
+          <AnimatePresence>
+            {isModelMenuOpen && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 p-3 space-y-2 text-xs shadow-lg overflow-hidden z-20"
+              >
+                <div className="flex items-center justify-between text-[11px] font-semibold text-gray-700 dark:text-gray-300">
+                  <span className="flex items-center gap-1">
+                    <Sliders className="w-3 h-3 text-sky-500" />
+                    <span>伴写模型即时切换</span>
+                  </span>
+                  <button
+                    onClick={() => setIsModelMenuOpen(false)}
+                    className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-[10px]"
+                  >
+                    收起
+                  </button>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] text-gray-500 mb-0.5">服务商</label>
+                  <select
+                    value={activeProvider}
+                    onChange={(e) => {
+                      const newP = e.target.value;
+                      const def = getDefaultModelForProvider(newP);
+                      setActiveModel(newP, def);
+                      setIsCustomModelInput(false);
+                      setCustomModelInput('');
+                    }}
+                    className="w-full px-2 py-1 text-[11px] bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none font-medium"
+                  >
+                    <option value="zai-coding-cn">智谱 GLM Coding Plan (专享端点)</option>
+                    <option value="deepseek">DeepSeek (官方端点)</option>
+                    <option value="openai">OpenAI (官方端点)</option>
+                    <option value="google">Google Gemini (官方端点)</option>
+                    <option value="anthropic">Anthropic Claude (官方端点)</option>
+                    <option value="openrouter">OpenRouter (多模型网关)</option>
+                    <option value="zai">Z.AI Coding (国际端点)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] text-gray-500 mb-0.5">模型</label>
+                  <select
+                    value={isCustomModelInput ? '__custom__' : activeModelId}
+                    onChange={(e) => {
+                      if (e.target.value === '__custom__') {
+                        setIsCustomModelInput(true);
+                      } else {
+                        setIsCustomModelInput(false);
+                        setActiveModel(activeProvider, e.target.value);
+                      }
+                    }}
+                    className="w-full px-2 py-1 text-[11px] bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none font-medium"
+                  >
+                    {providerModels.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} {m.tag ? `[${m.tag}]` : ''}
+                      </option>
+                    ))}
+                    <option value="__custom__">✏️ 自定义输入模型...</option>
+                  </select>
+                </div>
+
+                {isCustomModelInput && (
+                  <div className="flex gap-1.5 pt-1">
+                    <input
+                      type="text"
+                      value={customModelInput}
+                      onChange={(e) => setCustomModelInput(e.target.value)}
+                      placeholder="输入自定义模型 ID"
+                      className="flex-1 px-2 py-1 text-xs border border-sky-300 dark:border-sky-700 rounded-lg bg-white dark:bg-gray-800 font-mono"
+                    />
+                    <button
+                      onClick={() => {
+                        if (customModelInput.trim()) {
+                          setActiveModel(activeProvider, customModelInput.trim());
+                          setIsModelMenuOpen(false);
+                          showToast(`已切换至自定义模型: ${customModelInput.trim()}`, 'success');
+                        }
+                      }}
+                      className="px-2.5 py-1 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-[11px] font-medium"
+                    >
+                      确认
+                    </button>
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           <div className="flex-1 overflow-y-auto p-3 space-y-3.5">
             {messages.map((m) => (
               <div

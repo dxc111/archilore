@@ -18,12 +18,18 @@ interface AgentState {
   streamText: string;
   violations: AuditViolation[];
   messages: AgentChatMessage[];
+  activeProvider: string;
+  activeModelId: string;
+
+  setActiveModel: (provider: string, modelId: string) => void;
 
   generateCowrite: (
     projectId: string,
     activeNodeId: string,
     prompt: string,
-    onChunk?: (chunk: string) => void
+    onChunk?: (chunk: string) => void,
+    overrideProvider?: string,
+    overrideModelId?: string
   ) => Promise<string>;
 
   auditContent: (projectId: string, text: string) => Promise<AuditViolation[]>;
@@ -37,6 +43,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   isAuditing: false,
   streamText: '',
   violations: [],
+  activeProvider: 'zai-coding-cn',
+  activeModelId: 'glm-5.3-flash',
   messages: [
     {
       id: 'init',
@@ -46,14 +54,23 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     },
   ],
 
+  setActiveModel: (provider: string, modelId: string) => {
+    set({ activeProvider: provider, activeModelId: modelId });
+  },
+
   generateCowrite: async (
     projectId: string,
     activeNodeId: string,
     prompt: string,
-    onChunk?: (chunk: string) => void
+    onChunk?: (chunk: string) => void,
+    overrideProvider?: string,
+    overrideModelId?: string
   ) => {
     set({ isGenerating: true, streamText: '' });
     get().addMessage({ role: 'user', content: prompt });
+
+    const provider = overrideProvider || get().activeProvider || 'zai-coding-cn';
+    const modelId = overrideModelId || get().activeModelId || 'glm-5.3-flash';
 
     // 订阅流式事件
     const unsubscribe = window.api.agent.onStream((chunk) => {
@@ -66,6 +83,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         projectId,
         activeNodeId,
         prompt,
+        provider,
+        modelId,
       });
       get().addMessage({ role: 'assistant', content: fullText });
       return fullText;

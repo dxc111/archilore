@@ -54,11 +54,16 @@ contextBridge.exposeInMainWorld('api', {
 
   // ---- Pi Agent ----
   agent: {
-    generate: (data: { projectId: string; activeNodeId?: string; prompt: string; provider?: string }) =>
-      ipcRenderer.invoke('agent:generate', data),
+    generate: (data: {
+      projectId: string;
+      activeNodeId?: string;
+      prompt: string;
+      provider?: string;
+      modelId?: string;
+    }) => ipcRenderer.invoke('agent:generate', data),
     audit: (data: { projectId: string; text: string }) =>
       ipcRenderer.invoke('agent:audit', data),
-    wizard: (data: { prompt: string; provider?: string }) =>
+    wizard: (data: { prompt: string; provider?: string; modelId?: string }) =>
       ipcRenderer.invoke('agent:wizard', data),
     cancel: () => ipcRenderer.invoke('agent:cancel'),
     onStream: (callback: (chunk: string) => void) => {
@@ -68,11 +73,17 @@ contextBridge.exposeInMainWorld('api', {
     },
   },
 
-  // ---- 安全 ----
+  // ---- 安全与模型配置 ----
   byok: {
     saveKey: (provider: string, key: string) =>
       ipcRenderer.invoke('byok:save-key', { provider, key }),
     getProviders: () => ipcRenderer.invoke('byok:get-providers'),
+    getModels: (provider?: string) =>
+      ipcRenderer.invoke('byok:get-models', provider),
+    saveDefaultModel: (provider: string, modelId: string) =>
+      ipcRenderer.invoke('byok:save-default-model', { provider, modelId }),
+    getDefaultModel: (provider: string) =>
+      ipcRenderer.invoke('byok:get-default-model', provider),
   },
 
   // ---- 同步 ----

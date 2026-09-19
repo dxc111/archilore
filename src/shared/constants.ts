@@ -51,9 +51,12 @@ export const IPC_CHANNELS = {
   MEMORY_L1_QUERY: 'memory:l1-query',
   MEMORY_L2_GENERATE: 'memory:l2-generate',
 
-  // ---- 安全与同步 ----
+  // ---- 安全与模型配置 ----
   BYOK_SAVE_KEY: 'byok:save-key',
   BYOK_GET_PROVIDERS: 'byok:get-providers',
+  BYOK_GET_MODELS: 'byok:get-models',
+  BYOK_SAVE_DEFAULT_MODEL: 'byok:save-default-model',
+  BYOK_GET_DEFAULT_MODEL: 'byok:get-default-model',
   SYNC_CONFIGURE: 'sync:configure',
   SYNC_START: 'sync:start',
   SYNC_STATUS: 'sync:status',

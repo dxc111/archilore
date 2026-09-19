@@ -12,7 +12,13 @@ import { exportToEpub } from '../export/epub.js';
 import {
   saveApiKey,
   getConfiguredProviders,
+  saveDefaultModel,
+  getDefaultModel,
 } from '../agent/llm-client.js';
+import {
+  getModelsForProvider,
+  PROVIDER_MODELS,
+} from '../../shared/models.js';
 import {
   executeStoryWizard,
   streamCowrite,
@@ -273,16 +279,29 @@ export function registerIpcHandlers(): void {
    */
   ipcMain.handle(
     IPC_CHANNELS.AGENT_WIZARD,
-    async (_, { prompt, provider }: { prompt: string; provider?: string }) => {
-      const wizardData = await executeStoryWizard(prompt, provider || 'openai');
+    async (
+      _,
+      {
+        prompt,
+        provider,
+        modelId,
+      }: { prompt: string; provider?: string; modelId?: string }
+    ) => {
+      const targetProvider = provider || 'zai-coding-cn';
+      const wizardData = await executeStoryWizard(prompt, targetProvider, modelId);
       const projectId = uuidv4();
       const now = new Date().toISOString();
 
-      // 1. 创建项目
+      // 1. 创建项目（持久化绑定的默认服务商与模型）
+      const settings = JSON.stringify({
+        llmProvider: targetProvider,
+        llmModel: modelId || '',
+      });
+
       db.prepare(`
-        INSERT INTO projects (id, name, description, template, created_at, updated_at)
-        VALUES (?, ?, ?, 'novel', ?, ?)
-      `).run(projectId, wizardData.projectName, prompt, now, now);
+        INSERT INTO projects (id, name, description, template, settings, created_at, updated_at)
+        VALUES (?, ?, ?, 'novel', ?, ?, ?)
+      `).run(projectId, wizardData.projectName, prompt, settings, now, now);
 
       // 2. 插入世界观公理
       wizardData.axioms.forEach((ax, idx) => {
@@ -392,15 +411,17 @@ export function registerIpcHandlers(): void {
         activeNodeId,
         prompt,
         provider,
+        modelId,
       }: {
         projectId: string;
         activeNodeId?: string;
         prompt: string;
         provider?: string;
+        modelId?: string;
       }
     ) => {
       return streamCowrite(
-        { projectId, activeNodeId, provider },
+        { projectId, activeNodeId, provider, modelId },
         prompt,
         (chunk) => {
           // 将流式数据通过 webContents 发给渲染进程
@@ -423,7 +444,7 @@ export function registerIpcHandlers(): void {
   );
 
   // ==========================================================================
-  // 安全与 BYOK (safeStorage)
+  // 安全、BYOK 与模型配置 (safeStorage)
   // ==========================================================================
 
   ipcMain.handle(
@@ -437,6 +458,25 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.BYOK_GET_PROVIDERS, async () => {
     return getConfiguredProviders();
   });
+
+  ipcMain.handle(IPC_CHANNELS.BYOK_GET_MODELS, async (_, provider?: string) => {
+    return provider ? getModelsForProvider(provider) : PROVIDER_MODELS;
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.BYOK_SAVE_DEFAULT_MODEL,
+    async (_, { provider, modelId }: { provider: string; modelId: string }) => {
+      saveDefaultModel(provider, modelId);
+      return { success: true };
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.BYOK_GET_DEFAULT_MODEL,
+    async (_, provider: string) => {
+      return getDefaultModel(provider);
+    }
+  );
 
   // ==========================================================================
   // 导出引擎 (Export)

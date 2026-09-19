@@ -47,10 +47,22 @@ const PROVIDER_METAS: Record<string, { label: string; badge: string; hint: strin
   },
 };
 
+import {
+  getModelsForProvider,
+  getDefaultModelForProvider,
+  findModelMeta,
+  type ModelMeta,
+} from '@shared/models';
+
 export const SettingsModal: React.FC = () => {
   const { isSettingsOpen, setIsSettingsOpen } = useProjectStore();
-  const [providers, setProviders] = useState<Array<{ provider: string; hasKey: boolean; enabled: boolean }>>([]);
+  const [providers, setProviders] = useState<
+    Array<{ provider: string; hasKey: boolean; enabled: boolean; defaultModel?: string }>
+  >([]);
   const [selectedProvider, setSelectedProvider] = useState('zai-coding-cn');
+  const [selectedModel, setSelectedModel] = useState('glm-5.3-flash');
+  const [isCustomModel, setIsCustomModel] = useState(false);
+  const [customModelText, setCustomModelText] = useState('');
   const [inputKey, setInputKey] = useState('');
   const [savedStatus, setSavedStatus] = useState('');
 
@@ -67,21 +79,59 @@ export const SettingsModal: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isSettingsOpen, setIsSettingsOpen]);
 
+  const loadProviders = async () => {
+    try {
+      const list = await window.api.byok.getProviders();
+      setProviders(list);
+      const current = list.find((item) => item.provider === selectedProvider);
+      const def = current?.defaultModel || getDefaultModelForProvider(selectedProvider);
+      setSelectedModel(def);
+    } catch {
+      // ignore
+    }
+  };
+
   useEffect(() => {
     if (isSettingsOpen) {
-      window.api.byok.getProviders().then(setProviders);
+      loadProviders();
       setInputKey('');
       setSavedStatus('');
     }
   }, [isSettingsOpen]);
 
-  const handleSaveKey = async () => {
-    if (!inputKey.trim()) return;
+  const handleProviderSelect = (p: string) => {
+    setSelectedProvider(p);
+    setIsCustomModel(false);
+    setCustomModelText('');
+    const pInfo = providers.find((item) => item.provider === p);
+    const def = pInfo?.defaultModel || getDefaultModelForProvider(p);
+    setSelectedModel(def);
+  };
+
+  const handleModelSelect = (val: string) => {
+    if (val === '__custom__') {
+      setIsCustomModel(true);
+    } else {
+      setIsCustomModel(false);
+      setSelectedModel(val);
+    }
+  };
+
+  const currentModels = getModelsForProvider(selectedProvider);
+  const activeMeta = findModelMeta(selectedProvider, selectedModel);
+  const targetModel = isCustomModel ? customModelText.trim() : selectedModel;
+
+  const handleSaveConfig = async () => {
     try {
-      await window.api.byok.saveKey(selectedProvider, inputKey.trim());
-      setSavedStatus('已加密保存在系统钥匙串 (Keychain/DPAPI)');
-      showToast(`${selectedProvider.toUpperCase()} API Key 已加密存入本地硬件钥匙串`, 'success');
-      setInputKey('');
+      if (inputKey.trim()) {
+        await window.api.byok.saveKey(selectedProvider, inputKey.trim());
+        setInputKey('');
+      }
+      if (targetModel) {
+        await window.api.byok.saveDefaultModel(selectedProvider, targetModel);
+      }
+      setSavedStatus('已加密存储凭据并保存默认模型');
+      showToast(`${selectedProvider.toUpperCase()} 配置与默认模型已保存`, 'success');
       const updated = await window.api.byok.getProviders();
       setProviders(updated);
       setTimeout(() => setSavedStatus(''), 3000);
@@ -136,7 +186,7 @@ export const SettingsModal: React.FC = () => {
                   return (
                     <div
                       key={p}
-                      onClick={() => setSelectedProvider(p)}
+                      onClick={() => handleProviderSelect(p)}
                       className={`p-2 rounded-xl border flex items-center justify-between cursor-pointer transition ${
                         selectedProvider === p
                           ? 'ring-2 ring-sky-500/40 border-sky-500'
@@ -179,17 +229,55 @@ export const SettingsModal: React.FC = () => {
                 </label>
                 <select
                   value={selectedProvider}
-                  onChange={(e) => setSelectedProvider(e.target.value)}
+                  onChange={(e) => handleProviderSelect(e.target.value)}
                   className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-1 focus:ring-sky-500 font-medium"
                 >
                   <option value="zai-coding-cn">智谱 GLM Coding Plan (open.bigmodel.cn 专享端点)</option>
-                  <option value="openai">OpenAI (官方端点)</option>
                   <option value="deepseek">DeepSeek (官方端点)</option>
+                  <option value="openai">OpenAI (官方端点)</option>
                   <option value="google">Google Gemini (官方端点)</option>
                   <option value="anthropic">Anthropic Claude (官方端点)</option>
                   <option value="openrouter">OpenRouter (多模型网关)</option>
                   <option value="zai">Z.AI Coding Plan (国际端点)</option>
                 </select>
+              </div>
+
+              {/* 默认创作模型选择 */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    默认创作模型 (Default Model)
+                  </label>
+                  {activeMeta?.contextWindow && (
+                    <span className="text-[10px] text-gray-400">
+                      {(activeMeta.contextWindow / 1000).toFixed(0)}K 上下文
+                    </span>
+                  )}
+                </div>
+                <select
+                  value={isCustomModel ? '__custom__' : selectedModel}
+                  onChange={(e) => handleModelSelect(e.target.value)}
+                  className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-1 focus:ring-sky-500 font-medium"
+                >
+                  {currentModels.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} {m.tag ? `[${m.tag}]` : ''}
+                    </option>
+                  ))}
+                  <option value="__custom__">✏️ 自定义输入模型 ID...</option>
+                </select>
+
+                {isCustomModel && (
+                  <div className="mt-2">
+                    <input
+                      type="text"
+                      value={customModelText}
+                      onChange={(e) => setCustomModelText(e.target.value)}
+                      placeholder="输入自定义模型 ID，如 glm-5.3 或 deepseek-chat"
+                      className="w-full px-3 py-2 bg-white dark:bg-gray-900 border border-sky-300 dark:border-sky-600 rounded-xl outline-none focus:ring-1 focus:ring-sky-500 text-xs font-mono"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* 服务商端点说明提示卡片 */}
@@ -235,12 +323,11 @@ export const SettingsModal: React.FC = () => {
                 完成
               </button>
               <button
-                onClick={handleSaveKey}
-                disabled={!inputKey.trim()}
-                className="px-4 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 disabled:opacity-50 rounded-lg shadow-sm transition flex items-center gap-1.5"
+                onClick={handleSaveConfig}
+                className="px-4 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 rounded-lg shadow-sm transition flex items-center gap-1.5"
               >
                 <Lock className="w-3.5 h-3.5" />
-                <span>加密存储</span>
+                <span>保存配置</span>
               </button>
             </div>
           </motion.div>

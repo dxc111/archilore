@@ -1,0 +1,45 @@
+import { describe, it, expect } from 'vitest';
+import {
+  getModelsForProvider,
+  getDefaultModelForProvider,
+  findModelMeta,
+  normalizeProviderName,
+  PROVIDER_MODELS,
+} from '../../src/shared/models.js';
+
+describe('大语言模型注册中心与动态选择测试', () => {
+  it('能够根据 provider 别名正确归一化并返回模型列表', () => {
+    expect(normalizeProviderName('zhipu')).toBe('zai-coding-cn');
+    expect(normalizeProviderName('glm-coding')).toBe('zai-coding-cn');
+    expect(normalizeProviderName('zai')).toBe('zai');
+    expect(normalizeProviderName('deepseek')).toBe('deepseek');
+    expect(normalizeProviderName('openai')).toBe('openai');
+
+    const glmModels = getModelsForProvider('zhipu');
+    expect(glmModels.length).toBeGreaterThan(0);
+    expect(glmModels.some((m) => m.id === 'glm-5.3-flash')).toBe(true);
+
+    const deepseekModels = getModelsForProvider('deepseek');
+    expect(deepseekModels.some((m) => m.id === 'deepseek-chat')).toBe(true);
+    expect(deepseekModels.some((m) => m.id === 'deepseek-reasoner')).toBe(true);
+  });
+
+  it('能够准确解析各厂商默认推荐模型', () => {
+    expect(getDefaultModelForProvider('zai-coding-cn')).toBe('glm-5.3-flash');
+    expect(getDefaultModelForProvider('deepseek')).toBe('deepseek-chat');
+    expect(getDefaultModelForProvider('openai')).toBe('gpt-4o-mini');
+    expect(getDefaultModelForProvider('google')).toBe('gemini-2.5-flash');
+    expect(getDefaultModelForProvider('anthropic')).toBe('claude-3-5-haiku-20241022');
+  });
+
+  it('模型元数据包含上下文与思维链标记', () => {
+    const meta = findModelMeta('zai-coding-cn', 'glm-5.3-flash');
+    expect(meta).toBeDefined();
+    expect(meta?.contextWindow).toBe(1000000);
+    expect(meta?.reasoning).toBe(true);
+
+    const r1Meta = findModelMeta('deepseek', 'deepseek-reasoner');
+    expect(r1Meta).toBeDefined();
+    expect(r1Meta?.reasoning).toBe(true);
+  });
+});

@@ -49,18 +49,33 @@ export interface WindowApi {
       activeNodeId?: string;
       prompt: string;
       provider?: string;
+      modelId?: string;
     }) => Promise<string>;
     audit: (data: { projectId: string; text: string }) => Promise<AuditResult>;
     wizard: (data: {
       prompt: string;
       provider?: string;
+      modelId?: string;
     }) => Promise<{ projectId: string; projectName: string; protagonistName: string }>;
     cancel: () => Promise<void>;
     onStream: (callback: (chunk: string) => void) => () => void;
   };
   byok: {
     saveKey: (provider: string, key: string) => Promise<{ success: boolean }>;
-    getProviders: () => Promise<Array<{ provider: string; hasKey: boolean; enabled: boolean }>>;
+    getProviders: () => Promise<Array<{ provider: string; hasKey: boolean; enabled: boolean; defaultModel?: string }>>;
+    getModels: (provider?: string) => Promise<Array<{
+      id: string;
+      name: string;
+      provider: string;
+      contextWindow?: number;
+      maxTokens?: number;
+      reasoning?: boolean;
+      description?: string;
+      tag?: string;
+      isDefault?: boolean;
+    }>>;
+    saveDefaultModel: (provider: string, modelId: string) => Promise<{ success: boolean }>;
+    getDefaultModel: (provider: string) => Promise<string | null>;
   };
   sync: {
     configure: (config: unknown) => Promise<unknown>;
