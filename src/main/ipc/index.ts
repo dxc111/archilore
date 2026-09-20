@@ -16,6 +16,9 @@ import {
   getConfiguredProviders,
   saveDefaultModel,
   getDefaultModel,
+  saveBaseUrl,
+  getBaseUrl,
+  testConnection,
 } from '../agent/llm-client.js';
 import {
   fetchRemoteModelsForProvider,
@@ -784,6 +787,24 @@ export function registerIpcHandlers(): void {
     IPC_CHANNELS.BYOK_GET_DEFAULT_MODEL,
     async (_, provider: string) => {
       return getDefaultModel(provider);
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.BYOK_SAVE_BASE_URL,
+    async (_, { provider, baseUrl }: { provider: string; baseUrl: string }) => {
+      saveBaseUrl(provider, baseUrl);
+      return { success: true };
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.BYOK_TEST_CONNECTION,
+    async (
+      _,
+      params: { provider: string; apiKey?: string; modelId?: string; baseUrl?: string }
+    ) => {
+      return testConnection(params);
     }
   );
 

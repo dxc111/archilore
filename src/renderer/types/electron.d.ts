@@ -79,7 +79,15 @@ export interface WindowApi {
   };
   byok: {
     saveKey: (provider: string, key: string) => Promise<{ success: boolean }>;
-    getProviders: () => Promise<Array<{ provider: string; hasKey: boolean; enabled: boolean; defaultModel?: string }>>;
+    getProviders: () => Promise<
+      Array<{
+        provider: string;
+        hasKey: boolean;
+        enabled: boolean;
+        defaultModel?: string;
+        baseUrl?: string;
+      }>
+    >;
     getModels: (provider?: string) => Promise<ModelMeta[]>;
     fetchRemoteModels: (provider: string) => Promise<{
       success: boolean;
@@ -89,6 +97,19 @@ export interface WindowApi {
     }>;
     saveDefaultModel: (provider: string, modelId: string) => Promise<{ success: boolean }>;
     getDefaultModel: (provider: string) => Promise<string | null>;
+    saveBaseUrl: (provider: string, baseUrl: string) => Promise<{ success: boolean }>;
+    testConnection: (params: {
+      provider: string;
+      apiKey?: string;
+      modelId?: string;
+      baseUrl?: string;
+    }) => Promise<{
+      success: boolean;
+      latencyMs: number;
+      message: string;
+      modelUsed?: string;
+      endpoint?: string;
+    }>;
   };
   sync: {
     configure: (config: unknown) => Promise<unknown>;

@@ -108,6 +108,14 @@ contextBridge.exposeInMainWorld('api', {
       ipcRenderer.invoke('byok:save-default-model', { provider, modelId }),
     getDefaultModel: (provider: string) =>
       ipcRenderer.invoke('byok:get-default-model', provider),
+    saveBaseUrl: (provider: string, baseUrl: string) =>
+      ipcRenderer.invoke('byok:save-base-url', { provider, baseUrl }),
+    testConnection: (params: {
+      provider: string;
+      apiKey?: string;
+      modelId?: string;
+      baseUrl?: string;
+    }) => ipcRenderer.invoke('byok:test-connection', params),
   },
 
   // ---- 同步 ----

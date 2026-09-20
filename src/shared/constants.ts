@@ -70,6 +70,8 @@ export const IPC_CHANNELS = {
   BYOK_FETCH_REMOTE_MODELS: 'byok:fetch-remote-models',
   BYOK_SAVE_DEFAULT_MODEL: 'byok:save-default-model',
   BYOK_GET_DEFAULT_MODEL: 'byok:get-default-model',
+  BYOK_SAVE_BASE_URL: 'byok:save-base-url',
+  BYOK_TEST_CONNECTION: 'byok:test-connection',
   SYNC_CONFIGURE: 'sync:configure',
   SYNC_START: 'sync:start',
   SYNC_STATUS: 'sync:status',

@@ -3,7 +3,9 @@
 // 支持 OpenAI、DeepSeek、OpenRouter、Google Gemini 等官方端点在线同步
 // ============================================================================
 
-import { getDatabase } from '../storage/database.js';
+import { eq } from 'drizzle-orm';
+import { getDrizzleDb, schema } from '../storage/database.js';
+import { getBaseUrl } from './llm-client.js';
 import {
   getModelsForProvider,
   normalizeProviderName,
@@ -38,64 +40,67 @@ export function isTextGenerationModel(id: string): boolean {
 }
 
 /**
- * 保存拉取到的模型列表到本地 SQLite 缓存
+ * 保存拉取到的模型列表到本地 SQLite 缓存 (Drizzle ORM)
  */
 export function saveCachedModels(provider: string, models: ModelMeta[]): void {
   const norm = normalizeProviderName(provider);
-  const db = getDatabase();
+  const db = getDrizzleDb();
 
-  const deleteStmt = db.prepare('DELETE FROM cached_models WHERE provider = ?');
-  const insertStmt = db.prepare(`
-    INSERT OR REPLACE INTO cached_models
-      (provider, id, name, context_window, reasoning, description, tag, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
-  `);
-
-  const runTx = db.transaction(() => {
-    deleteStmt.run(norm);
+  db.transaction((tx) => {
+    tx.delete(schema.cachedModels).where(eq(schema.cachedModels.provider, norm)).run();
     for (const m of models) {
-      insertStmt.run(
-        norm,
-        m.id,
-        m.name,
-        m.contextWindow || null,
-        m.reasoning ? 1 : 0,
-        m.description || null,
-        m.tag || null
-      );
+      tx.insert(schema.cachedModels)
+        .values({
+          provider: norm,
+          id: m.id,
+          name: m.name,
+          contextWindow: m.contextWindow || null,
+          reasoning: m.reasoning ? 1 : 0,
+          description: m.description || null,
+          tag: m.tag || null,
+        })
+        .onConflictDoUpdate({
+          target: [schema.cachedModels.provider, schema.cachedModels.id],
+          set: {
+            name: m.name,
+            contextWindow: m.contextWindow || null,
+            reasoning: m.reasoning ? 1 : 0,
+            description: m.description || null,
+            tag: m.tag || null,
+          },
+        })
+        .run();
     }
   });
-
-  runTx();
 }
 
 /**
- * 从本地 SQLite 缓存读取此前同步的远程模型
+ * 从本地 SQLite 缓存读取此前同步的远程模型 (Drizzle ORM)
  */
 export function getCachedModels(provider: string): ModelMeta[] {
   const norm = normalizeProviderName(provider);
-  const db = getDatabase();
+  const db = getDrizzleDb();
 
   try {
-    const rows = db.prepare(`
-      SELECT id, name, provider, context_window, reasoning, description, tag
-      FROM cached_models
-      WHERE provider = ?
-    `).all(norm) as Array<{
-      id: string;
-      name: string;
-      provider: string;
-      context_window: number | null;
-      reasoning: number;
-      description: string | null;
-      tag: string | null;
-    }>;
+    const rows = db
+      .select({
+        id: schema.cachedModels.id,
+        name: schema.cachedModels.name,
+        provider: schema.cachedModels.provider,
+        contextWindow: schema.cachedModels.contextWindow,
+        reasoning: schema.cachedModels.reasoning,
+        description: schema.cachedModels.description,
+        tag: schema.cachedModels.tag,
+      })
+      .from(schema.cachedModels)
+      .where(eq(schema.cachedModels.provider, norm))
+      .all();
 
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
       provider: r.provider,
-      contextWindow: r.context_window || undefined,
+      contextWindow: r.contextWindow || undefined,
       reasoning: r.reasoning === 1,
       description: r.description || undefined,
       tag: r.tag || undefined,
@@ -351,6 +356,47 @@ export async function fetchRemoteModelsForProvider(
         message: 'Anthropic 官方未开放公开查询端点，已加载官方推荐完整模型列表。',
         count: fetchedModels.length,
       };
+    }
+
+    case 'custom': {
+      const baseUrl = getBaseUrl('custom') || 'http://localhost:11434/v1';
+      const cleanUrl = baseUrl.replace(/\/+$/, '');
+      const url = cleanUrl.endsWith('/models') ? cleanUrl : `${cleanUrl}/models`;
+      const headers: Record<string, string> = {};
+      if (trimmedKey) {
+        headers['Authorization'] = `Bearer ${trimmedKey}`;
+      }
+
+      const res = await fetch(url, {
+        headers,
+        signal: AbortSignal.timeout(15000),
+      });
+
+      if (!res.ok) {
+        throw new Error(`自定义端点接口报错 (${res.status}): ${await res.text()}`);
+      }
+
+      const data = (await res.json()) as any;
+      const rawList = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
+
+      fetchedModels = rawList.map((m: any) => {
+        const modelId = m.id || m.name || String(m);
+        const isReasoning =
+          modelId.includes('r1') ||
+          modelId.includes('reasoner') ||
+          modelId.includes('o1') ||
+          modelId.includes('o3');
+        return {
+          id: modelId,
+          name: m.name || modelId,
+          provider: 'custom',
+          contextWindow: m.context_length || 128000,
+          reasoning: isReasoning,
+          tag: isReasoning ? '深度推理' : '端点模型',
+          description: m.description,
+        };
+      });
+      break;
     }
 
     default: {

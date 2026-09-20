@@ -25,35 +25,63 @@ interface MockCachedModelRow {
 
 let mockCachedTable: MockCachedModelRow[] = [];
 
-vi.mock('../../src/main/storage/database.js', () => ({
-  getDatabase: () => ({
-    prepare: (sql: string) => ({
-      run: (...args: unknown[]) => {
-        if (sql.includes('DELETE FROM cached_models')) {
-          const provider = args[0];
-          mockCachedTable = mockCachedTable.filter((r) => r.provider !== provider);
-        } else if (sql.includes('INSERT OR REPLACE')) {
-          mockCachedTable.push({
-            provider: args[0] as string,
-            id: args[1] as string,
-            name: args[2] as string,
-            context_window: (args[3] as number) || null,
-            reasoning: (args[4] as number) || 0,
-            description: (args[5] as string) || null,
-            tag: (args[6] as string) || null,
-          });
-        }
-      },
-      all: (...args: unknown[]) => {
-        if (sql.includes('SELECT')) {
-          const provider = args[0];
-          return mockCachedTable.filter((r) => r.provider === provider);
-        }
-        return [];
+const mockTx = {
+  delete: () => ({
+    where: () => ({
+      run: () => {
+        mockCachedTable = [];
       },
     }),
-    transaction: (fn: () => void) => fn,
   }),
+  insert: () => ({
+    values: (val: any) => ({
+      onConflictDoUpdate: () => ({
+        run: () => {
+          mockCachedTable.push({
+            provider: val.provider,
+            id: val.id,
+            name: val.name,
+            context_window: val.contextWindow || null,
+            reasoning: val.reasoning || 0,
+            description: val.description || null,
+            tag: val.tag || null,
+          });
+        },
+      }),
+    }),
+  }),
+};
+
+const mockDrizzle = {
+  transaction: (fn: (tx: any) => void) => fn(mockTx),
+  select: () => ({
+    from: () => ({
+      where: () => ({
+        all: () => {
+          return mockCachedTable.map((r) => ({
+            id: r.id,
+            name: r.name,
+            provider: r.provider,
+            contextWindow: r.context_window,
+            reasoning: r.reasoning,
+            description: r.description,
+            tag: r.tag,
+          }));
+        },
+      }),
+    }),
+  }),
+};
+
+vi.mock('../../src/main/storage/database.js', () => ({
+  getDatabase: vi.fn(),
+  getDrizzleDb: () => mockDrizzle,
+  schema: {
+    cachedModels: {
+      provider: 'provider',
+      id: 'id',
+    },
+  },
   closeDatabase: vi.fn(),
 }));
 

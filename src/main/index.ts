@@ -29,10 +29,14 @@ function createWindow(): BrowserWindow {
     trafficLightPosition: { x: 16, y: 16 },
     webPreferences: {
       preload: getPreloadPath(),
-      sandbox: true,
+      sandbox: false,
       contextIsolation: true,
       nodeIntegration: false,
     },
+  });
+
+  mainWindow.webContents.on('preload-error', (event, preloadPath, error) => {
+    console.error(`[Preload Error] Failed to load ${preloadPath}:`, error);
   });
 
   mainWindow.on('ready-to-show', () => {

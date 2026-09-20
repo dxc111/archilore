@@ -188,6 +188,15 @@ export const PROVIDER_MODELS: Record<string, ModelMeta[]> = {
       tag: '经典稳定',
       description: '经典高智力基座模型',
     },
+    {
+      id: 'codex',
+      name: 'OpenAI Codex (通用代码与结构化模型)',
+      provider: 'openai',
+      contextWindow: 128000,
+      reasoning: true,
+      tag: '代码/结构生成',
+      description: '擅长结构化大纲生成、公理规则逻辑解析与精准约束执行',
+    },
   ],
 
   google: [
@@ -365,6 +374,46 @@ export const PROVIDER_MODELS: Record<string, ModelMeta[]> = {
       tag: '经典稳定',
     },
   ],
+
+  custom: [
+    {
+      id: 'default',
+      name: '自定义端点默认模型',
+      provider: 'custom',
+      contextWindow: 128000,
+      reasoning: false,
+      tag: '兼容端点 · 默认',
+      description: '支持 OneAPI、NewAPI、Ollama、vLLM 等任意兼容 OpenAI 规范的本地或中继端点',
+      isDefault: true,
+    },
+    {
+      id: 'deepseek-chat',
+      name: 'DeepSeek-V3 (中继/本地)',
+      provider: 'custom',
+      contextWindow: 128000,
+      reasoning: false,
+      tag: 'V3 兼容',
+      description: '中继或自建部署的 DeepSeek-V3 通用模型',
+    },
+    {
+      id: 'deepseek-reasoner',
+      name: 'DeepSeek-R1 (中继/本地)',
+      provider: 'custom',
+      contextWindow: 128000,
+      reasoning: true,
+      tag: 'R1 思考',
+      description: '中继或自建部署的 DeepSeek-R1 深度推理模型',
+    },
+    {
+      id: 'qwen2.5-72b-instruct',
+      name: 'Qwen 2.5 72B (Ollama/中继)',
+      provider: 'custom',
+      contextWindow: 128000,
+      reasoning: false,
+      tag: '通义千问',
+      description: '本地 Ollama 或中继部署的千问大模型',
+    },
+  ],
 };
 
 /**
@@ -384,6 +433,15 @@ export function normalizeProviderName(provider: string): string {
   }
   if (p === 'zai' || p === 'z.ai') {
     return 'zai';
+  }
+  if (
+    p === 'custom' ||
+    p === 'openai-compatible' ||
+    p === 'ollama' ||
+    p === 'oneapi' ||
+    p === 'newapi'
+  ) {
+    return 'custom';
   }
   return p || 'zai-coding-cn';
 }

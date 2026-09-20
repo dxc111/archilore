@@ -14,6 +14,8 @@ describe('大语言模型注册中心与动态选择测试', () => {
     expect(normalizeProviderName('zai')).toBe('zai');
     expect(normalizeProviderName('deepseek')).toBe('deepseek');
     expect(normalizeProviderName('openai')).toBe('openai');
+    expect(normalizeProviderName('custom')).toBe('custom');
+    expect(normalizeProviderName('ollama')).toBe('custom');
 
     const glmModels = getModelsForProvider('zhipu');
     expect(glmModels.length).toBeGreaterThan(0);
@@ -22,12 +24,19 @@ describe('大语言模型注册中心与动态选择测试', () => {
     const deepseekModels = getModelsForProvider('deepseek');
     expect(deepseekModels.some((m) => m.id === 'deepseek-chat')).toBe(true);
     expect(deepseekModels.some((m) => m.id === 'deepseek-reasoner')).toBe(true);
+
+    const openaiModels = getModelsForProvider('openai');
+    expect(openaiModels.some((m) => m.id === 'codex')).toBe(true);
+
+    const customModels = getModelsForProvider('custom');
+    expect(customModels.some((m) => m.id === 'default')).toBe(true);
   });
 
   it('能够准确解析各厂商默认推荐模型', () => {
     expect(getDefaultModelForProvider('zai-coding-cn')).toBe('glm-5.3-flash');
     expect(getDefaultModelForProvider('deepseek')).toBe('deepseek-chat');
     expect(getDefaultModelForProvider('openai')).toBe('gpt-4o-mini');
+    expect(getDefaultModelForProvider('custom')).toBe('default');
     expect(getDefaultModelForProvider('google')).toBe('gemini-2.5-flash');
     expect(getDefaultModelForProvider('anthropic')).toBe('claude-3-5-haiku-20241022');
   });

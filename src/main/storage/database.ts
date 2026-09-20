@@ -66,16 +66,7 @@ export function closeDatabase(): void {
  * 初始化数据库 Schema 并执行向后兼容增量迁移。
  */
 export function initializeSchema(db: Database.Database): void {
-  // 1. 先行对历史旧库补充增量字段，彻底杜绝索引创建时的 "no such column" 崩溃
-  try { db.exec(`ALTER TABLE workspaces ADD COLUMN vault_path TEXT NOT NULL DEFAULT ''`); } catch {}
-  try { db.exec(`ALTER TABLE projects ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'default'`); } catch {}
-  try { db.exec(`ALTER TABLE axioms ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'default'`); } catch {}
-  try { db.exec(`ALTER TABLE axioms ADD COLUMN scope TEXT NOT NULL DEFAULT 'project'`); } catch {}
-  try { db.exec(`ALTER TABLE characters ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'default'`); } catch {}
-  try { db.exec(`ALTER TABLE characters ADD COLUMN scope TEXT NOT NULL DEFAULT 'project'`); } catch {}
-  try { db.exec(`ALTER TABLE api_providers ADD COLUMN default_model TEXT NOT NULL DEFAULT ''`); } catch {}
-
-  // 2. 幂等创建所有核心业务表与索引
+  // 幂等创建 Drizzle ORM 数据表与索引
   db.exec(`
     -- ============================================
     -- 工作区 / IP 宇宙表 (Workspaces)
@@ -338,24 +329,11 @@ export function initializeSchema(db: Database.Database): void {
     );
   `);
 
-  // 3. 补充默认母体 IP 宇宙数据
+  // 补充默认母体 IP 宇宙数据
   try {
     db.exec(`
       INSERT OR IGNORE INTO workspaces (id, name, description, color, icon, is_default)
       VALUES ('default', '主创世宇宙', '默认母体 IP 宇宙，承载主要创作系列与公理', '#0ea5e9', 'Sparkles', 1);
-    `);
-  } catch {}
-
-  // 4. 同步历史数据：让已有关联项目的公理和角色自动同步其所属项目的 workspace_id
-  try {
-    db.exec(`
-      UPDATE axioms
-      SET workspace_id = (SELECT workspace_id FROM projects WHERE projects.id = axioms.project_id)
-      WHERE project_id IS NOT NULL AND project_id IN (SELECT id FROM projects);
-
-      UPDATE characters
-      SET workspace_id = (SELECT workspace_id FROM projects WHERE projects.id = characters.project_id)
-      WHERE project_id IS NOT NULL AND project_id IN (SELECT id FROM projects);
     `);
   } catch {}
 }
