@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — 创作向导弹窗 (Story Wizard - Lucide + Motion 物理动画版)
+// Archilore — 创作向导弹窗 (Story Wizard - Lucide + Motion 物理动画版)
 // 一句话构思，Pi Agent 30秒解构世界观与大纲，具备平滑弹性进出过渡
 // ============================================================================
 
@@ -187,7 +187,7 @@ export const StoryWizardModal: React.FC = () => {
     try {
       const res = await createProjectWithWizard(prompt, provider, targetModelId, activeWorkspace?.id);
       await loadOutline(res.projectId);
-      showToast('✨ 创世成功！已构建法则公理、在场角色与主线大纲', 'success');
+      showToast('作品创建成功！已生成背景设定、角色卡片与大纲', 'success');
       setIsWizardOpen(false);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -220,21 +220,21 @@ export const StoryWizardModal: React.FC = () => {
             transition={{ type: 'spring', duration: 0.22, bounce: 0.15 }}
             className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col"
           >
-            <div className="p-6 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-linear-to-r from-sky-500/5 to-indigo-500/5">
+            <div className="p-6 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-zinc-50/80 dark:bg-zinc-800/40">
               <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-sky-500/10 text-sky-500">
+                <div className="p-2 rounded-xl bg-[#5671CB]/10 text-[#5671CB]">
                   <Sparkles className="w-5 h-5" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h2 className="text-xl font-bold">一句话创世向导 (Story Wizard)</h2>
-                    <span className="text-[11px] px-2 py-0.5 rounded-full font-normal border border-sky-500/20 bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center gap-1">
+                    <h2 className="text-xl font-bold">灵感故事向导 (Story Wizard)</h2>
+                    <span className="text-[11px] px-2 py-0.5 rounded-full font-normal border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 flex items-center gap-1">
                       <Globe className="w-3 h-3" />
-                      {activeWorkspace?.name || '主创世宇宙'}
+                      {activeWorkspace?.name || '默认宇宙'}
                     </span>
                   </div>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    输入核心故事脑洞，Pi Agent 自动化解构世界观公理、角色卡与主线大纲
+                    输入核心故事脑洞，AI 伴写助手将为你生成背景设定、登场角色与多幕大纲
                   </p>
                 </div>
               </div>
@@ -450,17 +450,17 @@ export const StoryWizardModal: React.FC = () => {
                 type="button"
                 onClick={handleCreate}
                 disabled={loading || !prompt.trim()}
-                className="px-5 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-sm transition flex items-center gap-1.5"
+                className="btn-studio-primary px-5 py-2 text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-sm transition flex items-center gap-1.5 cursor-pointer"
               >
                 {loading ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>正在构筑世界...</span>
+                    <span>正在规划故事...</span>
                   </>
                 ) : (
                   <>
                     <Zap className="w-3.5 h-3.5" />
-                    <span>开始创世 (⌘+Enter)</span>
+                    <span>开始生成 (⌘+Enter)</span>
                   </>
                 )}
               </button>

@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — 每日写作目标设定浮窗 (DailyGoalPopover)
+// Archilore — 每日写作目标设定浮窗 (DailyGoalPopover)
 // 优雅微交互、预设快捷选取、即时自适应计算与持久化存储
 // ============================================================================
 
@@ -80,56 +80,58 @@ export const DailyGoalPopover: React.FC<DailyGoalPopoverProps> = ({ isOpen, onCl
   return (
     <AnimatePresence>
       {isOpen && (
-        <motion.div
-          ref={popoverRef}
-          initial={{ opacity: 0, y: 8, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 6, scale: 0.96 }}
-          transition={{ duration: 0.15, ease: 'easeOut' }}
-          className="absolute bottom-8 left-36 z-50 w-80 bg-white dark:bg-gray-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-800 p-4 select-none text-gray-800 dark:text-gray-100"
-        >
+        <>
+          <div className="fixed inset-0 z-40 bg-transparent" onClick={onClose} />
+          <motion.div
+            ref={popoverRef}
+            initial={{ opacity: 0, y: 8, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.96 }}
+            transition={{ duration: 0.15, ease: 'easeOut' }}
+            className="absolute bottom-9 left-1/2 -translate-x-1/2 z-50 w-80 bg-white dark:bg-[#141517] rounded-2xl shadow-2xl border border-zinc-200 dark:border-[#3F3F3F] p-4 select-none text-zinc-800 dark:text-[#BBBEC8]"
+          >
           {/* 顶栏标题与关闭按钮 */}
-          <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-gray-800">
+          <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-[#3F3F3F]/60">
             <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400">
+              <div className="p-1.5 rounded-lg bg-[#5671CB]/10 dark:bg-[#5671CB]/20 text-[#5671CB] dark:text-[#9cb1f7]">
                 <Target className="w-4 h-4" />
               </div>
               <div>
-                <h4 className="font-bold text-xs">设定今日写作目标</h4>
-                <p className="text-[10px] text-gray-400">保持稳定的创作节奏与心流</p>
+                <h4 className="font-bold text-xs text-zinc-900 dark:text-zinc-100">设定今日写作目标</h4>
+                <p className="text-[10px] text-zinc-400 dark:text-[#BBBEC8]/60 font-mono">保持稳定的创作节奏与心流</p>
               </div>
             </div>
             <button
               onClick={onClose}
-              className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+              className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-[#1c1d21] transition"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
 
           {/* 进度仪表卡片 */}
-          <div className="my-3 p-3 bg-gray-50 dark:bg-gray-800/60 rounded-xl border border-gray-100 dark:border-gray-800">
+          <div className="my-3 p-3 bg-zinc-50 dark:bg-[#0A0B0B] rounded-xl border border-zinc-200/80 dark:border-[#3F3F3F]/60">
             <div className="flex items-baseline justify-between mb-1.5">
-              <span className="text-[11px] text-gray-500 dark:text-gray-400 flex items-center gap-1">
-                <TrendingUp className="w-3 h-3 text-sky-500" />
+              <span className="text-[11px] text-zinc-500 dark:text-[#BBBEC8] flex items-center gap-1 font-mono">
+                <TrendingUp className="w-3 h-3 text-[#5671CB]" />
                 今日达成度
               </span>
-              <span className="font-mono text-xs font-bold text-sky-600 dark:text-sky-400">
+              <span className="font-mono text-xs font-bold text-zinc-900 dark:text-zinc-100">
                 {progressPercent}%
               </span>
             </div>
 
             {/* 进度条 */}
-            <div className="w-full h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+            <div className="w-full h-2 bg-zinc-200 dark:bg-[#3F3F3F] rounded-full overflow-hidden">
               <motion.div
                 className={`h-full rounded-full transition-all duration-300 ${
-                  isCompleted ? 'bg-emerald-500' : 'bg-gradient-to-r from-sky-500 to-indigo-500'
+                  isCompleted ? 'bg-emerald-500' : 'bg-[#5671CB] shadow-[0_0_8px_rgba(86,113,203,0.5)]'
                 }`}
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
 
-            <div className="flex justify-between items-center mt-2 text-[10px] text-gray-500 dark:text-gray-400 font-mono">
+            <div className="flex justify-between items-center mt-2 text-[10px] text-zinc-500 dark:text-[#BBBEC8]/70 font-mono">
               <span>已写 {todayWordCount.toLocaleString()} 字</span>
               {isCompleted ? (
                 <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-0.5">
@@ -144,7 +146,7 @@ export const DailyGoalPopover: React.FC<DailyGoalPopoverProps> = ({ isOpen, onCl
 
           {/* 快捷档位预设 */}
           <div className="space-y-1.5 mb-3">
-            <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider block">
+            <label className="text-[10px] font-semibold text-zinc-400 dark:text-[#BBBEC8]/60 uppercase tracking-wider block font-mono">
               快速预设
             </label>
             <div className="grid grid-cols-5 gap-1">
@@ -157,12 +159,12 @@ export const DailyGoalPopover: React.FC<DailyGoalPopoverProps> = ({ isOpen, onCl
                     onClick={() => handleSelectPreset(p.value)}
                     className={`py-1.5 px-1 rounded-lg text-center transition flex flex-col items-center justify-center border ${
                       isSelected
-                        ? 'bg-sky-50 dark:bg-sky-950/80 border-sky-500 text-sky-600 dark:text-sky-300 font-bold shadow-xs'
-                        : 'border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300'
+                        ? 'bg-[#5671CB] text-white border-[#5671CB] font-bold shadow-[0_0_10px_rgba(86,113,203,0.35)]'
+                        : 'border-zinc-200 dark:border-[#3F3F3F] hover:bg-zinc-100 dark:hover:bg-[#1c1d21] text-zinc-600 dark:text-[#BBBEC8]'
                     }`}
                   >
                     <span className="text-[10px] font-mono leading-none">{p.label.replace(' 字', '')}</span>
-                    <span className="text-[8px] text-gray-400 dark:text-gray-500 mt-0.5 scale-90">
+                    <span className="text-[8px] text-zinc-400 dark:text-[#BBBEC8]/60 mt-0.5 scale-90">
                       {p.desc}
                     </span>
                   </button>
@@ -172,7 +174,7 @@ export const DailyGoalPopover: React.FC<DailyGoalPopoverProps> = ({ isOpen, onCl
           </div>
 
           {/* 自定义输入框 */}
-          <form onSubmit={handleCustomSubmit} className="space-y-2">
+          <form onSubmit={handleCustomSubmit} className="pt-2 border-t border-zinc-100 dark:border-[#3F3F3F]/60 space-y-2">
             <div className="flex items-center gap-1.5">
               <div className="relative flex-1">
                 <input
@@ -182,21 +184,22 @@ export const DailyGoalPopover: React.FC<DailyGoalPopoverProps> = ({ isOpen, onCl
                   value={customValue}
                   onChange={(e) => setCustomValue(e.target.value)}
                   placeholder="自定义字数..."
-                  className="w-full pl-2.5 pr-7 py-1.5 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:ring-1 focus:ring-sky-500 font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  className="w-full pl-2.5 pr-7 py-1.5 text-xs bg-zinc-50 dark:bg-[#0A0B0B] border border-zinc-200 dark:border-[#3F3F3F] rounded-lg outline-none focus:ring-1 focus:ring-[#5671CB] focus:border-[#5671CB] font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none text-zinc-800 dark:text-zinc-100"
                 />
-                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-gray-400 pointer-events-none select-none">
+                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-zinc-400 dark:text-[#BBBEC8]/60 pointer-events-none select-none font-mono">
                   字
                 </span>
               </div>
               <button
                 type="submit"
-                className="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold shadow-xs transition shrink-0"
+                className="px-3 py-1.5 btn-primary rounded-lg text-xs font-semibold shadow-xs transition shrink-0 cursor-pointer"
               >
                 设定
               </button>
             </div>
           </form>
         </motion.div>
+        </>
       )}
     </AnimatePresence>
   );

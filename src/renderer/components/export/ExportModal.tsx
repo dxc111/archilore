@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — 出版物导出弹窗 (Export Modal - Lucide + Motion 物理动画版)
+// Archilore — 出版物导出弹窗 (Export Modal - Lucide + Motion 物理动画版)
 // 支持 EPUB 电子书与 TXT 纯文本一键排版导出与退出弹性过渡
 // ============================================================================
 
@@ -212,7 +212,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
               <button
                 onClick={handleExport}
                 disabled={isExporting}
-                className="px-5 py-1.5 font-semibold text-white bg-sky-600 hover:bg-sky-500 disabled:opacity-50 rounded-lg shadow-sm transition flex items-center gap-1.5"
+                className="btn-studio-primary px-5 py-2 font-semibold disabled:opacity-50 rounded-lg shadow-sm transition flex items-center gap-1.5 cursor-pointer"
               >
                 {isExporting ? (
                   <>

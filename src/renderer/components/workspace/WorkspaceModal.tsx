@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — IP 宇宙 / 工作区管理与创世弹窗 (WorkspaceModal)
+// Archilore — IP 宇宙 / 工作区管理与创世弹窗 (WorkspaceModal)
 // 提供多宇宙平滑切换、新建 IP 世界观母体、主题色定制与系列管理
 // ============================================================================
 
@@ -20,10 +20,13 @@ import {
   FolderSync,
   ExternalLink,
   HardDriveDownload,
+  Pencil,
+  AlertTriangle,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../../stores/workspace.store';
 import { useProjectStore } from '../../stores/project.store';
 import { toast } from 'sonner';
+import { ConfirmPopover } from '../common/ConfirmPopover';
 
 const COLOR_PRESETS = [
   { label: '深空天蓝', value: '#0ea5e9', bg: 'bg-sky-500' },
@@ -48,8 +51,11 @@ export const WorkspaceModal: React.FC = () => {
     activeWorkspaceId,
     isWorkspaceModalOpen,
     setIsWorkspaceModalOpen,
+    editingWorkspaceId,
+    setEditingWorkspaceId,
     setActiveWorkspaceId,
     createWorkspace,
+    updateWorkspace,
     deleteWorkspace,
     getVaultPath,
     setVaultPath,
@@ -64,11 +70,58 @@ export const WorkspaceModal: React.FC = () => {
   const [icon, setIcon] = useState('Sparkles');
   const [vaultPathState, setVaultPathState] = useState('');
 
+  // 宇宙名称与世界观设定编辑状态
+  const [editingWsId, setEditingWsId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [editColor, setEditColor] = useState('#0ea5e9');
+
+  // 就近确认解散宇宙的目标 ID
+  const [confirmDeleteWsId, setConfirmDeleteWsId] = useState<string | null>(null);
+
+  const handleStartEdit = (ws: any, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setEditingWsId(ws.id);
+    setEditName(ws.name);
+    setEditDescription(ws.description || '');
+    setEditColor(ws.color || '#0ea5e9');
+  };
+
+  const handleCancelEdit = () => {
+    setEditingWsId(null);
+    setEditingWorkspaceId(null);
+  };
+
+  const handleSaveEdit = async (wsId: string, e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!editName.trim()) {
+      toast.error('宇宙名称不能为空');
+      return;
+    }
+    try {
+      await updateWorkspace(wsId, {
+        name: editName.trim(),
+        description: editDescription.trim(),
+        color: editColor,
+      });
+      setEditingWsId(null);
+      setEditingWorkspaceId(null);
+    } catch {
+      // error handled in store
+    }
+  };
+
   useEffect(() => {
     if (activeWorkspaceId && isWorkspaceModalOpen) {
       getVaultPath(activeWorkspaceId).then((p) => setVaultPathState(p));
     }
-  }, [activeWorkspaceId, isWorkspaceModalOpen]);
+    if (isWorkspaceModalOpen && editingWorkspaceId && workspaces.length > 0) {
+      const target = workspaces.find((w) => w.id === editingWorkspaceId);
+      if (target) {
+        handleStartEdit(target);
+      }
+    }
+  }, [activeWorkspaceId, isWorkspaceModalOpen, editingWorkspaceId, workspaces]);
 
   if (!isWorkspaceModalOpen) return null;
 
@@ -102,7 +155,7 @@ export const WorkspaceModal: React.FC = () => {
         {/* 弹窗头部 */}
         <div className="p-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between bg-gray-50/50 dark:bg-gray-800/40">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-xs">
+            <div className="w-8 h-8 rounded-xl bg-zinc-900 dark:bg-zinc-100 flex items-center justify-center text-white dark:text-zinc-900 shadow-xs">
               <Globe className="w-4 h-4" />
             </div>
             <div>
@@ -200,7 +253,7 @@ export const WorkspaceModal: React.FC = () => {
                   <div className="flex items-end">
                     <button
                       type="submit"
-                      className="px-4 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-semibold shadow-xs transition"
+                      className="btn-studio-primary px-4 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition cursor-pointer"
                     >
                       立项开辟
                     </button>
@@ -211,7 +264,7 @@ export const WorkspaceModal: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsCreating(true)}
-                className="w-full py-2.5 px-3 rounded-2xl border-2 border-dashed border-gray-200 dark:border-gray-700 hover:border-sky-400 dark:hover:border-sky-500 hover:bg-sky-50/50 dark:hover:bg-sky-950/20 text-sky-600 dark:text-sky-400 font-medium text-xs flex items-center justify-center gap-1.5 transition"
+                className="w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-zinc-200 dark:border-zinc-700 hover:border-zinc-900 dark:hover:border-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 text-zinc-700 dark:text-zinc-300 font-medium text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>拓展全新 IP 宇宙母体</span>
@@ -228,6 +281,90 @@ export const WorkspaceModal: React.FC = () => {
             <div className="space-y-1.5">
               {workspaces.map((ws) => {
                 const isActive = ws.id === activeWorkspaceId;
+                const isEditingThis = editingWsId === ws.id;
+
+                if (isEditingThis) {
+                  return (
+                    <form
+                      key={ws.id}
+                      onSubmit={(e) => handleSaveEdit(ws.id, e)}
+                      onClick={(e) => e.stopPropagation()}
+                      className="p-3.5 bg-sky-50/70 dark:bg-sky-950/40 border border-sky-400 dark:border-sky-600 rounded-2xl space-y-2.5 shadow-sm animate-in fade-in"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-xs text-sky-800 dark:text-sky-300 flex items-center gap-1.5">
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>编辑宇宙信息 {ws.isDefault && <span className="text-[10px] text-zinc-500 font-normal">(主创世母体)</span>}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleCancelEdit}
+                          className="text-xs text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                        >
+                          取消
+                        </button>
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-semibold text-zinc-500 mb-1">宇宙名称 *</label>
+                        <input
+                          type="text"
+                          required
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none focus:ring-1 focus:ring-sky-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-semibold text-zinc-500 mb-1">世界观核心基调与设定</label>
+                        <textarea
+                          rows={2}
+                          value={editDescription}
+                          onChange={(e) => setEditDescription(e.target.value)}
+                          placeholder="描述该宇宙不可动摇的物理定律或叙事母题..."
+                          className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none focus:ring-1 focus:ring-sky-500 resize-none"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1">
+                        <div className="flex items-center gap-1.5">
+                          {COLOR_PRESETS.map((c) => (
+                            <button
+                              key={c.value}
+                              type="button"
+                              onClick={() => setEditColor(c.value)}
+                              className={`w-4 h-4 rounded-full ${c.bg} transition flex items-center justify-center ${
+                                editColor === c.value
+                                  ? 'ring-2 ring-offset-1 ring-sky-500 scale-110'
+                                  : 'opacity-80 hover:opacity-100'
+                              }`}
+                            >
+                              {editColor === c.value && <Check className="w-2.5 h-2.5 text-white" />}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={handleCancelEdit}
+                            className="px-2.5 py-1 text-xs text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                          >
+                            取消
+                          </button>
+                          <button
+                            type="submit"
+                            className="btn-studio-primary px-3 py-1 text-xs font-semibold rounded-lg shadow-xs cursor-pointer"
+                          >
+                            保存修改
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  );
+                }
+
                 return (
                   <div
                     key={ws.id}
@@ -267,21 +404,61 @@ export const WorkspaceModal: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0 ml-2">
-                      {!ws.isDefault && (
+                    <div className="flex items-center gap-1.5 shrink-0 ml-2" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={(e) => handleStartEdit(ws, e)}
+                        className="px-2.5 py-1 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-[#5671CB] bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:border-[#5671CB] shadow-2xs transition flex items-center gap-1 cursor-pointer"
+                        title="编辑宇宙名称与世界观设定"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        <span>编辑</span>
+                      </button>
+
+                      {!isActive ? (
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (confirm(`确定要解散 IP 宇宙【${ws.name}】吗？属下作品将归入主宇宙。`)) {
-                              deleteWorkspace(ws.id);
-                            }
-                          }}
-                          className="p-1.5 text-gray-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition opacity-0 group-hover:opacity-100"
-                          title="解散此宇宙空间"
+                          onClick={() => handleSelect(ws.id)}
+                          className="px-2.5 py-1 text-xs font-medium text-white bg-[#5671CB] hover:bg-[#485fb0] rounded-lg shadow-2xs transition cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          切换
                         </button>
+                      ) : null}
+
+                      {!ws.isDefault && (
+                        <div className="relative">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConfirmDeleteWsId(confirmDeleteWsId === ws.id ? null : ws.id);
+                            }}
+                            className={`p-1.5 rounded-lg transition cursor-pointer ${
+                              confirmDeleteWsId === ws.id
+                                ? 'text-rose-600 bg-rose-50 dark:bg-rose-950/40 opacity-100'
+                                : 'text-zinc-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                            }`}
+                            title="解散此宇宙空间"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+
+                          <ConfirmPopover
+                            isOpen={confirmDeleteWsId === ws.id}
+                            onClose={() => setConfirmDeleteWsId(null)}
+                            onConfirm={() => {
+                              setConfirmDeleteWsId(null);
+                              deleteWorkspace(ws.id);
+                            }}
+                            title="确认解散该宇宙？"
+                            description={
+                              <span>
+                                解散宇宙 <span className="font-semibold text-zinc-800 dark:text-zinc-200">【{ws.name}】</span> 后，其属下作品将安全归入主创世宇宙。
+                              </span>
+                            }
+                            confirmText="确认解散"
+                          />
+                        </div>
                       )}
                       {isActive && <Check className="w-4 h-4 text-sky-600 dark:text-sky-400" />}
                     </div>
@@ -327,7 +504,7 @@ export const WorkspaceModal: React.FC = () => {
               <button
                 type="button"
                 onClick={() => syncVault(activeWorkspaceId)}
-                className="px-2.5 py-1 text-xs bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-medium flex items-center gap-1 shadow-xs transition cursor-pointer"
+                className="btn-studio-primary px-3 py-1.5 text-xs rounded-lg font-medium flex items-center gap-1.5 shadow-xs transition cursor-pointer"
               >
                 <HardDriveDownload className="w-3 h-3" />
                 <span>全量镜像同步至磁盘</span>

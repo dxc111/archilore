@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — 筑界欢迎与创世中心 (Welcome Hub)
+// Archilore — 筑界欢迎与创世中心 (Welcome Hub)
 // 沉浸从容的非阻塞工作台着陆页：支持内嵌构思、一键空白新建、历史项目即时继续
 // ============================================================================
 
@@ -22,6 +22,8 @@ import {
   Check,
   AlertCircle,
   Globe,
+  Trash2,
+  Upload,
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
@@ -33,6 +35,7 @@ import {
   findModelMeta,
   type ModelMeta,
 } from '@shared/models';
+import { ArchiloreLogo } from '../common/ArchiloreLogo';
 
 const INSPIRATION_PRESETS = [
   {
@@ -165,10 +168,10 @@ export const WelcomeHub: React.FC = () => {
     try {
       const res = await createProjectWithWizard(prompt.trim(), provider, modelId);
       await loadOutline(res.projectId);
-      showToast(`故事《${res.projectName}》创世完成，已载入工作台！`, 'success');
+      showToast(`故事《${res.projectName}》创建完成，已载入工作台！`, 'success');
     } catch (err) {
       showToast(
-        `创世生成失败: ${err instanceof Error ? err.message : String(err)}`,
+        `故事生成失败: ${err instanceof Error ? err.message : String(err)}`,
         'error'
       );
     } finally {
@@ -200,68 +203,65 @@ export const WelcomeHub: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 h-full overflow-y-auto bg-gradient-to-b from-gray-50/70 via-gray-50/30 to-white dark:from-gray-950 dark:via-gray-900/60 dark:to-gray-900 p-8 flex flex-col justify-between selection:bg-sky-500/20">
-      <div className="max-w-4xl w-full mx-auto space-y-8 my-auto py-6">
+    <div className="flex-1 h-full overflow-y-auto bg-[#FAFAFA] dark:bg-[#121214] px-4 py-3 sm:px-8 sm:py-4 flex flex-col justify-between selection:bg-[#5671CB]/20 selection:text-current">
+      <div className="max-w-4xl w-full mx-auto my-auto py-1 space-y-3 sm:space-y-3.5">
         {/* 顶部 Hero 欢迎与品牌介绍 */}
         <motion.div
-          initial={{ opacity: 0, y: 12 }}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3 }}
-          className="text-center space-y-3"
+          transition={{ duration: 0.25 }}
+          className="text-center space-y-1.5"
         >
-          <div className="inline-flex items-center justify-center p-3 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700/80 rounded-2xl shadow-md shadow-sky-500/5 mb-1">
-            <Building2 className="w-8 h-8 text-sky-600 dark:text-sky-400" />
+          <div className="inline-flex items-center justify-center p-2 bg-white dark:bg-[#18181B] border border-zinc-200/80 dark:border-zinc-800 rounded-xl shadow-2xs mb-0.5">
+            <ArchiloreLogo size={24} variant="brand" />
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-gray-900 dark:text-gray-100 flex items-center justify-center gap-2">
-            <span>筑界 (ArchiLore)</span>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950 text-sky-600 dark:text-sky-400 font-medium">
-              v0.1.0
-            </span>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100 flex items-center justify-center gap-2">
+            <span>筑界 (Archilore)</span>
           </h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 max-w-xl mx-auto leading-relaxed">
-            个人创作者的「全模态 IP 创世工坊」。以 Pi Agent 为微内核，集世界观构筑、长文伴写推演与出版级排版于一体。
+          <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-lg mx-auto leading-normal">
+            专为小说与故事创作者打造的沉浸式工作台。理清人物与情节大纲，让灵感随笔流淌。
           </p>
-          <div className="pt-1">
+          <div className="pt-0.5">
             <button
               onClick={() => setIsWorkspaceModalOpen(true)}
-              className="inline-flex items-center gap-2 px-3 py-1 bg-white/90 dark:bg-gray-800/90 hover:bg-sky-50 dark:hover:bg-sky-950/40 border border-gray-200 dark:border-gray-700/80 hover:border-sky-400 rounded-full shadow-xs text-xs transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-white dark:bg-[#18181B] hover:bg-zinc-50 dark:hover:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 rounded-full shadow-2xs text-[11px] transition cursor-pointer text-zinc-600 dark:text-zinc-300"
             >
               <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: activeWorkspace?.color || '#0ea5e9' }}
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: activeWorkspace?.color || '#5671CB' }}
               />
-              <span className="text-gray-500 dark:text-gray-400">当前归属宇宙：</span>
-              <span className="font-bold text-gray-800 dark:text-gray-100">{activeWorkspace?.name || '主创世宇宙'}</span>
-              <span className="text-sky-600 dark:text-sky-400 font-medium text-[11px] ml-0.5">
-                切换 / 开辟 ➔
+              <span className="text-zinc-400 dark:text-zinc-500">当前宇宙空间：</span>
+              <span className="font-semibold text-zinc-800 dark:text-zinc-200">{activeWorkspace?.name || '默认宇宙'}</span>
+              <span className="text-zinc-400 dark:text-zinc-500 text-[10px] ml-0.5">
+                切换 ▾
               </span>
             </button>
           </div>
         </motion.div>
 
-        {/* 核心功能区：原生一句话创世输入卡片 */}
+        {/* 核心功能区：故事灵感起草卡片 */}
         <motion.div
-          initial={{ opacity: 0, y: 14 }}
+          initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, delay: 0.05 }}
-          className="bg-white dark:bg-gray-900/90 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-xl shadow-gray-200/40 dark:shadow-none p-5 sm:p-6 space-y-4"
+          transition={{ duration: 0.3, delay: 0.05 }}
+          className="bg-white dark:bg-[#18181B] border border-zinc-200/80 dark:border-zinc-800 rounded-xl shadow-xs p-3.5 sm:p-4 space-y-2.5"
         >
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-sky-500 animate-pulse" />
-              <h2 className="text-sm font-bold text-gray-800 dark:text-gray-200">
-                一句话创世灵感框
+            <div className="flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[#5671CB]" />
+              <h2 className="text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                从灵感开启新故事
               </h2>
             </div>
-            <span className="text-[11px] text-gray-400 hidden sm:inline">
-              输入脑洞梗概，Pi Agent 30秒解构世界观公理、主要人物与主线大纲
+            <span className="text-[11px] text-zinc-400 dark:text-zinc-500 hidden sm:inline">
+              输入脑洞梗概，自动为你梳理故事背景、人物卡片与多幕大纲
             </span>
           </div>
 
           {/* 梗概输入框 */}
           <div className="relative">
             <textarea
-              rows={3}
+              rows={2}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               onKeyDown={(e) => {
@@ -271,16 +271,16 @@ export const WelcomeHub: React.FC = () => {
                 }
               }}
               disabled={isGenerating}
-              placeholder="在此写下一句话故事构思，例如：赛博朋克九龙城寨，一名能听见电路低语的仿生人针灸医师..."
-              className="w-full px-4 py-3 text-sm bg-gray-50/70 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700/80 rounded-xl focus:ring-2 focus:ring-sky-500/40 focus:border-sky-500 focus:outline-none transition resize-none text-gray-800 dark:text-gray-100 placeholder-gray-400"
+              placeholder="在此写下一句话故事构思，例如：赛博朋克九龙城寨，一名能听见电路低语的针灸医师在黑市卷入纠纷..."
+              className="w-full px-3 py-2 text-xs sm:text-sm bg-zinc-50/60 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-lg focus:ring-1 focus:ring-[#5671CB] focus:border-[#5671CB] focus:bg-white dark:focus:bg-[#18181B] focus:outline-none transition resize-none text-zinc-800 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 leading-relaxed"
             />
           </div>
 
           {/* 快速灵感标签 */}
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            <span className="text-[11px] font-medium text-gray-400 flex items-center gap-1">
-              <Compass className="w-3 h-3 text-gray-400" />
-              <span>灵感起点:</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-zinc-400 dark:text-zinc-500 flex items-center gap-1 mr-0.5 shrink-0">
+              <Compass className="w-3 h-3 text-zinc-400" />
+              <span>灵感参考:</span>
             </span>
             {INSPIRATION_PRESETS.map((chip, idx) => (
               <button
@@ -288,37 +288,37 @@ export const WelcomeHub: React.FC = () => {
                 type="button"
                 onClick={() => setPrompt(chip.prompt)}
                 disabled={isGenerating}
-                className="px-2.5 py-1 text-xs bg-gray-100 hover:bg-sky-50 hover:text-sky-600 dark:bg-gray-800 dark:hover:bg-gray-700/70 text-gray-600 dark:text-gray-300 rounded-lg transition border border-transparent hover:border-sky-200 dark:hover:border-sky-800/60 flex items-center gap-1"
+                className="px-2 py-0.5 text-[11px] bg-zinc-100/70 hover:bg-zinc-200/80 dark:bg-zinc-800/70 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-md transition border border-transparent flex items-center gap-1 cursor-pointer shrink-0"
               >
-                <span>{chip.title}</span>
-                <span className="text-[10px] text-gray-400 font-normal">({chip.tag})</span>
+                <span className="font-medium">{chip.title}</span>
+                <span className="text-[10px] text-zinc-400 dark:text-zinc-500">· {chip.tag}</span>
               </button>
             ))}
           </div>
 
           {/* 底部模型选择栏与生成按钮 */}
-          <div className="pt-2 border-t border-gray-100 dark:border-gray-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <select
                 value={provider}
                 onChange={(e) => handleProviderChange(e.target.value)}
                 disabled={isGenerating}
-                className="px-2.5 py-1.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none font-medium text-gray-700 dark:text-gray-300"
+                className="px-2 py-1 bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700/80 rounded-md outline-none text-zinc-700 dark:text-zinc-300 text-xs focus:border-[#5671CB]"
               >
-                <option value="zai-coding-cn">智谱 GLM Coding Plan (专享端点)</option>
-                <option value="deepseek">DeepSeek (官方端点)</option>
-                <option value="openai">OpenAI (官方端点)</option>
-                <option value="google">Google Gemini (官方端点)</option>
-                <option value="anthropic">Anthropic Claude (官方端点)</option>
-                <option value="openrouter">OpenRouter (多模型网关)</option>
-                <option value="zai">Z.AI Coding (国际端点)</option>
+                <option value="zai-coding-cn">智谱 GLM Coding Plan</option>
+                <option value="deepseek">DeepSeek</option>
+                <option value="openai">OpenAI</option>
+                <option value="google">Google Gemini</option>
+                <option value="anthropic">Anthropic Claude</option>
+                <option value="openrouter">OpenRouter</option>
+                <option value="zai">Z.AI Coding</option>
               </select>
 
               <select
                 value={modelId}
                 onChange={(e) => setModelId(e.target.value)}
                 disabled={isGenerating}
-                className="px-2.5 py-1.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none font-medium text-gray-700 dark:text-gray-300 max-w-[200px] truncate"
+                className="px-2 py-1 bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700/80 rounded-md outline-none text-zinc-700 dark:text-zinc-300 text-xs max-w-[170px] truncate focus:border-[#5671CB]"
               >
                 {models.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -329,17 +329,17 @@ export const WelcomeHub: React.FC = () => {
 
               {/* 密钥状态提示与快捷配置按钮 */}
               {hasKey ? (
-                <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium px-2 py-1 bg-emerald-50 dark:bg-emerald-950/40 rounded-lg">
+                <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium px-1.5 py-0.5 bg-emerald-50 dark:bg-emerald-950/30 rounded">
                   <Check className="w-3 h-3" />
-                  <span>已就绪</span>
+                  <span>已配置</span>
                 </span>
               ) : (
                 <button
                   onClick={() => setIsSettingsOpen(true)}
-                  className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400 hover:underline px-2 py-1 bg-amber-50 dark:bg-amber-950/40 rounded-lg transition"
+                  className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400 hover:underline px-1.5 py-0.5 bg-amber-50 dark:bg-amber-950/30 rounded transition"
                 >
                   <Key className="w-3 h-3 text-amber-500" />
-                  <span>未配置 Key · 点击前往</span>
+                  <span>设置 API Key</span>
                 </button>
               )}
             </div>
@@ -347,17 +347,17 @@ export const WelcomeHub: React.FC = () => {
             <button
               onClick={handleWizardSubmit}
               disabled={isGenerating || !prompt.trim()}
-              className="px-5 py-2 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-semibold text-xs rounded-xl shadow-md shadow-sky-500/20 transition flex items-center justify-center gap-2 shrink-0"
+              className="btn-primary px-4 py-1.5 disabled:opacity-50 font-medium text-xs rounded-lg shadow-2xs transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
             >
               {isGenerating ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>推演中...</span>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>构思中...</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>开始创世 (⌘+Enter)</span>
+                  <span>开始构思故事</span>
                 </>
               )}
             </button>
@@ -368,116 +368,172 @@ export const WelcomeHub: React.FC = () => {
             <motion.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
-              className="p-3 bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 rounded-xl text-xs text-sky-800 dark:text-sky-300 flex items-center gap-2 animate-pulse"
+              className="p-2.5 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-700 dark:text-zinc-300 flex items-center gap-2"
             >
-              <Loader2 className="w-4 h-4 animate-spin text-sky-500 shrink-0" />
-              <span>{loadingStep || 'Pi Agent 正在编织故事结构...'}</span>
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#5671CB] shrink-0" />
+              <span>{loadingStep || '写作助手正在为你构思故事骨架...'}</span>
             </motion.div>
           )}
         </motion.div>
 
-        {/* 快捷创作模式卡片阵列 */}
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.1 }}
-          className="grid grid-cols-1 md:grid-cols-3 gap-4"
-        >
-          <div
-            onClick={() => handleCreateBlank('未命名长篇', 'novel')}
-            className="group p-4 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:border-sky-400 dark:hover:border-sky-600 rounded-2xl cursor-pointer transition shadow-xs hover:shadow-md space-y-2"
-          >
-            <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center group-hover:scale-105 transition-transform">
-              <FileText className="w-5 h-5" />
-            </div>
-            <h3 className="font-bold text-sm text-gray-800 dark:text-gray-200 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition">
-              空白长篇小说
-            </h3>
-            <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
-              跳过 AI 生成，直接建立空白卷与第一章，进入沉浸纯净自由写作。
-            </p>
-          </div>
-
-          <div
-            onClick={() => handleCreateBlank('未命名剧本', 'screenplay')}
-            className="group p-4 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:border-purple-400 dark:hover:border-purple-600 rounded-2xl cursor-pointer transition shadow-xs hover:shadow-md space-y-2"
-          >
-            <div className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center group-hover:scale-105 transition-transform">
-              <Clapperboard className="w-5 h-5" />
-            </div>
-            <h3 className="font-bold text-sm text-gray-800 dark:text-gray-200 group-hover:text-purple-600 dark:group-hover:text-purple-400 transition">
-              影视剧本工程
-            </h3>
-            <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
-              标准戏剧与分场格式，专为剧作者优化的场面提示与对白排版。
-            </p>
-          </div>
-
-          <div
-            onClick={() => setIsSettingsOpen(true)}
-            className="group p-4 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:border-emerald-400 dark:hover:border-emerald-600 rounded-2xl cursor-pointer transition shadow-xs hover:shadow-md space-y-2"
-          >
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center group-hover:scale-105 transition-transform">
-              <Key className="w-5 h-5" />
-            </div>
-            <h3 className="font-bold text-sm text-gray-800 dark:text-gray-200 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition">
-              BYOK 密钥配置
-            </h3>
-            <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
-              安全硬件钥匙串加密存储，支持智谱 Coding Plan、DeepSeek、OpenAI。
-            </p>
-          </div>
-        </motion.div>
-
-        {/* 历史作品列表 (若存在已建项目) */}
+        {/* 历史作品列表 (若存在已建项目，清晰呈现，避免深埋在下方) */}
         {projects.length > 0 && (
           <motion.div
-            initial={{ opacity: 0, y: 16 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.15 }}
-            className="space-y-2.5"
+            transition={{ duration: 0.3, delay: 0.08 }}
+            className="space-y-1.5"
           >
-            <div className="flex items-center justify-between text-xs text-gray-500">
+            <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400 px-0.5">
               <span className="font-semibold flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5" />
-                <span>最近作品库 ({projects.length})</span>
+                <Clock className="w-3.5 h-3.5 text-zinc-400" />
+                <span>继续最近写作 ({projects.length})</span>
               </span>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => useProjectStore.getState().setIsImportModalOpen(true)}
+                  className="text-zinc-500 hover:text-[#5671CB] dark:hover:text-[#8fa2eb] transition flex items-center gap-1 cursor-pointer text-xs"
+                >
+                  <Upload className="w-3 h-3" />
+                  <span>导入 TXT</span>
+                </button>
+                <button
+                  onClick={() => useProjectStore.getState().setIsRecycleBinModalOpen(true)}
+                  className="text-zinc-400 hover:text-rose-600 transition flex items-center gap-1 cursor-pointer text-xs"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>回收站</span>
+                </button>
+              </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-56 overflow-y-auto pr-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto pr-0.5">
               {projects.map((p) => (
                 <div
                   key={p.id}
                   onClick={() => handleOpenProject(p.id)}
-                  className="p-3 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:border-sky-300 dark:hover:border-sky-700 rounded-xl cursor-pointer transition flex items-center justify-between group"
+                  className="p-2.5 px-3 bg-white dark:bg-[#18181B] border border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 rounded-xl cursor-pointer transition flex items-center justify-between group shadow-2xs hover:shadow-xs"
                 >
-                  <div className="truncate mr-2">
-                    <div className="font-bold text-xs text-gray-800 dark:text-gray-200 truncate group-hover:text-sky-600 dark:group-hover:text-sky-400 transition">
+                  <div className="truncate mr-2 flex-1">
+                    <div className="font-semibold text-xs text-zinc-800 dark:text-zinc-200 truncate group-hover:text-[#5671CB] transition">
                       {p.name}
                     </div>
-                    <div className="text-[10px] text-gray-400 truncate mt-0.5">
-                      {p.description || '暂无梗概'}
+                    <div className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate mt-0.5">
+                      {p.description || '暂无梗概描述'}
                     </div>
                   </div>
-                  <button className="text-[11px] font-medium text-sky-600 dark:text-sky-400 shrink-0 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <span>打开</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        try {
+                          await useProjectStore.getState().trashProject(p.id);
+                          showToast(`作品【${p.name}】已移入回收站`, 'success');
+                        } catch {
+                          showToast('移入回收站失败', 'error');
+                        }
+                      }}
+                      className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-rose-600 transition cursor-pointer"
+                      title="移入回收站"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="text-xs font-medium text-[#5671CB] shrink-0 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <span>进入</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </span>
+                  </div>
                 </div>
               ))}
             </div>
           </motion.div>
         )}
+
+        {/* 快捷创作模式卡片阵列 */}
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, delay: 0.1 }}
+          className="grid grid-cols-2 sm:grid-cols-4 gap-2.5"
+        >
+          <div
+            onClick={() => useProjectStore.getState().setIsNewProjectModalOpen(true)}
+            className="group p-2.5 sm:p-3 bg-white dark:bg-[#18181B] border border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 rounded-xl cursor-pointer transition shadow-2xs hover:shadow-xs flex items-center gap-2.5 text-left"
+          >
+            <div className="w-7 h-7 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[#5671CB] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Plus className="w-3.5 h-3.5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h3 className="font-semibold text-xs text-zinc-800 dark:text-zinc-200 group-hover:text-[#5671CB] transition truncate">
+                新建作品工坊
+              </h3>
+              <p className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate mt-0.5">
+                长篇小说与剧本
+              </p>
+            </div>
+          </div>
+
+          <div
+            onClick={() => useProjectStore.getState().setIsImportModalOpen(true)}
+            className="group p-2.5 sm:p-3 bg-white dark:bg-[#18181B] border border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 rounded-xl cursor-pointer transition shadow-2xs hover:shadow-xs flex items-center gap-2.5 text-left"
+          >
+            <div className="w-7 h-7 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[#5671CB] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Upload className="w-3.5 h-3.5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h3 className="font-semibold text-xs text-zinc-800 dark:text-zinc-200 group-hover:text-[#5671CB] transition truncate">
+                导入已有作品
+              </h3>
+              <p className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate mt-0.5">
+                本地 TXT / Markdown
+              </p>
+            </div>
+          </div>
+
+          <div
+            onClick={() => useProjectStore.getState().setIsWizardOpen(true)}
+            className="group p-2.5 sm:p-3 bg-white dark:bg-[#18181B] border border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 rounded-xl cursor-pointer transition shadow-2xs hover:shadow-xs flex items-center gap-2.5 text-left"
+          >
+            <div className="w-7 h-7 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[#5671CB] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Sparkles className="w-3.5 h-3.5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h3 className="font-semibold text-xs text-zinc-800 dark:text-zinc-200 group-hover:text-[#5671CB] transition truncate">
+                灵感故事向导
+              </h3>
+              <p className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate mt-0.5">
+                自动构建设定大纲
+              </p>
+            </div>
+          </div>
+
+          <div
+            onClick={() => setIsSettingsOpen(true)}
+            className="group p-2.5 sm:p-3 bg-white dark:bg-[#18181B] border border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 rounded-xl cursor-pointer transition shadow-2xs hover:shadow-xs flex items-center gap-2.5 text-left"
+          >
+            <div className="w-7 h-7 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[#5671CB] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Key className="w-3.5 h-3.5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h3 className="font-semibold text-xs text-zinc-800 dark:text-zinc-200 group-hover:text-[#5671CB] transition truncate">
+                设置与 API 密钥
+              </h3>
+              <p className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate mt-0.5">
+                管理模型 Key 与端点
+              </p>
+            </div>
+          </div>
+        </motion.div>
       </div>
 
       {/* 底部快捷键提示 */}
-      <div className="text-center text-[11px] text-gray-400 space-x-4 py-2 border-t border-gray-200/50 dark:border-gray-800/50">
-        <span>⌘K 全局指令面板</span>
+      <div className="text-center text-[11px] text-zinc-400 dark:text-zinc-500 space-x-3 py-1 shrink-0">
+        <span>⌘K 快捷指令</span>
         <span>·</span>
-        <span>⌘\ 极简专注模式</span>
+        <span>⌘\ 沉浸专注</span>
         <span>·</span>
-        <span>⌘+Shift+L 大纲侧边栏</span>
+        <span>⌘+Shift+L 目录大纲</span>
         <span>·</span>
-        <span>⌘+Shift+R 伴写助手</span>
+        <span>⌘+Shift+R 写作助手</span>
       </div>
     </div>
   );

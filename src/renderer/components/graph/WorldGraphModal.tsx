@@ -1,9 +1,9 @@
 // ============================================================================
-// ArchiLore — 世界观与实体关系图谱画布 (World & Character Graph Canvas)
+// Archilore — 世界观与实体关系图谱画布 (World & Character Graph Canvas)
 // 基于 reactflow 构建，直观呈现人物阵营羁绊、世界观法则公理约束与视觉锚点
 // ============================================================================
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import ReactFlow, {
   Background,
   Controls,
@@ -161,10 +161,43 @@ const nodeTypes = {
   axiomNode: AxiomNodeComponent,
 };
 
+interface ProjectRelation {
+  id: string;
+  sourceId: string;
+  targetId: string;
+  type: string;
+  description?: string;
+  affinity?: number;
+  strength?: number;
+}
+
 export const WorldGraphModal: React.FC = () => {
   const { isGraphModalOpen, setIsGraphModalOpen } = useUIStore();
   const { currentProject, characters } = useProjectStore();
   const { insertTextToEditor } = useEditorStore();
+
+  const [relations, setRelations] = useState<ProjectRelation[]>([]);
+
+  // 加载项目真实人物关系与知识图谱连线
+  useEffect(() => {
+    if (!isGraphModalOpen || !currentProject?.id) return;
+    let isMounted = true;
+
+    window.api?.relationship
+      ?.list(currentProject.id)
+      .then((data) => {
+        if (isMounted && Array.isArray(data)) {
+          setRelations(data);
+        }
+      })
+      .catch((err) => {
+        console.warn('[WorldGraphModal] Failed to load project relations:', err);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isGraphModalOpen, currentProject?.id]);
 
   // Escape 键快速关闭
   useEffect(() => {
@@ -189,7 +222,7 @@ export const WorldGraphModal: React.FC = () => {
     showToast(`已引用公理【${title}】至正文`, 'success');
   };
 
-  // 生成初始节点与连线拓扑
+  // 生成真实节点与连线拓扑
   const { initialNodes, initialEdges } = useMemo(() => {
     const nodes: Node[] = [];
     const edges: Edge[] = [];
@@ -229,35 +262,100 @@ export const WorldGraphModal: React.FC = () => {
       });
     });
 
-    // 3. 构建语义关联连线
-    if (characters.length >= 2) {
-      edges.push({
-        id: `rel-${characters[0].id}-${characters[1].id}`,
-        source: `char-${characters[0].id}`,
-        target: `char-${characters[1].id}`,
-        label: '命运羁绊 / 核心冲突',
-        animated: true,
-        style: { stroke: '#0284c7', strokeWidth: 2 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: '#0284c7' },
-      });
-    }
+    // 3. 构建语义关联连线（基于实际存储的关系与角色公理约束，拒绝假数据）
+    const characterMap = new Map(characters.map((c) => [c.id, c]));
+    const axiomMap = new Map(axioms.map((a) => [a.id, a]));
 
-    if (characters.length > 0 && axioms.length > 0) {
-      edges.push({
-        id: `bind-${characters[0].id}-${axioms[0].id}`,
-        source: `char-${characters[0].id}`,
-        target: `axiom-${axioms[0].id}`,
-        label: '受绝对公理约束',
-        style: { stroke: '#d97706', strokeDasharray: '5,5', strokeWidth: 1.5 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: '#d97706' },
-      });
-    }
+    // (1) 来自数据库存储的真实关系 (relationships / knowledge_relations)
+    relations.forEach((rel) => {
+      const sourceIsChar = characterMap.has(rel.sourceId);
+      const targetIsChar = characterMap.has(rel.targetId);
+      const sourceIsAxiom = axiomMap.has(rel.sourceId);
+      const targetIsAxiom = axiomMap.has(rel.targetId);
+
+      const sourceNodeId = sourceIsChar
+        ? `char-${rel.sourceId}`
+        : sourceIsAxiom
+        ? `axiom-${rel.sourceId}`
+        : null;
+      const targetNodeId = targetIsChar
+        ? `char-${rel.targetId}`
+        : targetIsAxiom
+        ? `axiom-${rel.targetId}`
+        : null;
+
+      if (sourceNodeId && targetNodeId) {
+        const isCharToChar = sourceIsChar && targetIsChar;
+        const edgeLabel =
+          rel.description?.trim() ||
+          rel.type ||
+          (isCharToChar ? '人物关系' : '法则绑定');
+
+        edges.push({
+          id: `rel-${rel.id}`,
+          source: sourceNodeId,
+          target: targetNodeId,
+          label: edgeLabel,
+          animated: isCharToChar,
+          style: isCharToChar
+            ? { stroke: '#0284c7', strokeWidth: 2 }
+            : { stroke: '#d97706', strokeDasharray: '5,5', strokeWidth: 1.5 },
+          markerEnd: {
+            type: MarkerType.ArrowClosed,
+            color: isCharToChar ? '#0284c7' : '#d97706',
+          },
+        });
+      }
+    });
+
+    // (2) 来自角色的真实世界观法则约束绑定 (character.constraints)
+    characters.forEach((char) => {
+      if (Array.isArray(char.constraints)) {
+        char.constraints.forEach((constraint) => {
+          if (!constraint) return;
+          const matchedAxiom = axioms.find(
+            (ax) =>
+              ax.id === constraint ||
+              ax.title === constraint ||
+              (constraint.length >= 2 && ax.title.includes(constraint))
+          );
+          if (matchedAxiom) {
+            const edgeId = `char-axiom-${char.id}-${matchedAxiom.id}`;
+            if (
+              !edges.some(
+                (e) =>
+                  e.id === edgeId ||
+                  (e.source === `char-${char.id}` && e.target === `axiom-${matchedAxiom.id}`)
+              )
+            ) {
+              edges.push({
+                id: edgeId,
+                source: `char-${char.id}`,
+                target: `axiom-${matchedAxiom.id}`,
+                label: '受公理约束',
+                style: { stroke: '#d97706', strokeDasharray: '5,5', strokeWidth: 1.5 },
+                markerEnd: { type: MarkerType.ArrowClosed, color: '#d97706' },
+              });
+            }
+          }
+        });
+      }
+    });
 
     return { initialNodes: nodes, initialEdges: edges };
-  }, [characters, currentProject?.axioms]);
+  }, [characters, currentProject?.axioms, relations]);
 
-  const [nodes, , onNodesChange] = useNodesState(initialNodes);
-  const [edges, , onEdgesChange] = useEdgesState(initialEdges);
+  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
+  const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
+
+  // 确保数据异步载入或变更后画布及时刷新
+  useEffect(() => {
+    setNodes(initialNodes);
+  }, [initialNodes, setNodes]);
+
+  useEffect(() => {
+    setEdges(initialEdges);
+  }, [initialEdges, setEdges]);
 
   return (
     <AnimatePresence>
@@ -287,6 +385,9 @@ export const WorldGraphModal: React.FC = () => {
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-300 font-mono">
                       L1 实体图谱
                     </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300 font-mono">
+                      {edges.length} 条关联
+                    </span>
                   </h2>
                   <p className="text-[11px] text-gray-500">
                     可视化查看【{currentProject?.name || '当前作品'}】的人物羁绊、阵营与 L0 世界观法则约束网络
@@ -295,6 +396,11 @@ export const WorldGraphModal: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-2">
+                {edges.length === 0 && characters.length > 0 && (
+                  <div className="text-[11px] text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-3 py-1.5 rounded-xl border border-amber-200 dark:border-amber-800 flex items-center gap-1.5">
+                    <span>提示：当前作品尚未录入角色关系或公理绑定</span>
+                  </div>
+                )}
                 <div className="text-[11px] text-gray-400 bg-gray-100 dark:bg-gray-800 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 flex items-center gap-2">
                   <span>拖拽节点移动位置</span>
                   <span>·</span>

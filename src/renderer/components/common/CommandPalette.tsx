@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — 全局命令面板组件 (Raycast / Linear 风格 Command Palette)
+// Archilore — 全局命令面板组件 (Raycast / Linear 风格 Command Palette)
 // 基于 cmdk 构建，支持章节直达、角色/公理搜索、AI动作触发与全局偏好切换
 // ============================================================================
 
@@ -372,7 +372,7 @@ export const CommandPalette: React.FC = () => {
                   </span>
                 </div>
                 <div className="font-mono text-[10px] text-sky-600 dark:text-sky-400">
-                  ArchiLore Command Palette
+                  Archilore Command Palette
                 </div>
               </div>
             </Command>
