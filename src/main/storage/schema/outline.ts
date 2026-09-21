@@ -23,12 +23,14 @@ export const outlineNodes = sqliteTable(
     timeline: text('timeline'),
     tags: text('tags').notNull().default('[]'),
     notes: text('notes').notNull().default(''),
+    deletedAt: text('deleted_at'),
     createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
     updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
   },
   (table) => [
     index('idx_outline_project').on(table.projectId),
     index('idx_outline_parent').on(table.parentId),
+    index('idx_outline_deleted').on(table.deletedAt),
   ]
 );
 

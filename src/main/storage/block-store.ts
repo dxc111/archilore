@@ -1,10 +1,10 @@
 // ============================================================================
-// ArchiLore — Block 分块文件存储引擎
+// Archilore — Block 分块文件存储引擎
 // ============================================================================
 
 import { app } from 'electron';
 import { join } from 'path';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync, rmSync } from 'fs';
 import { createHash } from 'crypto';
 import type { ContentBlock } from '@shared/types/index.js';
 
@@ -79,4 +79,38 @@ export function saveBlocks(
     console.error(`Failed to write blocks for node ${nodeId}:`, err);
     return { success: false, totalWordCount: 0, hash: '' };
   }
+}
+
+/**
+ * 删除指定大纲节点的正文 Block 文件
+ */
+export function deleteNodeBlocks(projectId: string, nodeId: string): boolean {
+  const filePath = getNodeBlocksFilePath(projectId, nodeId);
+  if (existsSync(filePath)) {
+    try {
+      unlinkSync(filePath);
+      return true;
+    } catch (err) {
+      console.error(`Failed to delete blocks for node ${nodeId}:`, err);
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * 删除整个项目的正文 Block 物理存储目录
+ */
+export function deleteProjectBlocks(projectId: string): boolean {
+  const projectDir = join(app.getPath('userData'), 'projects', projectId);
+  if (existsSync(projectDir)) {
+    try {
+      rmSync(projectDir, { recursive: true, force: true });
+      return true;
+    } catch (err) {
+      console.error(`Failed to delete blocks directory for project ${projectId}:`, err);
+      return false;
+    }
+  }
+  return true;
 }

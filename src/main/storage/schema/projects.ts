@@ -14,8 +14,12 @@ export const projects = sqliteTable(
     description: text('description').notNull().default(''),
     template: text('template').notNull().default('novel'),
     settings: text('settings').notNull().default('{}'),
+    deletedAt: text('deleted_at'),
     createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
     updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
   },
-  (table) => [index('idx_projects_workspace').on(table.workspaceId)]
+  (table) => [
+    index('idx_projects_workspace').on(table.workspaceId),
+    index('idx_projects_deleted').on(table.deletedAt),
+  ]
 );

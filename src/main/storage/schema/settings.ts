@@ -36,3 +36,10 @@ export const cachedModels = sqliteTable(
     primaryKey({ columns: [table.provider, table.id] }),
   ]
 );
+
+export const appSettings = sqliteTable('app_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
+});
+

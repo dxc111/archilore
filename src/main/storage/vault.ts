@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — 物理磁盘 Vault 存储同步服务 (Local-First Physical Vault)
+// Archilore — 物理磁盘 Vault 存储同步服务 (Local-First Physical Vault)
 // 将 IP 宇宙母体与作品群映射为纯净透明的磁盘文件夹结构（类似 Obsidian Vault）
 // 兼容 Git 版本控制与 iCloud / 坚果云 / WebDAV 同步
 // ============================================================================
@@ -7,7 +7,8 @@
 import { app, shell, dialog } from 'electron';
 import { join } from 'path';
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
-import { getDatabase } from './database.js';
+import { eq, and, ne, asc, sql, isNull } from 'drizzle-orm';
+import { getDrizzleDb, schema } from './database.js';
 import { loadBlocks } from './block-store.js';
 
 function sanitizeFilename(name: string): string {
@@ -19,10 +20,11 @@ function sanitizeFilename(name: string): string {
  * 若尚未指定，则默认存放在 `<userData>/vaults/{workspaceId}`。
  */
 export function getVaultPath(workspaceId: string): string {
-  const db = getDatabase();
-  const row = db
-    .prepare('SELECT vault_path as vaultPath FROM workspaces WHERE id = ?')
-    .get(workspaceId) as { vaultPath?: string } | undefined;
+  const drizzleDb = getDrizzleDb();
+  const row = drizzleDb.query.workspaces.findFirst({
+    where: eq(schema.workspaces.id, workspaceId),
+    columns: { vaultPath: true },
+  }).sync();
 
   if (row?.vaultPath && row.vaultPath.trim().length > 0) {
     return row.vaultPath.trim();
@@ -39,14 +41,16 @@ export function getVaultPath(workspaceId: string): string {
  * 设置指定 IP 宇宙的物理 Vault 目录路径。
  */
 export function setVaultPath(workspaceId: string, customPath: string): void {
-  const db = getDatabase();
+  const drizzleDb = getDrizzleDb();
   const normalized = customPath.trim();
   if (!existsSync(normalized)) {
     mkdirSync(normalized, { recursive: true });
   }
-  db.prepare(
-    'UPDATE workspaces SET vault_path = ?, updated_at = datetime("now") WHERE id = ?'
-  ).run(normalized, workspaceId);
+  drizzleDb
+    .update(schema.workspaces)
+    .set({ vaultPath: normalized, updatedAt: sql`(datetime('now'))` })
+    .where(eq(schema.workspaces.id, workspaceId))
+    .run();
 }
 
 /**
@@ -88,7 +92,7 @@ export async function revealVault(workspaceId: string): Promise<string> {
 export async function syncWorkspaceToVault(
   workspaceId: string
 ): Promise<{ success: boolean; path: string; filesCount: number }> {
-  const db = getDatabase();
+  const drizzleDb = getDrizzleDb();
   const vaultDir = getVaultPath(workspaceId);
 
   if (!existsSync(vaultDir)) {
@@ -98,30 +102,43 @@ export async function syncWorkspaceToVault(
   let filesWritten = 0;
 
   // 1. 查询宇宙信息及宇宙级公理和角色
-  const workspace = db
-    .prepare('SELECT * FROM workspaces WHERE id = ?')
-    .get(workspaceId) as any;
+  const workspace = await drizzleDb.query.workspaces.findFirst({
+    where: eq(schema.workspaces.id, workspaceId),
+  });
   if (!workspace) {
     throw new Error(`找不到 ID 为 ${workspaceId} 的 IP 宇宙`);
   }
 
-  const universeAxioms = db
-    .prepare(
-      'SELECT id, title, content, category, enabled, sort_order as sortOrder, created_at as createdAt FROM axioms WHERE workspace_id = ? AND scope = "universe"'
-    )
-    .all(workspaceId);
+  const universeAxioms = await drizzleDb.query.axioms.findMany({
+    where: and(
+      eq(schema.axioms.workspaceId, workspaceId),
+      eq(schema.axioms.scope, 'universe')
+    ),
+    columns: {
+      id: true,
+      title: true,
+      content: true,
+      category: true,
+      enabled: true,
+      sortOrder: true,
+      createdAt: true,
+    },
+  });
 
-  const universeCharacters = db
-    .prepare('SELECT * FROM characters WHERE workspace_id = ? AND scope = "universe"')
-    .all(workspaceId)
-    .map((c: any) => ({
-      ...c,
-      aliases: JSON.parse(c.aliases || '[]'),
-      personality: JSON.parse(c.personality || '[]'),
-      weaknesses: JSON.parse(c.weaknesses || '[]'),
-      abilities: JSON.parse(c.abilities || '[]'),
-      constraints: JSON.parse(c.constraints || '[]'),
-    }));
+  const rawUniverseCharacters = await drizzleDb.query.characters.findMany({
+    where: and(
+      eq(schema.characters.workspaceId, workspaceId),
+      eq(schema.characters.scope, 'universe')
+    ),
+  });
+  const universeCharacters = rawUniverseCharacters.map((c) => ({
+    ...c,
+    aliases: JSON.parse(c.aliases || '[]'),
+    personality: JSON.parse(c.personality || '[]'),
+    weaknesses: JSON.parse(c.weaknesses || '[]'),
+    abilities: JSON.parse(c.abilities || '[]'),
+    constraints: JSON.parse(c.constraints || '[]'),
+  }));
 
   const universeMeta = {
     id: workspace.id,
@@ -142,9 +159,12 @@ export async function syncWorkspaceToVault(
   filesWritten++;
 
   // 2. 导出宇宙下所有项目
-  const projects = db
-    .prepare('SELECT * FROM projects WHERE workspace_id = ?')
-    .all(workspaceId) as any[];
+  const projects = await drizzleDb.query.projects.findMany({
+    where: and(
+      eq(schema.projects.workspaceId, workspaceId),
+      isNull(schema.projects.deletedAt)
+    ),
+  });
 
   for (const proj of projects) {
     const projDirName = sanitizeFilename(proj.name);
@@ -160,8 +180,8 @@ export async function syncWorkspaceToVault(
       description: proj.description,
       template: proj.template,
       settings: JSON.parse(proj.settings || '{}'),
-      createdAt: proj.created_at,
-      updatedAt: proj.updated_at,
+      createdAt: proj.createdAt,
+      updatedAt: proj.updatedAt,
     };
     writeFileSync(
       join(projPath, 'project.json'),
@@ -171,11 +191,18 @@ export async function syncWorkspaceToVault(
     filesWritten++;
 
     // 写入作品专有公理 axioms.md
-    const projectAxioms = db
-      .prepare(
-        'SELECT title, content, category FROM axioms WHERE project_id = ? AND scope != "universe" ORDER BY sort_order ASC'
-      )
-      .all(proj.id) as any[];
+    const projectAxioms = await drizzleDb.query.axioms.findMany({
+      where: and(
+        eq(schema.axioms.projectId, proj.id),
+        ne(schema.axioms.scope, 'universe')
+      ),
+      orderBy: [asc(schema.axioms.sortOrder)],
+      columns: {
+        title: true,
+        content: true,
+        category: true,
+      },
+    });
     const axiomLines = [
       `# 《${proj.name}》世界观公理`,
       '',
@@ -192,17 +219,20 @@ export async function syncWorkspaceToVault(
     filesWritten++;
 
     // 写入作品专有角色 characters.json
-    const projectCharacters = db
-      .prepare('SELECT * FROM characters WHERE project_id = ? AND scope != "universe"')
-      .all(proj.id)
-      .map((c: any) => ({
-        ...c,
-        aliases: JSON.parse(c.aliases || '[]'),
-        personality: JSON.parse(c.personality || '[]'),
-        weaknesses: JSON.parse(c.weaknesses || '[]'),
-        abilities: JSON.parse(c.abilities || '[]'),
-        constraints: JSON.parse(c.constraints || '[]'),
-      }));
+    const rawProjectCharacters = await drizzleDb.query.characters.findMany({
+      where: and(
+        eq(schema.characters.projectId, proj.id),
+        ne(schema.characters.scope, 'universe')
+      ),
+    });
+    const projectCharacters = rawProjectCharacters.map((c) => ({
+      ...c,
+      aliases: JSON.parse(c.aliases || '[]'),
+      personality: JSON.parse(c.personality || '[]'),
+      weaknesses: JSON.parse(c.weaknesses || '[]'),
+      abilities: JSON.parse(c.abilities || '[]'),
+      constraints: JSON.parse(c.constraints || '[]'),
+    }));
     writeFileSync(
       join(projPath, 'characters.json'),
       JSON.stringify(projectCharacters, null, 2),
@@ -211,9 +241,13 @@ export async function syncWorkspaceToVault(
     filesWritten++;
 
     // 写入分卷与章节 Markdown 文件
-    const nodes = db
-      .prepare('SELECT * FROM outline_nodes WHERE project_id = ? ORDER BY sort_order ASC')
-      .all(proj.id) as any[];
+    const nodes = await drizzleDb.query.outlineNodes.findMany({
+      where: and(
+        eq(schema.outlineNodes.projectId, proj.id),
+        isNull(schema.outlineNodes.deletedAt)
+      ),
+      orderBy: [asc(schema.outlineNodes.sortOrder)],
+    });
 
     const volumesDir = join(projPath, 'Volumes');
     if (!existsSync(volumesDir)) {
@@ -222,7 +256,7 @@ export async function syncWorkspaceToVault(
 
     const volumes = nodes.filter((n) => n.level === 'volume');
     const standaloneChapters = nodes.filter(
-      (n) => n.level !== 'volume' && (!n.parent_id || !volumes.some((v) => v.id === n.parent_id))
+      (n) => n.level !== 'volume' && (!n.parentId || !volumes.some((v) => v.id === n.parentId))
     );
 
     // 导出卷
@@ -232,7 +266,7 @@ export async function syncWorkspaceToVault(
         mkdirSync(volDir, { recursive: true });
       }
 
-      const chapters = nodes.filter((n) => n.parent_id === vol.id);
+      const chapters = nodes.filter((n) => n.parentId === vol.id);
       for (const chap of chapters) {
         const blocks = loadBlocks(proj.id, chap.id);
         const chapLines = [

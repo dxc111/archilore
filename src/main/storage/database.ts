@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — 数据库持久化层：Drizzle ORM + better-sqlite3
+// Archilore — 数据库持久化层：Drizzle ORM + better-sqlite3
 // ============================================================================
 
 import Database from 'better-sqlite3';
@@ -66,7 +66,7 @@ export function closeDatabase(): void {
  * 初始化数据库 Schema 并执行向后兼容增量迁移。
  */
 export function initializeSchema(db: Database.Database): void {
-  // 幂等创建 Drizzle ORM 数据表与索引
+  // 1. 幂等创建所有基础业务数据表（仅建表，不在此处建包含增量字段的索引）
   db.exec(`
     -- ============================================
     -- 工作区 / IP 宇宙表 (Workspaces)
@@ -79,6 +79,7 @@ export function initializeSchema(db: Database.Database): void {
       icon TEXT NOT NULL DEFAULT 'Sparkles',
       is_default INTEGER NOT NULL DEFAULT 0,
       vault_path TEXT NOT NULL DEFAULT '',
+      settings TEXT NOT NULL DEFAULT '{}',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -93,11 +94,11 @@ export function initializeSchema(db: Database.Database): void {
       description TEXT NOT NULL DEFAULT '',
       template TEXT NOT NULL DEFAULT 'novel',
       settings TEXT NOT NULL DEFAULT '{}',
+      deleted_at TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
     );
-    CREATE INDEX IF NOT EXISTS idx_projects_workspace ON projects(workspace_id);
 
     -- ============================================
     -- L0 世界观公理表
@@ -116,9 +117,6 @@ export function initializeSchema(db: Database.Database): void {
       FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
       FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
     );
-    CREATE INDEX IF NOT EXISTS idx_axioms_project ON axioms(project_id);
-    CREATE INDEX IF NOT EXISTS idx_axioms_workspace ON axioms(workspace_id);
-    CREATE INDEX IF NOT EXISTS idx_axioms_scope ON axioms(scope);
 
     -- ============================================
     -- 角色卡片表
@@ -147,9 +145,6 @@ export function initializeSchema(db: Database.Database): void {
       FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
       FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
     );
-    CREATE INDEX IF NOT EXISTS idx_characters_project ON characters(project_id);
-    CREATE INDEX IF NOT EXISTS idx_characters_workspace ON characters(workspace_id);
-    CREATE INDEX IF NOT EXISTS idx_characters_scope ON characters(scope);
 
     -- ============================================
     -- 角色关系表
@@ -166,8 +161,6 @@ export function initializeSchema(db: Database.Database): void {
       FOREIGN KEY (source_id) REFERENCES characters(id) ON DELETE CASCADE,
       FOREIGN KEY (target_id) REFERENCES characters(id) ON DELETE CASCADE
     );
-    CREATE INDEX IF NOT EXISTS idx_relationships_source ON relationships(source_id);
-    CREATE INDEX IF NOT EXISTS idx_relationships_target ON relationships(target_id);
 
     -- ============================================
     -- 大纲节点表
@@ -188,13 +181,12 @@ export function initializeSchema(db: Database.Database): void {
       timeline TEXT,
       tags TEXT NOT NULL DEFAULT '[]',
       notes TEXT NOT NULL DEFAULT '',
+      deleted_at TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
       FOREIGN KEY (parent_id) REFERENCES outline_nodes(id) ON DELETE CASCADE
     );
-    CREATE INDEX IF NOT EXISTS idx_outline_project ON outline_nodes(project_id);
-    CREATE INDEX IF NOT EXISTS idx_outline_parent ON outline_nodes(parent_id);
 
     -- ============================================
     -- 大纲节点-角色关联表
@@ -222,9 +214,30 @@ export function initializeSchema(db: Database.Database): void {
       FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
       FOREIGN KEY (node_id) REFERENCES outline_nodes(id) ON DELETE CASCADE
     );
-    CREATE INDEX IF NOT EXISTS idx_foreshadowing_project ON foreshadowing(project_id);
-    CREATE INDEX IF NOT EXISTS idx_foreshadowing_unresolved
-      ON foreshadowing(project_id, resolved) WHERE resolved = 0;
+
+    -- ============================================
+    -- 伏笔暗线与埋坑填坑全生命周期表
+    -- ============================================
+    CREATE TABLE IF NOT EXISTS plot_hooks (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      content TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT 'main_mystery',
+      importance TEXT NOT NULL DEFAULT 'major',
+      status TEXT NOT NULL DEFAULT 'planted',
+      planted_node_id TEXT,
+      expected_node_id TEXT,
+      resolved_node_id TEXT,
+      breadcrumbs TEXT NOT NULL DEFAULT '[]',
+      resolution_notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+      FOREIGN KEY (planted_node_id) REFERENCES outline_nodes(id) ON DELETE SET NULL,
+      FOREIGN KEY (expected_node_id) REFERENCES outline_nodes(id) ON DELETE SET NULL,
+      FOREIGN KEY (resolved_node_id) REFERENCES outline_nodes(id) ON DELETE SET NULL
+    );
 
     -- ============================================
     -- L1 知识图谱实体表
@@ -239,7 +252,6 @@ export function initializeSchema(db: Database.Database): void {
       last_appearance_node_id TEXT,
       FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
     );
-    CREATE INDEX IF NOT EXISTS idx_knowledge_entities_project ON knowledge_entities(project_id);
 
     -- ============================================
     -- L1 知识图谱关系表
@@ -255,7 +267,6 @@ export function initializeSchema(db: Database.Database): void {
       established_at_node_id TEXT,
       FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
     );
-    CREATE INDEX IF NOT EXISTS idx_knowledge_relations_source ON knowledge_relations(source_id);
 
     -- ============================================
     -- L2 滚动摘要表
@@ -327,13 +338,118 @@ export function initializeSchema(db: Database.Database): void {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (provider, id)
     );
+
+    -- ============================================
+    -- 全局应用配置与偏好表 (App Settings)
+    -- ============================================
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- ============================================
+    -- 会话历史与 DAG 消息树表 (Chat Sessions & Messages)
+    -- ============================================
+    CREATE TABLE IF NOT EXISTS chat_sessions (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      node_id TEXT,
+      title TEXT NOT NULL DEFAULT '新灵感会话',
+      session_type TEXT NOT NULL DEFAULT 'cowrite',
+      active_message_id TEXT,
+      context_summary TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+      FOREIGN KEY (node_id) REFERENCES outline_nodes(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS chat_messages (
+      id TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      parent_id TEXT,
+      role TEXT NOT NULL,
+      content TEXT NOT NULL,
+      tool_calls TEXT,
+      tool_call_id TEXT,
+      tokens_count INTEGER NOT NULL DEFAULT 0,
+      is_pruned INTEGER NOT NULL DEFAULT 0,
+      metadata TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE,
+      FOREIGN KEY (parent_id) REFERENCES chat_messages(id) ON DELETE SET NULL
+    );
   `);
 
-  // 补充默认母体 IP 宇宙数据
+  // 2. 针对历史旧库补充增量字段（保证已存在的旧数据库补齐所有字段，杜绝后续索引创建与查询时的 "no such column" 崩溃）
+  const columnMigrations = [
+    `ALTER TABLE workspaces ADD COLUMN vault_path TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE workspaces ADD COLUMN settings TEXT NOT NULL DEFAULT '{}'`,
+    `ALTER TABLE projects ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'default'`,
+    `ALTER TABLE projects ADD COLUMN settings TEXT NOT NULL DEFAULT '{}'`,
+    `ALTER TABLE projects ADD COLUMN deleted_at TEXT`,
+    `ALTER TABLE outline_nodes ADD COLUMN deleted_at TEXT`,
+    `ALTER TABLE axioms ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'default'`,
+    `ALTER TABLE axioms ADD COLUMN scope TEXT NOT NULL DEFAULT 'project'`,
+    `ALTER TABLE characters ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'default'`,
+    `ALTER TABLE characters ADD COLUMN scope TEXT NOT NULL DEFAULT 'project'`,
+    `ALTER TABLE api_providers ADD COLUMN default_model TEXT NOT NULL DEFAULT ''`,
+  ];
+
+  for (const sql of columnMigrations) {
+    try {
+      db.exec(sql);
+    } catch {
+      // 字段已存在或表不存在时忽略
+    }
+  }
+
+  // 3. 幂等创建所有核心业务表索引（必须在增量字段迁移执行之后，确保所有索引字段已就绪）
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_projects_workspace ON projects(workspace_id);
+    CREATE INDEX IF NOT EXISTS idx_projects_deleted ON projects(deleted_at);
+    CREATE INDEX IF NOT EXISTS idx_axioms_project ON axioms(project_id);
+    CREATE INDEX IF NOT EXISTS idx_axioms_workspace ON axioms(workspace_id);
+    CREATE INDEX IF NOT EXISTS idx_axioms_scope ON axioms(scope);
+    CREATE INDEX IF NOT EXISTS idx_characters_project ON characters(project_id);
+    CREATE INDEX IF NOT EXISTS idx_characters_workspace ON characters(workspace_id);
+    CREATE INDEX IF NOT EXISTS idx_characters_scope ON characters(scope);
+    CREATE INDEX IF NOT EXISTS idx_relationships_source ON relationships(source_id);
+    CREATE INDEX IF NOT EXISTS idx_relationships_target ON relationships(target_id);
+    CREATE INDEX IF NOT EXISTS idx_outline_project ON outline_nodes(project_id);
+    CREATE INDEX IF NOT EXISTS idx_outline_parent ON outline_nodes(parent_id);
+    CREATE INDEX IF NOT EXISTS idx_outline_deleted ON outline_nodes(deleted_at);
+    CREATE INDEX IF NOT EXISTS idx_foreshadowing_project ON foreshadowing(project_id);
+    CREATE INDEX IF NOT EXISTS idx_foreshadowing_unresolved ON foreshadowing(project_id, resolved) WHERE resolved = 0;
+    CREATE INDEX IF NOT EXISTS idx_plot_hooks_project ON plot_hooks(project_id);
+    CREATE INDEX IF NOT EXISTS idx_plot_hooks_status ON plot_hooks(status);
+    CREATE INDEX IF NOT EXISTS idx_knowledge_entities_project ON knowledge_entities(project_id);
+    CREATE INDEX IF NOT EXISTS idx_knowledge_relations_source ON knowledge_relations(source_id);
+    CREATE INDEX IF NOT EXISTS idx_chat_sessions_project ON chat_sessions(project_id);
+    CREATE INDEX IF NOT EXISTS idx_chat_sessions_node ON chat_sessions(node_id);
+    CREATE INDEX IF NOT EXISTS idx_chat_messages_session ON chat_messages(session_id);
+    CREATE INDEX IF NOT EXISTS idx_chat_messages_parent ON chat_messages(parent_id);
+  `);
+
+  // 4. 补充默认母体 IP 宇宙数据
   try {
     db.exec(`
       INSERT OR IGNORE INTO workspaces (id, name, description, color, icon, is_default)
       VALUES ('default', '主创世宇宙', '默认母体 IP 宇宙，承载主要创作系列与公理', '#0ea5e9', 'Sparkles', 1);
+    `);
+  } catch {}
+
+  // 5. 同步历史数据：让已有关联项目的公理和角色自动同步其所属项目的 workspace_id
+  try {
+    db.exec(`
+      UPDATE axioms
+      SET workspace_id = (SELECT workspace_id FROM projects WHERE projects.id = axioms.project_id)
+      WHERE project_id IS NOT NULL AND project_id IN (SELECT id FROM projects) AND (workspace_id IS NULL OR workspace_id = 'default');
+
+      UPDATE characters
+      SET workspace_id = (SELECT workspace_id FROM projects WHERE projects.id = characters.project_id)
+      WHERE project_id IS NOT NULL AND project_id IN (SELECT id FROM projects) AND (workspace_id IS NULL OR workspace_id = 'default');
     `);
   } catch {}
 }

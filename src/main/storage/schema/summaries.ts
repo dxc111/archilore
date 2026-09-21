@@ -40,3 +40,29 @@ export const rollingSummaries = sqliteTable('rolling_summaries', {
   generatedAt: text('generated_at').notNull().default(sql`(datetime('now'))`),
   sourceHash: text('source_hash').notNull().default(''),
 });
+
+export const plotHooks = sqliteTable(
+  'plot_hooks',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    content: text('content').notNull().default(''),
+    category: text('category').notNull().default('main_mystery'),
+    importance: text('importance').notNull().default('major'),
+    status: text('status').notNull().default('planted'),
+    plantedNodeId: text('planted_node_id').references(() => outlineNodes.id, { onDelete: 'set null' }),
+    expectedNodeId: text('expected_node_id').references(() => outlineNodes.id, { onDelete: 'set null' }),
+    resolvedNodeId: text('resolved_node_id').references(() => outlineNodes.id, { onDelete: 'set null' }),
+    breadcrumbs: text('breadcrumbs').notNull().default('[]'),
+    resolutionNotes: text('resolution_notes').notNull().default(''),
+    createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
+    updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
+  },
+  (table) => [
+    index('idx_plot_hooks_project').on(table.projectId),
+    index('idx_plot_hooks_status').on(table.status),
+  ]
+);

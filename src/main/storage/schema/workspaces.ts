@@ -9,6 +9,7 @@ export const workspaces = sqliteTable('workspaces', {
   icon: text('icon').notNull().default('Sparkles'),
   isDefault: integer('is_default').notNull().default(0),
   vaultPath: text('vault_path').notNull().default(''),
+  settings: text('settings').notNull().default('{}'),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
   updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
 });

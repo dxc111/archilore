@@ -7,3 +7,4 @@ export * from './knowledge.js';
 export * from './summaries.js';
 export * from './settings.js';
 export * from './relations.js';
+export * from './chat.js';
