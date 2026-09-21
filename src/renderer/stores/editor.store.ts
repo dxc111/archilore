@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — Zustand Store: Editor & Block Content
+// Archilore — Zustand Store: Editor & Block Content
 // ============================================================================
 
 import { create } from 'zustand';
@@ -24,6 +24,38 @@ interface EditorState {
   setDailyTarget: (target: number) => void;
 }
 
+const getTodayDateKey = (): string => {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const getTodayWordCount = (): number => {
+  try {
+    const key = `archilore_daily_words_${getTodayDateKey()}`;
+    const val = localStorage.getItem(key);
+    if (val && !isNaN(Number(val)) && Number(val) >= 0) {
+      return Number(val);
+    }
+  } catch {
+    // ignore
+  }
+  return 0;
+};
+
+const persistTodayWordCount = (count: number): void => {
+  try {
+    const key = `archilore_daily_words_${getTodayDateKey()}`;
+    localStorage.setItem(key, String(count));
+  } catch {
+    // ignore
+  }
+};
+
+const nodeWordCountMap = new Map<string, number>();
+
 const getInitialDailyTarget = (): number => {
   try {
     const val = localStorage.getItem('archilore_daily_target');
@@ -42,7 +74,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   isLoading: false,
   lastSavedAt: null,
   totalWordCount: 0,
-  todayWordCount: 1250, // 初始示例字数
+  todayWordCount: getTodayWordCount(),
   dailyTarget: getInitialDailyTarget(),
 
   insertHandler: null,
@@ -59,6 +91,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     try {
       const blocks = await window.api.content.loadBlocks(projectId, nodeId);
       const totalWords = blocks.reduce((sum, b) => sum + (b.wordCount || 0), 0);
+      nodeWordCountMap.set(nodeId, totalWords);
       set({ blocks, totalWordCount: totalWords });
     } catch (err) {
       console.error('Failed to load blocks:', err);
@@ -72,12 +105,22 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     try {
       const res = await window.api.content.saveBlocks(projectId, nodeId, blocks);
       if (res.success) {
-        set((state) => ({
+        const prevCount = nodeWordCountMap.get(nodeId) ?? res.totalWordCount;
+        const delta = Math.max(0, res.totalWordCount - prevCount);
+        nodeWordCountMap.set(nodeId, res.totalWordCount);
+
+        const currentToday = getTodayWordCount();
+        const updatedToday = currentToday + delta;
+        if (delta > 0) {
+          persistTodayWordCount(updatedToday);
+        }
+
+        set({
           blocks,
           totalWordCount: res.totalWordCount,
-          todayWordCount: state.todayWordCount + 5,
+          todayWordCount: updatedToday,
           lastSavedAt: new Date().toLocaleTimeString(),
-        }));
+        });
       }
     } catch (err) {
       console.error('Failed to save blocks:', err);

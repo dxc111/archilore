@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — Zustand Store: Workspace / IP 宇宙
+// Archilore — Zustand Store: Workspace / IP 宇宙
 // 管理多 IP 宇宙母体、资产隔离与系列作品归属
 // ============================================================================
 
@@ -13,6 +13,7 @@ interface WorkspaceState {
   activeWorkspaceId: string;
   isLoading: boolean;
   isWorkspaceModalOpen: boolean;
+  editingWorkspaceId: string | null;
 
   fetchWorkspaces: () => Promise<void>;
   setActiveWorkspaceId: (id: string) => Promise<void>;
@@ -25,6 +26,8 @@ interface WorkspaceState {
   updateWorkspace: (id: string, updates: Partial<Workspace>) => Promise<Workspace>;
   deleteWorkspace: (id: string) => Promise<void>;
   setIsWorkspaceModalOpen: (open: boolean) => void;
+  openWorkspaceModal: (editWsId?: string) => void;
+  setEditingWorkspaceId: (id: string | null) => void;
   getActiveWorkspace: () => Workspace | undefined;
   getVaultPath: (workspaceId: string) => Promise<string>;
   setVaultPath: (workspaceId: string, customPath?: string) => Promise<string | null>;
@@ -49,6 +52,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   activeWorkspaceId: getInitialWorkspaceId(),
   isLoading: false,
   isWorkspaceModalOpen: false,
+  editingWorkspaceId: null,
 
   getActiveWorkspace: () => {
     const { workspaces, activeWorkspaceId } = get();
@@ -177,5 +181,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
   },
 
-  setIsWorkspaceModalOpen: (open: boolean) => set({ isWorkspaceModalOpen: open }),
+  setIsWorkspaceModalOpen: (open: boolean) =>
+    set({ isWorkspaceModalOpen: open, editingWorkspaceId: open ? get().editingWorkspaceId : null }),
+  openWorkspaceModal: (editWsId?: string) =>
+    set({ isWorkspaceModalOpen: true, editingWorkspaceId: editWsId || null }),
+  setEditingWorkspaceId: (id: string | null) => set({ editingWorkspaceId: id }),
 }));

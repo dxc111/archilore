@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — Zustand Store: Pi Agent Assistant & Audit
+// Archilore — Zustand Store: Pi Agent Assistant & Audit
 // ============================================================================
 
 import { create } from 'zustand';
