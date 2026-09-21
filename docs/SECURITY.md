@@ -1,4 +1,4 @@
-# ArchiLore 安全与隐私架构
+# Archilore 安全与隐私架构
 
 ## 设计原则
 
@@ -30,13 +30,31 @@ Electron safeStorage.encryptString(key)
 
 | 属性 | 保证 |
 |:---|:---|
-| 存储加密 | 系统级硬件/OS 钥匙串加密 |
-| 传输安全 | TLS 1.3 直连 LLM 端点 |
-| 进程隔离 | 渲染进程无法直接访问 Key |
-| 无中间商 | 不经过任何第三方代理服务器 |
-| 不持久化明文 | 内存中使用后立即清除 |
+| 存储加密 | 系统级硬件/OS 钥匙串加密 (safeStorage) |
+| 传输安全 | TLS 1.3 直连各大官方端点 (OpenAI, Gemini, Anthropic, DeepSeek, 智谱 GLM 等) |
+| 进程隔离 | 渲染进程无法直接访问 Key，仅通过 IPC 代理 |
+| 无中间商 | 不经过任何第三方中转代理服务器 |
+| 不持久化明文 | 内存中使用后立即丢弃 |
+| **即时连通性验证** | 保存前通过真实轻量 Ping 端点校验 Key 有效性与配额，杜绝无效凭据静默存储 |
+
+### 1.3 凭据验证与连接测试流程 (Test Connection)
+
+```
+用户输入 Provider + API Key + BaseURL
+  ↓
+点击 [测试连接] 按钮
+  ↓
+IPC: settings:test-connection 发送至主进程 (临时内存握手，不落地)
+  ↓
+主进程构造最小 Payload 请求端点 (如 GET /models 或 1-Token Ping)
+  ├── 验证成功 → 返回 { ok: true, latencyMs, message: "连接成功" }
+  └── 验证失败 → 捕获 401/403/网络超时，返回脱敏友好错误提示
+  ↓
+用户确认测试无误后点击 [保存] → safeStorage 加密落盘
+```
 
 ## 2. E2EE 零知识加密同步
+
 
 ### 密钥派生
 

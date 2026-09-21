@@ -1,7 +1,7 @@
-# ArchiLore (筑界) — 多工作区 (Workspace / IP Universe) 架构与演进评估报告
+# Archilore (筑界) — 多工作区 (Workspace / IP Universe) 架构与演进评估报告
 
 **版本**: v1.0.0  
-**评估对象**: ArchiLore 创作工作站从「单库多项目」向「多工作区 / IP 宇宙 (Universe)」演进的必要性、边界与落地架构  
+**评估对象**: Archilore 创作工作站从「单库多项目」向「多工作区 / IP 宇宙 (Universe)」演进的必要性、边界与落地架构  
 **状态**: 深度架构评估与推荐落地路线图  
 
 ---
@@ -101,7 +101,7 @@ flowchart TD
      - **人物核心库 (Characters Master Pool)**：核心主角、主要配角、神话历史人物；
      - **世界地理与社会架构 (World Graph & Entities)**：国家、星球、势力、等级制度；
      - **向量检索库 (Vector Embeddings)**：针对该宇宙全量设定与正文建立的专属索引；
-     - **本地物理宿主**：对应的本地磁盘文件夹（如 `~/Documents/ArchiLore/CyberpunkUniverse`）。
+     - **本地物理宿主**：对应的本地磁盘文件夹（如 `~/Documents/Archilore/CyberpunkUniverse`）。
 
 2. **Project (作品 / 单本小说 / 剧本 / 篇章)**：
    - **定位**：该宇宙下的具体叙事载体；
@@ -159,7 +159,7 @@ flowchart TD
 
 ## 五、结论与行动建议
 
-1. **确认划分 Workspace**：明确 ArchiLore 未来将以 **「IP 宇宙工作区 (Workspace) ➔ 卷章作品 (Project)」** 的专业创世工坊范式运作。
+1. **确认划分 Workspace**：明确 Archilore 未来将以 **「IP 宇宙工作区 (Workspace) ➔ 卷章作品 (Project)」** 的专业创世工坊范式运作。
 2. **下一步落地优先级**：
    - **P0**：状态栏与顶栏品牌体验修复（已在本轮完成）；
    - **P1**：在数据层与 IPC 层引入 `workspace` 基础数据实体，并在界面左侧顶栏无缝支持「IP 宇宙切换」；

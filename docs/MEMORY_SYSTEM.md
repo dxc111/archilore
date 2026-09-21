@@ -1,8 +1,8 @@
-# ArchiLore 分层记忆系统详解
+# Archilore 分层记忆系统详解
 
 ## 概述
 
-ArchiLore 的分层记忆系统是产品的核心竞争力。它解决了 AI 辅助长篇创作中最关键的问题：**如何在百万字连载中让 AI 始终保持设定一致性，同时控制 Token 成本和避免上下文发散**。
+Archilore 的分层记忆系统是产品的核心竞争力。它解决了 AI 辅助长篇创作中最关键的问题：**如何在百万字连载中让 AI 始终保持设定一致性，同时控制 Token 成本和避免上下文发散**。
 
 ## 架构总览
 
@@ -170,3 +170,23 @@ ArchiLore 的分层记忆系统是产品的核心竞争力。它解决了 AI 辅
 | 角色崩坏 | L1 角色性格 | "内向角色突然变得外向" |
 | 时间线矛盾 | L2 事件流 | "事件 A 发生在事件 B 之后，但描述相反" |
 | 伏笔遗忘 | L1 伏笔表 | "伏笔已埋设 5 章仍未回收" |
+
+---
+
+## 会话记忆代谢与 Attention Sinks 机制
+
+在 Agent 伴写推演会话中，分层记忆系统与 Pi Agent 微内核深度协同：
+
+1. **Attention Sinks 上下文组装**：
+   - 注入 L0 公理头部（100% 命中 Prompt Caching）；
+   - 注入当前章节 L2 滚动摘要（前情提要）；
+   - 锚定创作者首轮核心诉求（Head Anchor）；
+   - 动态折叠中间历史对白（Middle Folding）；
+   - 保留最近 $K$ 轮对白活跃窗口（Tail Window）。
+2. **双轨会话代谢引擎 (Dual-Track Memory Metabolism)**：
+   - 伴写会话完结或章节定稿后，自动触发结构化提炼，提取剧情推进摘要、好感度与角色心境变化、伏笔暗线；
+   - 提取结果自动沉淀回写至 L2 滚动摘要表（`rolling_summaries`）与大纲节点表（`outline_nodes.ai_summary`）；
+   - 在网络离线时提供启发式降级提取，保证本地 Local-First 连续性。
+
+> 详见 [AGENT_SYSTEM.md](AGENT_SYSTEM.md) 与根目录宪章 [AGENTS.md](../AGENTS.md)。
+
