@@ -1,0 +1,15 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Iris Blue Squircle Base -->
+  <rect width="512" height="512" rx="112" fill="#5671CB"/>
+
+  <!-- Pure White Minimalist Monogram A + Portal Nib -->
+  <!-- Outer Letter 'A' Form with Archway -->
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M256 92L124 420H184L212 344H300L328 420H388L256 92ZM226 304L256 216L286 304H226Z" fill="#FFFFFF"/>
+
+  <!-- Central Architectural Portal Cutout in Negative Space -->
+  <path d="M216 420V340C216 317.909 233.909 300 256 300C278.091 300 296 317.909 296 340V420H216Z" fill="#5671CB"/>
+
+  <!-- Pen Nib Slit & Geometry on Apex -->
+  <line x1="256" y1="108" x2="256" y2="204" stroke="#5671CB" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="256" cy="216" r="11" fill="#5671CB"/>
+</svg>

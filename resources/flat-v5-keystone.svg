@@ -1,0 +1,20 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Iris Blue Flat Squircle Base -->
+  <rect width="512" height="512" rx="112" fill="#5671CB"/>
+
+  <!-- Pure White Architectural Arch (界门) -->
+  <path d="M120 416V240C120 164.889 180.889 104 256 104C331.111 104 392 164.889 392 240V416H344V240C344 191.399 304.601 152 256 152C207.399 152 168 191.399 168 240V416H120Z" fill="#FFFFFF"/>
+
+  <!-- Central Pen Nib (创世笔锋) in Pure White -->
+  <path d="M256 172L212 264C208 272 212 282 221 286C231 290 243 292 256 292C269 292 281 290 291 286C300 282 304 272 300 264L256 172Z" fill="#FFFFFF"/>
+  <!-- Pen Base / Scaffolding -->
+  <path d="M228 292H284V332H228V292Z" fill="#FFFFFF"/>
+
+  <!-- Lower Stele Pillars / Open Gate -->
+  <path d="M212 344H300V416H212V344Z" fill="#FFFFFF"/>
+  <path d="M236 416V368C236 357 245 348 256 348C267 348 276 357 276 368V416H236Z" fill="#5671CB"/>
+
+  <!-- Pen Ink Slit & Breather (Negative Space in Iris Blue) -->
+  <line x1="256" y1="186" x2="256" y2="260" stroke="#5671CB" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="256" cy="270" r="7.5" fill="#5671CB"/>
+</svg>

@@ -1,0 +1,20 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Dark Slate Squircle Base -->
+  <rect width="512" height="512" rx="112" fill="#16161A"/>
+
+  <!-- Architectural Portal Arch (界门) -->
+  <path d="M116 412V240C116 162.68 178.68 100 256 100C333.32 100 396 162.68 396 240V412H354V240C354 185.876 310.124 142 256 142C201.876 142 158 185.876 158 240V412H116Z" fill="#5671CB"/>
+  <!-- Arch Base Plinths -->
+  <rect x="102" y="404" width="70" height="14" rx="4" fill="#5671CB"/>
+  <rect x="340" y="404" width="70" height="14" rx="4" fill="#5671CB"/>
+
+  <!-- Central Pen Nib + Compass 'A' (创世之笔) -->
+  <!-- Upper Nib Blade -->
+  <path d="M256 156L214 246C210 255 214 266 224 271C233 276 244 278 256 278C268 278 279 276 288 271C298 266 302 255 298 246L256 156Z" fill="#FFFFFF"/>
+  <!-- Lower Compass Legs / Letter 'A' -->
+  <path d="M226 276L184 412H222L243 336H269L290 412H328L286 276H226ZM246 322L256 286L266 322H246Z" fill="#FFFFFF"/>
+
+  <!-- Ink Channel Slit & Breather Hole -->
+  <line x1="256" y1="168" x2="256" y2="246" stroke="#16161A" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="256" cy="255" r="8" fill="#16161A"/>
+</svg>

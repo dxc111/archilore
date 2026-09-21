@@ -1,0 +1,22 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Squircle Background -->
+  <rect width="512" height="512" rx="115" fill="#16161A"/>
+
+  <!-- Architectural Portal Arch (界门) in Iris Blue -->
+  <path d="M106 416V256C106 173.157 173.157 106 256 106C338.843 106 406 173.157 406 256V416H362V256C362 197.458 314.542 150 256 150C197.458 150 150 197.458 150 256V416H106Z" fill="#5671CB"/>
+
+  <!-- Portal Plinth / Base Lines -->
+  <rect x="90" y="408" width="76" height="16" rx="4" fill="#5671CB"/>
+  <rect x="346" y="408" width="76" height="16" rx="4" fill="#5671CB"/>
+
+  <!-- Central Fountain Pen Nib & Monogram 'A' (创世笔锋) in Crisp Pure White -->
+  <!-- Upper Nib Blade -->
+  <path d="M256 112L212 216C208 226 212 238 222 244C232 250 244 252 256 252C268 252 280 250 290 244C300 238 304 226 300 216L256 112Z" fill="#FFFFFF"/>
+  
+  <!-- Lower Compass Legs / Arch Base -->
+  <path d="M224 250L178 408H218L242 320H270L294 408H334L288 250H224ZM246 304L256 266L266 304H246Z" fill="#FFFFFF"/>
+
+  <!-- Ink Channel Slit & Breather Hole (Negative Space in Background Color) -->
+  <line x1="256" y1="124" x2="256" y2="216" stroke="#16161A" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="256" cy="226" r="9" fill="#16161A"/>
+</svg>

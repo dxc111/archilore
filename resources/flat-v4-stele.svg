@@ -1,0 +1,21 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Dark Slate Squircle Base -->
+  <rect width="512" height="512" rx="112" fill="#16161A"/>
+
+  <!-- Solid Iris Blue Letter 'A' (筑界基石) -->
+  <path d="M256 96L124 416H388L256 96Z" fill="#5671CB"/>
+
+  <!-- Upper Triangle Cutout (Apex of A) -->
+  <polygon points="256,160 236,204 276,204" fill="#16161A"/>
+
+  <!-- Inner Architectural Arch (界门通道) in Negative Space -->
+  <path d="M190 416V300C190 263.55 219.55 234 256 234C292.45 234 322 263.55 322 300V416H190Z" fill="#16161A"/>
+
+  <!-- Central Pen Nib in Pure White (创世笔锋) -->
+  <path d="M256 270L226 342C223 349 227 356 235 360C241 363 248 364 256 364C264 364 271 363 277 360C285 356 289 349 286 342L256 270Z" fill="#FFFFFF"/>
+  <rect x="244" y="364" width="24" height="52" fill="#FFFFFF"/>
+
+  <!-- Nib Slit in Dark Slate -->
+  <line x1="256" y1="282" x2="256" y2="340" stroke="#16161A" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="256" cy="347" r="5" fill="#16161A"/>
+</svg>
