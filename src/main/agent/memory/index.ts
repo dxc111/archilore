@@ -1,9 +1,11 @@
 // ============================================================================
-// ArchiLore — L0~L3 分层记忆引擎
+// Archilore — L0~L3 分层记忆引擎
 // ============================================================================
 
-import { getDatabase } from '../../storage/database.js';
+import { eq, and, or, inArray, notInArray, asc, desc, lt, like, sql } from 'drizzle-orm';
+import { getDrizzleDb, schema } from '../../storage/database.js';
 import { serializeAxioms } from '../pi-agent.js';
+import { estimateTokens } from '../chat-session.js';
 import type {
   Axiom,
   L0AxiomContext,
@@ -20,10 +22,55 @@ import type {
 } from '@shared/types/index.js';
 
 // ============================================================================
-// Token 预算常量
+// Token 动态预算与切片治理
 // ============================================================================
 
-const TOKEN_BUDGET = {
+export interface DynamicContextBudgets {
+  contextWindow: number;
+  generationReserve: number;
+  maxInputBudget: number;
+  l0AxiomsBudget: number;
+  l1GraphBudget: number;
+  l2SummaryBudget: number;
+  l3WorkspaceBudget: number;
+  historyBudget: number;
+}
+
+/**
+ * 依据模型的上下文窗口大小动态计算各切片的 Token 安全预算
+ * 1. 预留 25% 输出缓冲区（1024~4096 tokens）
+ * 2. 限制单回合推演输入上限不超过 32768，防止长上下文模型注意力稀释
+ * 3. 动态按优先级分配 P0~P5 切片
+ */
+export function calculateDynamicBudgets(contextWindow = 8192): DynamicContextBudgets {
+  const safeWindow = Math.max(2048, contextWindow);
+  const generationReserve = Math.min(4096, Math.max(1024, Math.floor(safeWindow * 0.25)));
+  const maxInputBudget = Math.min(safeWindow - generationReserve, 32768);
+
+  // 优先级权重切分
+  const l0AxiomsBudget = Math.min(800, Math.max(300, Math.floor(maxInputBudget * 0.08)));
+  const l2SummaryBudget = Math.min(2000, Math.max(400, Math.floor(maxInputBudget * 0.15)));
+  const l3WorkspaceBudget = Math.min(3000, Math.max(500, Math.floor(maxInputBudget * 0.2)));
+  const l1GraphBudget = Math.min(3000, Math.max(300, Math.floor(maxInputBudget * 0.15)));
+  const historyBudget = Math.max(
+    800,
+    maxInputBudget - l0AxiomsBudget - l2SummaryBudget - l3WorkspaceBudget - l1GraphBudget
+  );
+
+  return {
+    contextWindow: safeWindow,
+    generationReserve,
+    maxInputBudget,
+    l0AxiomsBudget,
+    l1GraphBudget,
+    l2SummaryBudget,
+    l3WorkspaceBudget,
+    historyBudget,
+  };
+}
+
+// 静态兜底常量（保持向后兼容）
+export const TOKEN_BUDGET = {
   L0_AXIOMS: 500,
   L1_GRAPH: 3000,
   L2_SUMMARY: 2000,
@@ -32,12 +79,6 @@ const TOKEN_BUDGET = {
   TOTAL: 10500,
 } as const;
 
-// 粗略估算: 1 token ≈ 1.5 中文字 ≈ 4 英文字符
-function estimateTokens(text: string): number {
-  const chineseChars = (text.match(/[\u4e00-\u9fff]/g) || []).length;
-  const otherChars = text.length - chineseChars;
-  return Math.ceil(chineseChars / 1.5 + otherChars / 4);
-}
 
 // ============================================================================
 // L0: 绝对公理层
@@ -47,22 +88,43 @@ function estimateTokens(text: string): number {
  * 加载项目的 L0 公理上下文。
  */
 export function loadL0Context(projectId: string): L0AxiomContext {
-  const db = getDatabase();
+  const drizzleDb = getDrizzleDb();
 
-  const project = db
-    .prepare('SELECT name, workspace_id as workspaceId FROM projects WHERE id = ?')
-    .get(projectId) as { name: string; workspaceId: string } | undefined;
+  const project = drizzleDb.query.projects.findFirst({
+    where: eq(schema.projects.id, projectId),
+    columns: { name: true, workspaceId: true },
+  }).sync();
 
   const wsId = project?.workspaceId || 'default';
 
-  const axioms = db
-    .prepare(
-      `SELECT id, project_id as projectId, workspace_id as workspaceId, scope, title, content, category, enabled, created_at as createdAt
-       FROM axioms
-       WHERE (project_id = ? OR (workspace_id = ? AND scope = 'universe')) AND enabled = 1
-       ORDER BY CASE WHEN scope = 'universe' THEN 0 ELSE 1 END, sort_order ASC`
-    )
-    .all(projectId, wsId) as Axiom[];
+  const rawAxioms = drizzleDb.query.axioms.findMany({
+    where: and(
+      or(
+        eq(schema.axioms.projectId, projectId),
+        and(
+          eq(schema.axioms.workspaceId, wsId),
+          eq(schema.axioms.scope, 'universe')
+        )
+      ),
+      eq(schema.axioms.enabled, 1)
+    ),
+    orderBy: [
+      sql`CASE WHEN ${schema.axioms.scope} = 'universe' THEN 0 ELSE 1 END`,
+      asc(schema.axioms.sortOrder),
+    ],
+  }).sync();
+
+  const axioms: Axiom[] = rawAxioms.map((a) => ({
+    id: a.id,
+    projectId: a.projectId ?? undefined,
+    workspaceId: a.workspaceId,
+    scope: (a.scope as 'universe' | 'project') || 'project',
+    title: a.title,
+    content: a.content,
+    category: a.category as any,
+    enabled: a.enabled === 1,
+    createdAt: a.createdAt,
+  }));
 
   return serializeAxioms(axioms, project?.name ?? 'Untitled');
 }
@@ -75,26 +137,38 @@ export function loadL0Context(projectId: string): L0AxiomContext {
  * 加载项目的 L1 知识图谱。
  */
 export function loadL1Graph(projectId: string): L1KnowledgeGraph {
-  const db = getDatabase();
+  const drizzleDb = getDrizzleDb();
 
-  const entities = db
-    .prepare('SELECT * FROM knowledge_entities WHERE project_id = ?')
-    .all(projectId) as KnowledgeEntity[];
+  const entities = drizzleDb.query.knowledgeEntities.findMany({
+    where: eq(schema.knowledgeEntities.projectId, projectId),
+  }).sync() as KnowledgeEntity[];
 
-  const relations = db
-    .prepare('SELECT * FROM knowledge_relations WHERE project_id = ?')
-    .all(projectId) as KnowledgeRelation[];
+  const relations = drizzleDb.query.knowledgeRelations.findMany({
+    where: eq(schema.knowledgeRelations.projectId, projectId),
+  }).sync() as KnowledgeRelation[];
 
-  const unresolvedForeshadowing = db
-    .prepare(`
-      SELECT f.id, f.description, f.node_id as plantedAtNodeId,
-             n.title as plantedAtTitle, f.created_at as createdAt
-      FROM foreshadowing f
-      JOIN outline_nodes n ON f.node_id = n.id
-      WHERE f.project_id = ? AND f.resolved = 0 AND f.type = 'plant'
-      ORDER BY f.created_at
-    `)
-    .all(projectId) as UnresolvedForeshadowing[];
+  const unresolvedForeshadowing = drizzleDb
+    .select({
+      id: schema.foreshadowing.id,
+      description: schema.foreshadowing.description,
+      plantedAtNodeId: schema.foreshadowing.nodeId,
+      plantedAtTitle: schema.outlineNodes.title,
+      createdAt: schema.foreshadowing.createdAt,
+    })
+    .from(schema.foreshadowing)
+    .innerJoin(
+      schema.outlineNodes,
+      eq(schema.foreshadowing.nodeId, schema.outlineNodes.id)
+    )
+    .where(
+      and(
+        eq(schema.foreshadowing.projectId, projectId),
+        eq(schema.foreshadowing.resolved, 0),
+        eq(schema.foreshadowing.type, 'plant')
+      )
+    )
+    .orderBy(asc(schema.foreshadowing.createdAt))
+    .all() as UnresolvedForeshadowing[];
 
   return { entities, relations, unresolvedForeshadowing };
 }
@@ -108,24 +182,31 @@ export function queryL1ByKeywords(
   keywords: string[],
   maxDepth = 2
 ): KnowledgeEntity[] {
-  const db = getDatabase();
+  const drizzleDb = getDrizzleDb();
   const activated = new Set<string>();
   let currentKeywords = [...keywords];
 
   for (let depth = 0; depth < maxDepth; depth++) {
     if (currentKeywords.length === 0) break;
 
-    const placeholders = currentKeywords.map(() => '?').join(' OR name LIKE ');
-    const likePatterns = currentKeywords.map((k) => `%${k}%`);
+    const nameConditions = currentKeywords.map((k) =>
+      like(schema.knowledgeEntities.name, `%${k}%`)
+    );
 
-    const entities = db
-      .prepare(
-        `SELECT * FROM knowledge_entities
-         WHERE project_id = ? AND (name LIKE ${placeholders})
-         AND id NOT IN (${[...activated].map(() => '?').join(',') || "''"})
-        `
-      )
-      .all(projectId, ...likePatterns, ...activated) as KnowledgeEntity[];
+    const conditions = [
+      eq(schema.knowledgeEntities.projectId, projectId),
+      or(...nameConditions),
+    ];
+
+    if (activated.size > 0) {
+      conditions.push(notInArray(schema.knowledgeEntities.id, [...activated]));
+    }
+
+    const entities = drizzleDb
+      .select()
+      .from(schema.knowledgeEntities)
+      .where(and(...conditions))
+      .all() as KnowledgeEntity[];
 
     const newIds: string[] = [];
     for (const entity of entities) {
@@ -138,25 +219,33 @@ export function queryL1ByKeywords(
     if (newIds.length === 0) break;
 
     // 获取关联实体的名称作为下一轮关键词
-    const related = db
-      .prepare(
-        `SELECT DISTINCT ke.name FROM knowledge_relations kr
-         JOIN knowledge_entities ke ON kr.target_id = ke.id
-         WHERE kr.source_id IN (${newIds.map(() => '?').join(',')})
-         AND ke.id NOT IN (${[...activated].map(() => '?').join(',') || "''"})`
+    const relConditions = [
+      inArray(schema.knowledgeRelations.sourceId, newIds),
+    ];
+    if (activated.size > 0) {
+      relConditions.push(notInArray(schema.knowledgeEntities.id, [...activated]));
+    }
+
+    const related = drizzleDb
+      .selectDistinct({ name: schema.knowledgeEntities.name })
+      .from(schema.knowledgeRelations)
+      .innerJoin(
+        schema.knowledgeEntities,
+        eq(schema.knowledgeRelations.targetId, schema.knowledgeEntities.id)
       )
-      .all(...newIds, ...activated) as Array<{ name: string }>;
+      .where(and(...relConditions))
+      .all();
 
     currentKeywords = related.map((r) => r.name);
   }
 
   if (activated.size === 0) return [];
 
-  return db
-    .prepare(
-      `SELECT * FROM knowledge_entities WHERE id IN (${[...activated].map(() => '?').join(',')})`
-    )
-    .all(...activated) as KnowledgeEntity[];
+  return drizzleDb
+    .select()
+    .from(schema.knowledgeEntities)
+    .where(inArray(schema.knowledgeEntities.id, [...activated]))
+    .all() as KnowledgeEntity[];
 }
 
 // ============================================================================
@@ -171,56 +260,72 @@ export function loadL2PreviousContext(
   projectId: string,
   currentNodeId: string
 ): string {
-  const db = getDatabase();
+  const drizzleDb = getDrizzleDb();
 
   // 获取当前节点信息
-  const currentNode = db
-    .prepare('SELECT * FROM outline_nodes WHERE id = ?')
-    .get(currentNodeId) as { parent_id: string | null; sort_order: number; level: string } | undefined;
+  const currentNode = drizzleDb.query.outlineNodes.findFirst({
+    where: eq(schema.outlineNodes.id, currentNodeId),
+    columns: { parentId: true, sortOrder: true, level: true },
+  }).sync();
 
   if (!currentNode) return '';
 
   const parts: string[] = [];
 
   // 获取同级前置节点的摘要
-  if (currentNode.parent_id) {
-    const siblingsSummaries = db
-      .prepare(`
-        SELECT rs.summary, rs.node_title
-        FROM rolling_summaries rs
-        JOIN outline_nodes n ON rs.node_id = n.id
-        WHERE n.parent_id = ? AND n.sort_order < ?
-        ORDER BY n.sort_order DESC
-        LIMIT 5
-      `)
-      .all(currentNode.parent_id, currentNode.sort_order) as Array<{
-        summary: string;
-        node_title: string;
-      }>;
+  if (currentNode.parentId) {
+    const siblingsSummaries = drizzleDb
+      .select({
+        summary: schema.rollingSummaries.summary,
+        nodeTitle: schema.rollingSummaries.nodeTitle,
+      })
+      .from(schema.rollingSummaries)
+      .innerJoin(
+        schema.outlineNodes,
+        eq(schema.rollingSummaries.nodeId, schema.outlineNodes.id)
+      )
+      .where(
+        and(
+          eq(schema.outlineNodes.parentId, currentNode.parentId),
+          lt(schema.outlineNodes.sortOrder, currentNode.sortOrder)
+        )
+      )
+      .orderBy(desc(schema.outlineNodes.sortOrder))
+      .limit(5)
+      .all();
 
     if (siblingsSummaries.length > 0) {
       parts.push('[前情提要]');
       for (const s of siblingsSummaries.reverse()) {
-        parts.push(`${s.node_title}: ${s.summary}`);
+        parts.push(`${s.nodeTitle}: ${s.summary}`);
       }
     }
   }
 
   // 获取上级卷/篇的摘要（压缩版）
-  const volumeSummaries = db
-    .prepare(`
-      SELECT rs.summary, rs.node_title
-      FROM rolling_summaries rs
-      JOIN outline_nodes n ON rs.node_id = n.id
-      WHERE n.project_id = ? AND n.level IN ('volume', 'part')
-      ORDER BY n.sort_order
-    `)
-    .all(projectId) as Array<{ summary: string; node_title: string }>;
+  const volumeSummaries = drizzleDb
+    .select({
+      summary: schema.rollingSummaries.summary,
+      nodeTitle: schema.rollingSummaries.nodeTitle,
+    })
+    .from(schema.rollingSummaries)
+    .innerJoin(
+      schema.outlineNodes,
+      eq(schema.rollingSummaries.nodeId, schema.outlineNodes.id)
+    )
+    .where(
+      and(
+        eq(schema.outlineNodes.projectId, projectId),
+        inArray(schema.outlineNodes.level, ['volume', 'part'])
+      )
+    )
+    .orderBy(asc(schema.outlineNodes.sortOrder))
+    .all();
 
   if (volumeSummaries.length > 0) {
     parts.push('[全局背景]');
     for (const s of volumeSummaries) {
-      parts.push(`${s.node_title}: ${s.summary}`);
+      parts.push(`${s.nodeTitle}: ${s.summary}`);
     }
   }
 
@@ -237,42 +342,46 @@ export function loadL2PreviousContext(
 export function loadL3Workspace(
   projectId: string,
   activeNodeId: string,
-  mentionedCharacterIds: string[] = []
+  mentionedCharacterIds: string[] = [],
+  compact = false
 ): L3WorkspaceMemory {
-  const db = getDatabase();
+  const drizzleDb = getDrizzleDb();
 
   // 获取当前节点关联的角色
-  const nodeCharacterIds = db
-    .prepare('SELECT character_id FROM node_characters WHERE node_id = ?')
-    .all(activeNodeId) as Array<{ character_id: string }>;
+  const nodeCharacters = drizzleDb.query.nodeCharacters.findMany({
+    where: eq(schema.nodeCharacters.nodeId, activeNodeId),
+    columns: { characterId: true },
+  }).sync();
 
   const allCharacterIds = [
     ...new Set([
-      ...nodeCharacterIds.map((r) => r.character_id),
+      ...nodeCharacters.map((r) => r.characterId),
       ...mentionedCharacterIds,
     ]),
   ];
 
   // 加载角色紧凑档案
   const activeCharacters: ActiveCharacterContext[] = [];
-  for (const charId of allCharacterIds) {
-    const char = db
-      .prepare('SELECT * FROM characters WHERE id = ?')
-      .get(charId) as Record<string, unknown> | undefined;
+  if (allCharacterIds.length > 0) {
+    const characters = drizzleDb.query.characters.findMany({
+      where: inArray(schema.characters.id, allCharacterIds),
+    }).sync();
 
-    if (char) {
-      const personality = JSON.parse((char.personality as string) || '[]') as string[];
-      const compactProfile = [
-        `${char.name}(${char.role})`,
-        char.summary,
-        personality.length > 0 ? `性格: ${personality.join(', ')}` : '',
-      ]
-        .filter(Boolean)
-        .join(' | ');
+    for (const char of characters) {
+      const personality = JSON.parse(char.personality || '[]') as string[];
+      const compactProfile = compact
+        ? `${char.name}(${char.role}): ${char.summary || '暂无描述'}`
+        : [
+            `${char.name}(${char.role})`,
+            char.summary,
+            personality.length > 0 ? `性格: ${personality.join(', ')}` : '',
+          ]
+            .filter(Boolean)
+            .join(' | ');
 
       activeCharacters.push({
-        characterId: charId,
-        characterName: char.name as string,
+        characterId: char.id,
+        characterName: char.name,
         compactProfile,
         currentMood: undefined,
         relevantRelationships: [],
@@ -284,9 +393,10 @@ export function loadL3Workspace(
   const previousContext = loadL2PreviousContext(projectId, activeNodeId);
 
   // 加载地点信息
-  const node = db
-    .prepare('SELECT location FROM outline_nodes WHERE id = ?')
-    .get(activeNodeId) as { location: string | null } | undefined;
+  const node = drizzleDb.query.outlineNodes.findFirst({
+    where: eq(schema.outlineNodes.id, activeNodeId),
+    columns: { location: true },
+  }).sync();
 
   return {
     activeNodeId,
@@ -306,7 +416,7 @@ export function loadL3Workspace(
 /**
  * 组装最终发送给 LLM 的 Prompt。
  * 按层级注入：L0 → L1 → L2 → L3 → 用户指令。
- * 自动管理 Token 预算。
+ * 自动管理 Token 预算（支持动态切片预算）。
  */
 export function assemblePrompt(
   systemPrompt: string,
@@ -314,9 +424,17 @@ export function assemblePrompt(
   l1Entities: KnowledgeEntity[],
   l2PreviousContext: string,
   l3Workspace: L3WorkspaceMemory,
-  userMessage: string
+  userMessage: string,
+  budgets?: Partial<DynamicContextBudgets>
 ): AssembledPrompt {
   const messages: PromptMessage[] = [];
+
+  const effectiveBudgets = {
+    l0Axioms: budgets?.l0AxiomsBudget ?? TOKEN_BUDGET.L0_AXIOMS,
+    l1Graph: budgets?.l1GraphBudget ?? TOKEN_BUDGET.L1_GRAPH,
+    l2Summary: budgets?.l2SummaryBudget ?? TOKEN_BUDGET.L2_SUMMARY,
+    l3Workspace: budgets?.l3WorkspaceBudget ?? TOKEN_BUDGET.L3_WORKSPACE,
+  };
 
   // L0: 公理 (固定在 system 头部)
   const systemWithAxioms = `${systemPrompt}\n\n${l0.serialized}`;
@@ -331,7 +449,7 @@ export function assemblePrompt(
     ].join('\n');
 
     const l1Tokens = estimateTokens(l1Text);
-    if (l1Tokens <= TOKEN_BUDGET.L1_GRAPH) {
+    if (l1Tokens <= effectiveBudgets.l1Graph) {
       messages.push({ role: 'user', content: l1Text, layer: 'L1' });
     }
   }
@@ -339,7 +457,7 @@ export function assemblePrompt(
   // L2: 前情提要
   if (l2PreviousContext) {
     const l2Tokens = estimateTokens(l2PreviousContext);
-    if (l2Tokens <= TOKEN_BUDGET.L2_SUMMARY) {
+    if (l2Tokens <= effectiveBudgets.l2Summary) {
       messages.push({ role: 'user', content: l2PreviousContext, layer: 'L2' });
     }
   }
@@ -374,3 +492,4 @@ export function assemblePrompt(
     estimatedTokens,
   };
 }
+

@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — Pi-AI Provider & BYOK 凭据管理器
+// Archilore — Pi-AI Provider & BYOK 凭据管理器
 // 基于 @earendil-works/pi-ai 统一模型 API + Drizzle ORM 持久化
 // ============================================================================
 
@@ -314,7 +314,7 @@ export async function testConnection(
       }
       if (norm === 'openrouter') {
         headers['HTTP-Referer'] = 'https://archilore.app';
-        headers['X-Title'] = 'ArchiLore';
+        headers['X-Title'] = 'Archilore';
       }
 
       const probeModel =
