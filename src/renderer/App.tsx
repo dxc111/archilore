@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — App 根工作台组件
+// Archilore — App 根工作台组件
 // 三栏全模态创作工作流：大纲树 + TipTap 编辑器 + Pi Agent 面板
 // ============================================================================
 
@@ -16,6 +16,12 @@ import { WorkspaceModal } from './components/workspace/WorkspaceModal';
 import { SettingsModal } from './components/settings/SettingsModal';
 import { CommandPalette } from './components/common/CommandPalette';
 import { WorldGraphModal } from './components/graph/WorldGraphModal';
+import { PlotHooksKanban } from './components/hooks/PlotHooksKanban';
+import { PacingCurveModal } from './components/pacing/PacingCurveModal';
+import { BookBrandingModal } from './components/project/BookBrandingModal';
+import { NewProjectModal } from './components/project/NewProjectModal';
+import { RecycleBinModal } from './components/project/RecycleBinModal';
+import { ImportTxtModal } from './components/project/ImportTxtModal';
 import { StatusBar } from './components/common/StatusBar';
 import { WelcomeHub } from './components/welcome/WelcomeHub';
 import { PanelResizer } from './components/common/PanelResizer';
@@ -95,7 +101,7 @@ export default function App(): React.JSX.Element {
       className={`flex flex-col h-screen w-screen overflow-hidden font-sans transition-colors duration-200 ${
         paperMode
           ? 'theme-paper bg-[#fbf8f1] text-[#2b2823]'
-          : 'bg-gray-100 dark:bg-gray-950 text-gray-900 dark:text-gray-100'
+          : 'bg-[#FAFAFA] dark:bg-[#121214] text-zinc-900 dark:text-zinc-100'
       }`}
     >
       {/* 顶部主工作台三栏布局 */}
@@ -113,26 +119,30 @@ export default function App(): React.JSX.Element {
           <PanelResizer
             side="left"
             currentWidth={leftSidebarWidth}
-            minWidth={180}
+            minWidth={200}
             maxWidth={480}
             onResize={setLeftSidebarWidth}
-            onReset={() => setLeftSidebarWidth(260)}
+            onReset={() => setLeftSidebarWidth(280)}
           />
         )}
 
-        {/* 2. 中间主区域：TipTap 复合画布编辑器 或 筑界欢迎与创世中心 */}
-        <main className="flex-1 flex flex-col h-full overflow-hidden relative min-w-0">
-          {currentProject ? <TipTapEditor /> : <WelcomeHub />}
+        {/* 2. 中间：创作主舞台 (包含编辑器与空白欢迎页) */}
+        <main className="flex-1 h-full overflow-hidden flex flex-col relative min-w-0 bg-white dark:bg-[#18181B] shadow-xs">
+          {currentProject ? (
+            <TipTapEditor />
+          ) : (
+            <WelcomeHub />
+          )}
 
           {/* 专注模式常驻悬浮退出药丸 (Zen Mode Exit Badge) */}
           {isZenMode && (
             <button
               onClick={toggleZenMode}
-              className="absolute top-3 right-4 z-40 px-3 py-1.5 bg-gray-900/80 hover:bg-gray-900 text-white dark:bg-gray-800/90 dark:hover:bg-gray-800 text-xs font-medium rounded-full shadow-lg backdrop-blur-md transition flex items-center gap-1.5 animate-in fade-in slide-in-from-top-2"
+              className="absolute top-3 right-4 z-40 px-3 py-1 bg-white/90 hover:bg-white text-zinc-700 dark:bg-zinc-800/90 dark:hover:bg-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 text-xs font-medium rounded-full shadow-sm backdrop-blur-md transition flex items-center gap-1.5 cursor-pointer"
               title="按 ⌘\ 或点击退出专注模式"
             >
-              <span className="w-2 h-2 rounded-full bg-purple-400 animate-pulse" />
-              <span>退出专注模式 (⌘\)</span>
+              <span className="w-1.5 h-1.5 rounded-full bg-[#5671CB]" />
+              <span>退出专注 (⌘\)</span>
             </button>
           )}
         </main>
@@ -176,8 +186,26 @@ export default function App(): React.JSX.Element {
       {/* 7. 浮层弹窗：世界观与人物关系图谱画布 (ReactFlow) */}
       <WorldGraphModal />
 
-      {/* 8. 顶级手势交互 Toast 系统 */}
-      <Toaster position="top-center" richColors closeButton />
+      {/* 7.5. 浮层弹窗：伏笔暗线与埋坑填坑全生命周期看板 */}
+      <PlotHooksKanban />
+
+      {/* 7.6. 浮层弹窗：爽点心流波浪与节奏评估引擎 */}
+      <PacingCurveModal />
+
+      {/* 7.7. 浮层弹窗：作品档案与书名简介灵感工坊 */}
+      <BookBrandingModal />
+
+      {/* 7.8. 浮层弹窗：新建作品工坊 */}
+      <NewProjectModal />
+
+      {/* 7.9. 浮层弹窗：作品回收站 */}
+      <RecycleBinModal />
+
+      {/* 7.10. 浮层弹窗：导入已有作品 (TXT) */}
+      <ImportTxtModal />
+
+      {/* 8. 顶级手势交互 Toast 系统 (置于右下角避免遮挡编辑视线) */}
+      <Toaster position="bottom-right" richColors closeButton />
     </div>
   );
 }

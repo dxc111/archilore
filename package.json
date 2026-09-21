@@ -1,7 +1,7 @@
 {
   "name": "archilore",
   "version": "0.1.0",
-  "description": "ArchiLore (筑界) — AI 驱动的全模态 IP 创世工坊",
+  "description": "Archilore (筑界) — AI 驱动的全模态 IP 创世工坊",
   "main": "./out/main/index.js",
   "type": "module",
   "scripts": {
@@ -14,10 +14,11 @@
     "lint": "eslint . --ext .ts,.tsx",
     "lint:fix": "eslint . --ext .ts,.tsx --fix",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
-    "test": "vitest run",
+    "test": "vitest run --poolOptions.forks.singleFork",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "postinstall": "electron-builder install-app-deps",
+    "rebuild:better-sqlite3": "PYTHON=/usr/bin/python3 electron-builder install-app-deps --arch arm64",
     "build:mac": "pnpm run build && electron-builder --mac",
     "build:win": "pnpm run build && electron-builder --win",
     "build:linux": "pnpm run build && electron-builder --linux"
@@ -74,5 +75,22 @@
       "electron",
       "better-sqlite3"
     ]
+  },
+  "build": {
+    "appId": "com.archilore.app",
+    "productName": "Archilore",
+    "directories": {
+      "buildResources": "resources"
+    },
+    "mac": {
+      "icon": "resources/icon.icns",
+      "category": "public.app-category.productivity"
+    },
+    "win": {
+      "icon": "resources/icon.png"
+    },
+    "linux": {
+      "icon": "resources/icon.png"
+    }
   }
 }

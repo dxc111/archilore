@@ -48,6 +48,14 @@
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
 }
 
+.font-literary-kaiti {
+  font-family: "LXGW WenKai", "STKaiti", "KaiTi", "BiauKai", "Songti SC", serif;
+}
+
+.font-literary-fangsong {
+  font-family: "STFangsong", "FangSong", "SimSun", serif;
+}
+
 /* 护眼羊皮纸模式 (Paper Theme) */
 .theme-paper {
   background-color: #fbf8f1 !important;
@@ -62,7 +70,32 @@
   border-color: #e5ded0 !important;
 }
 
-/* 胶囊 Mention 标签样式 */
+/* 护眼豆沙绿模式 (Eye-care Theme) */
+.theme-eyecare {
+  background-color: #eef5ee !important;
+  color: #203322 !important;
+}
+
+.theme-eyecare .bg-white {
+  background-color: #e5ede5 !important;
+}
+
+.theme-eyecare .border-gray-200,
+.theme-eyecare .border-zinc-200 {
+  border-color: #d1ded1 !important;
+}
+
+/* 墨黑夜读模式 (Night / Ink Theme) */
+.theme-night {
+  background-color: #121316 !important;
+  color: #e2e4e9 !important;
+}
+
+.theme-night .bg-white {
+  background-color: #18191d !important;
+}
+
+/* 胶囊 Mention 标签样式 (Editorial Studio Mention Pill) */
 .mention-capsule {
   display: inline-flex;
   align-items: center;
@@ -70,34 +103,42 @@
   padding: 0.1rem 0.5rem;
   margin: 0 0.15rem;
   border-radius: 9999px;
-  background-color: #f0f9ff;
-  color: #0284c7;
+  background-color: #f4f4f5;
+  color: #18181b;
   font-weight: 600;
   font-size: 0.85rem;
-  border: 1px solid #bae6fd;
+  border: 1px solid #e4e4e7;
   user-select: none;
   vertical-align: baseline;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
 
 .dark .mention-capsule {
-  background-color: #0c4a6e;
-  color: #bae6fd;
-  border-color: #0369a1;
+  background-color: #27272a;
+  color: #f4f4f5;
+  border-color: #3f3f46;
 }
 
-/* TipTap 编辑器 Prose 样式 */
+/* TipTap 编辑器 Prose 样式 (Editorial Typographic Purity) */
 .ProseMirror {
   outline: none;
   min-height: 500px;
-  line-height: 1.9;
+  line-height: var(--editor-line-height, 1.95);
   font-size: 1.075rem;
-  letter-spacing: 0.015em;
-  caret-color: #0284c7;
+  letter-spacing: 0.012em;
+  caret-color: #18181b;
+}
+
+.dark .ProseMirror {
+  caret-color: #f4f4f5;
 }
 
 .ProseMirror ::selection {
-  background: rgba(14, 165, 233, 0.25);
+  background: rgba(86, 113, 203, 0.16);
+}
+
+.dark .ProseMirror ::selection {
+  background: rgba(86, 113, 203, 0.28);
 }
 
 /* Focus 聚焦模式：当前光标段落正常显示，其余段落平滑淡化 */
@@ -114,6 +155,15 @@
 .ProseMirror p {
   margin-bottom: 1.35rem;
   text-indent: 2em;
+}
+
+/* 缩进控制类 */
+.indent-disabled .ProseMirror p {
+  text-indent: 0 !important;
+}
+
+.indent-enabled .ProseMirror p {
+  text-indent: 2em !important;
 }
 
 .ProseMirror h1,
@@ -139,19 +189,19 @@
 }
 
 .ProseMirror blockquote {
-  border-left: 3px solid #38bdf8;
-  padding: 0.5rem 1.25rem;
+  border-left: 2px solid #18181b;
+  padding: 0.6rem 1.25rem;
   margin: 1.25rem 0;
-  color: #64748b;
+  color: #52525b;
   font-style: italic;
-  background: rgba(240, 249, 255, 0.5);
-  border-radius: 0 0.5rem 0.5rem 0;
+  background: rgba(244, 244, 245, 0.5);
+  border-radius: 0 0.375rem 0.375rem 0;
 }
 
 .dark .ProseMirror blockquote {
-  border-left-color: #0284c7;
-  color: #94a3b8;
-  background: rgba(12, 74, 110, 0.2);
+  border-left-color: #e4e4e7;
+  color: #a1a1aa;
+  background: rgba(39, 39, 42, 0.4);
 }
 
 .ProseMirror hr {
@@ -171,3 +221,108 @@
   text-decoration-color: #ef4444;
   text-underline-offset: 4px;
 }
+
+/* ============================================================================
+ * 沉浸式创作工作台设计规范类 (Refactoring UI: Low Cognitive Load & Tactile Depth)
+ * ============================================================================ */
+
+/* 核心行动主按键 (Primary CTA Button) - 仅用于单屏唯一最高优先级操作 */
+.btn-primary,
+.btn-studio-primary {
+  background-color: #5671CB;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(86, 113, 203, 0.25);
+  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.btn-primary:hover:not(:disabled),
+.btn-studio-primary:hover:not(:disabled) {
+  background-color: #4761BA;
+  transform: translateY(-0.5px);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1), 0 4px 12px rgba(86, 113, 203, 0.35);
+}
+
+.btn-primary:active:not(:disabled),
+.btn-studio-primary:active:not(:disabled) {
+  background-color: #3B53A3;
+  transform: translateY(0) scale(0.98);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+/* 次要结构按键 (Secondary / Ghost Button) - 柔和低侵入感，融入背景 */
+.btn-secondary,
+.btn-studio-secondary {
+  background-color: #ffffff;
+  color: #3f3f46;
+  border: 1px solid #e4e4e7;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.btn-secondary:hover:not(:disabled),
+.btn-studio-secondary:hover:not(:disabled) {
+  background-color: #f4f4f5;
+  border-color: #d4d4d8;
+  color: #18181b;
+  transform: translateY(-0.5px);
+}
+
+.btn-secondary:active:not(:disabled),
+.btn-studio-secondary:active:not(:disabled) {
+  background-color: #e4e4e7;
+  transform: translateY(0) scale(0.98);
+}
+
+.dark .btn-secondary,
+.dark .btn-studio-secondary {
+  background-color: #18181b;
+  color: #d4d4d8;
+  border: 1px solid #27272a;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.dark .btn-secondary:hover:not(:disabled),
+.dark .btn-studio-secondary:hover:not(:disabled) {
+  background-color: #27272a;
+  border-color: #3f3f46;
+  color: #ffffff;
+}
+
+.dark .btn-secondary:active:not(:disabled),
+.dark .btn-studio-secondary:active:not(:disabled) {
+  background-color: #121214;
+  transform: translateY(0) scale(0.98);
+}
+
+/* 呼吸感卡片容器 (Card Container) - 优先使用轻微阴影与温和浅色差，避免生硬深微框 */
+.card-clean {
+  background-color: #ffffff;
+  border: 1px solid #f4f4f5;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+}
+
+.dark .card-clean {
+  background-color: #18181b;
+  border: 1px solid #27272a;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+/* 宁静元数据微标签 (Subtle Metadata Badge) - 消除突兀高饱和 */
+.badge-subtle,
+.badge-studio {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  background-color: #f4f4f5;
+  color: #71717a;
+  border: 1px solid #e4e4e7;
+}
+
+.dark .badge-subtle,
+.dark .badge-studio {
+  background-color: #27272a;
+  color: #a1a1aa;
+  border-color: #3f3f46;
+}
+
