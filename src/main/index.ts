@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — Electron 主进程入口
+// Archilore — Electron 主进程入口
 // ============================================================================
 
 import { app, BrowserWindow, shell } from 'electron';
@@ -17,16 +17,27 @@ function getPreloadPath(): string {
   return candidates.find((p) => existsSync(p)) || join(__dirname, '../preload/index.mjs');
 }
 
+function getAppIconPath(): string | undefined {
+  const candidates = [
+    join(__dirname, '../../resources/icon.png'),
+    join(__dirname, '../resources/icon.png'),
+    join(process.cwd(), 'resources/icon.png'),
+  ];
+  return candidates.find((p) => existsSync(p));
+}
+
 function createWindow(): BrowserWindow {
+  const iconPath = getAppIconPath();
   const mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
     minWidth: 1024,
     minHeight: 680,
     show: false,
-    title: 'ArchiLore — 筑界',
+    title: 'Archilore — 筑界',
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 16, y: 16 },
+    ...(iconPath ? { icon: iconPath } : {}),
     webPreferences: {
       preload: getPreloadPath(),
       sandbox: false,

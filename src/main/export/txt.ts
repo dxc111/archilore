@@ -1,11 +1,11 @@
 // ============================================================================
-// ArchiLore — TXT 纯文本导出引擎
+// Archilore — TXT 纯文本导出引擎
 // ============================================================================
 
 import { writeFileSync } from 'fs';
-import { getDatabase } from '../storage/database.js';
+import { eq, and, asc, isNull } from 'drizzle-orm';
+import { getDrizzleDb, schema } from '../storage/database.js';
 import { loadBlocks } from '../storage/block-store.js';
-import type { OutlineNode } from '@shared/types/index.js';
 
 export interface TxtExportOptions {
   projectId: string;
@@ -14,13 +14,16 @@ export interface TxtExportOptions {
   includeCharacters?: boolean;
 }
 
-export function exportToTxt(options: TxtExportOptions): { success: boolean; totalWords: number } {
-  const db = getDatabase();
+export async function exportToTxt(
+  options: TxtExportOptions
+): Promise<{ success: boolean; totalWords: number }> {
+  const drizzleDb = getDrizzleDb();
   const { projectId, outputPath, includeAxioms = true, includeCharacters = true } = options;
 
-  const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId) as
-    | { name: string; description: string }
-    | undefined;
+  const project = await drizzleDb.query.projects.findFirst({
+    where: eq(schema.projects.id, projectId),
+    columns: { name: true, description: true },
+  });
 
   if (!project) throw new Error(`Project not found: ${projectId}`);
 
@@ -37,9 +40,10 @@ export function exportToTxt(options: TxtExportOptions): { success: boolean; tota
 
   // 2. 角色列表（附录）
   if (includeCharacters) {
-    const characters = db
-      .prepare('SELECT name, role, summary FROM characters WHERE project_id = ?')
-      .all(projectId) as Array<{ name: string; role: string; summary: string }>;
+    const characters = await drizzleDb.query.characters.findMany({
+      where: eq(schema.characters.projectId, projectId),
+      columns: { name: true, role: true, summary: true },
+    });
 
     if (characters.length > 0) {
       lines.push('----------------------------------------');
@@ -53,9 +57,13 @@ export function exportToTxt(options: TxtExportOptions): { success: boolean; tota
 
   // 3. 世界观公理（附录）
   if (includeAxioms) {
-    const axioms = db
-      .prepare('SELECT title, content, category FROM axioms WHERE project_id = ? AND enabled = 1')
-      .all(projectId) as Array<{ title: string; content: string; category: string }>;
+    const axioms = await drizzleDb.query.axioms.findMany({
+      where: and(
+        eq(schema.axioms.projectId, projectId),
+        eq(schema.axioms.enabled, 1)
+      ),
+      columns: { title: true, content: true, category: true },
+    });
 
     if (axioms.length > 0) {
       lines.push('----------------------------------------');
@@ -68,9 +76,10 @@ export function exportToTxt(options: TxtExportOptions): { success: boolean; tota
   }
 
   // 4. 正文节点遍历
-  const nodes = db
-    .prepare('SELECT * FROM outline_nodes WHERE project_id = ? ORDER BY sort_order ASC')
-    .all(projectId) as OutlineNode[];
+  const nodes = await drizzleDb.query.outlineNodes.findMany({
+    where: and(eq(schema.outlineNodes.projectId, projectId), isNull(schema.outlineNodes.deletedAt)),
+    orderBy: [asc(schema.outlineNodes.sortOrder)],
+  });
 
   let totalWords = 0;
 

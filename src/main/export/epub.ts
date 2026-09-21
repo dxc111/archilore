@@ -1,13 +1,13 @@
 // ============================================================================
-// ArchiLore — EPUB 电子书导出引擎 (EPUB 3.0 标准规范)
+// Archilore — EPUB 电子书导出引擎 (EPUB 3.0 标准规范)
 // ============================================================================
 
 import JSZip from 'jszip';
 import { writeFileSync } from 'fs';
 import { v4 as uuidv4 } from 'uuid';
-import { getDatabase } from '../storage/database.js';
+import { eq, asc, and, isNull } from 'drizzle-orm';
+import { getDrizzleDb, schema } from '../storage/database.js';
 import { loadBlocks } from '../storage/block-store.js';
-import type { OutlineNode } from '@shared/types/index.js';
 
 export interface EpubExportOptions {
   projectId: string;
@@ -18,18 +18,20 @@ export interface EpubExportOptions {
 export async function exportToEpub(
   options: EpubExportOptions
 ): Promise<{ success: boolean; totalWords: number }> {
-  const db = getDatabase();
+  const drizzleDb = getDrizzleDb();
   const { projectId, outputPath, author = '佚名' } = options;
 
-  const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId) as
-    | { name: string; description: string }
-    | undefined;
+  const project = await drizzleDb.query.projects.findFirst({
+    where: and(eq(schema.projects.id, projectId), isNull(schema.projects.deletedAt)),
+    columns: { name: true, description: true },
+  });
 
   if (!project) throw new Error(`Project not found: ${projectId}`);
 
-  const nodes = db
-    .prepare('SELECT * FROM outline_nodes WHERE project_id = ? ORDER BY sort_order ASC')
-    .all(projectId) as OutlineNode[];
+  const nodes = await drizzleDb.query.outlineNodes.findMany({
+    where: and(eq(schema.outlineNodes.projectId, projectId), isNull(schema.outlineNodes.deletedAt)),
+    orderBy: [asc(schema.outlineNodes.sortOrder)],
+  });
 
   const zip = new JSZip();
 

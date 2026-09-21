@@ -1,15 +1,17 @@
 // ============================================================================
-// ArchiLore — IPC Handlers 统一注册
+// Archilore — IPC Handlers 统一注册
 // ============================================================================
 
-import { ipcMain, dialog, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, dialog, BrowserWindow, app, type IpcMainInvokeEvent } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
-import { getDatabase, getDrizzleDb, schema } from '../storage/database.js';
-import { eq, desc, asc, and, or, sql } from 'drizzle-orm';
-import { loadBlocks, saveBlocks } from '../storage/block-store.js';
+import { getDrizzleDb, schema } from '../storage/database.js';
+import { eq, desc, asc, and, or, sql, isNull, isNotNull, inArray } from 'drizzle-orm';
+import { loadBlocks, saveBlocks, deleteNodeBlocks, deleteProjectBlocks } from '../storage/block-store.js';
 import { getProjectAssetDir } from '../storage/asset-cache.js';
 import { exportToTxt } from '../export/txt.js';
 import { exportToEpub } from '../export/epub.js';
+import { analyzeTxtFile } from '../importers/txt-parser.js';
+import { importTxtProject } from '../importers/txt-importer.js';
 import {
   saveApiKey,
   getApiKey,
@@ -31,7 +33,21 @@ import {
   executeStoryWizard,
   streamCowrite,
   createAuditTool,
+  executeAuditSetting,
+  streamChatSession,
 } from '../agent/pi-agent.js';
+import {
+  createChatSession,
+  getChatSession,
+  listChatSessions,
+  deleteChatSession,
+  getActivePathMessages,
+  getAllSessionMessages,
+  switchActiveBranch,
+  pruneToolResults,
+} from '../agent/chat-session.js';
+import { acceptCharacterProposal } from '../agent/tools/proposal-tool.js';
+import { metabolizeChatSession } from '../agent/memory/metabolism.js';
 import {
   getVaultPath,
   setVaultPath,
@@ -39,6 +55,9 @@ import {
   syncWorkspaceToVault,
   pickVaultFolder,
 } from '../storage/vault.js';
+import { analyzeProjectPacing, evaluateChapterText } from '../agent/pacing-evaluator.js';
+import { deAiLint, deAiRewrite } from '../agent/de-ai-cleaner.js';
+import { executeGenerateBranding, executeGenerateChapterTitles } from '../agent/branding-generator.js';
 import { IPC_CHANNELS } from '@shared/constants.js';
 import type {
   Workspace,
@@ -47,10 +66,15 @@ import type {
   Character,
   OutlineNode,
   ContentBlock,
+  CreateHookInput,
+  UpdateHookInput,
+  GenerateBrandingInput,
+  GenerateChapterTitlesInput,
+  CharacterProposalPayload,
+  ImportTxtOptions,
 } from '@shared/types/index.js';
 
 export function registerIpcHandlers(): void {
-  const db = getDatabase();
   const drizzleDb = getDrizzleDb();
 
   // ==========================================================================
@@ -63,6 +87,7 @@ export function registerIpcHandlers(): void {
     });
     return list.map((w) => ({
       ...w,
+      settings: typeof (w as any).settings === 'string' ? JSON.parse((w as any).settings || '{}') : (w as any).settings,
       isDefault: Boolean(w.isDefault),
     }));
   });
@@ -73,6 +98,7 @@ export function registerIpcHandlers(): void {
     const description = data.description || '';
     const color = data.color || '#0ea5e9';
     const icon = data.icon || 'Sparkles';
+    const settings = typeof data.settings === 'string' ? data.settings : JSON.stringify(data.settings || {});
     const now = new Date().toISOString();
 
     await drizzleDb.insert(schema.workspaces).values({
@@ -83,6 +109,7 @@ export function registerIpcHandlers(): void {
       icon,
       isDefault: 0,
       vaultPath: '',
+      settings,
       createdAt: now,
       updatedAt: now,
     });
@@ -90,27 +117,43 @@ export function registerIpcHandlers(): void {
     const item = await drizzleDb.query.workspaces.findFirst({
       where: eq(schema.workspaces.id, id),
     });
-    return item ? { ...item, isDefault: Boolean(item.isDefault) } : null;
+    return item
+      ? {
+          ...item,
+          settings: typeof (item as any).settings === 'string' ? JSON.parse((item as any).settings || '{}') : (item as any).settings,
+          isDefault: Boolean(item.isDefault),
+        }
+      : null;
   });
 
   ipcMain.handle(IPC_CHANNELS.WORKSPACE_UPDATE, async (_, data: Partial<Workspace> & { id: string }) => {
     const now = new Date().toISOString();
+    const updateValues: Record<string, any> = { updatedAt: now };
+    if (data.name !== undefined) updateValues.name = data.name;
+    if (data.description !== undefined) updateValues.description = data.description;
+    if (data.color !== undefined) updateValues.color = data.color;
+    if (data.icon !== undefined) updateValues.icon = data.icon;
+    if (data.vaultPath !== undefined) updateValues.vaultPath = data.vaultPath;
+    if (data.settings !== undefined) {
+      updateValues.settings =
+        typeof data.settings === 'string' ? data.settings : JSON.stringify(data.settings);
+    }
+
     await drizzleDb
       .update(schema.workspaces)
-      .set({
-        ...(data.name !== undefined ? { name: data.name } : {}),
-        ...(data.description !== undefined ? { description: data.description } : {}),
-        ...(data.color !== undefined ? { color: data.color } : {}),
-        ...(data.icon !== undefined ? { icon: data.icon } : {}),
-        ...(data.vaultPath !== undefined ? { vaultPath: data.vaultPath } : {}),
-        updatedAt: now,
-      })
+      .set(updateValues)
       .where(eq(schema.workspaces.id, data.id));
 
     const item = await drizzleDb.query.workspaces.findFirst({
       where: eq(schema.workspaces.id, data.id),
     });
-    return item ? { ...item, isDefault: Boolean(item.isDefault) } : null;
+    return item
+      ? {
+          ...item,
+          settings: typeof (item as any).settings === 'string' ? JSON.parse((item as any).settings || '{}') : (item as any).settings,
+          isDefault: Boolean(item.isDefault),
+        }
+      : null;
   });
 
   ipcMain.handle(IPC_CHANNELS.WORKSPACE_DELETE, async (_, id: string) => {
@@ -158,11 +201,12 @@ export function registerIpcHandlers(): void {
   // ==========================================================================
 
   ipcMain.handle(IPC_CHANNELS.PROJECT_LIST, async (_, workspaceId?: string) => {
+    const conditions = [isNull(schema.projects.deletedAt)];
+    if (workspaceId && workspaceId !== '__all__') {
+      conditions.push(eq(schema.projects.workspaceId, workspaceId));
+    }
     const rows = await drizzleDb.query.projects.findMany({
-      where:
-        workspaceId && workspaceId !== '__all__'
-          ? eq(schema.projects.workspaceId, workspaceId)
-          : undefined,
+      where: and(...conditions),
       orderBy: [desc(schema.projects.updatedAt)],
     });
     return rows.map((p) => ({
@@ -202,7 +246,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC_CHANNELS.PROJECT_OPEN, async (_, projectId: string) => {
     const project = await drizzleDb.query.projects.findFirst({
-      where: eq(schema.projects.id, projectId),
+      where: and(eq(schema.projects.id, projectId), isNull(schema.projects.deletedAt)),
     });
     if (!project) return null;
 
@@ -239,24 +283,175 @@ export function registerIpcHandlers(): void {
     };
   });
 
-  ipcMain.handle(IPC_CHANNELS.PROJECT_DELETE, async (_, projectId: string) => {
-    await drizzleDb.delete(schema.projects).where(eq(schema.projects.id, projectId));
+  // 作品软删除（移入回收站）
+  ipcMain.handle(IPC_CHANNELS.PROJECT_TRASH, async (_, projectId: string) => {
+    const now = new Date().toISOString();
+    await drizzleDb
+      .update(schema.projects)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(eq(schema.projects.id, projectId));
     return { success: true };
   });
+
+  // 兼容调用：PROJECT_DELETE 执行安全软删除
+  ipcMain.handle(IPC_CHANNELS.PROJECT_DELETE, async (_, projectId: string) => {
+    const now = new Date().toISOString();
+    await drizzleDb
+      .update(schema.projects)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(eq(schema.projects.id, projectId));
+    return { success: true };
+  });
+
+  // 获取回收站中的作品列表
+  ipcMain.handle(IPC_CHANNELS.PROJECT_TRASH_LIST, async () => {
+    const rows = await drizzleDb.query.projects.findMany({
+      where: isNotNull(schema.projects.deletedAt),
+      orderBy: [desc(schema.projects.deletedAt)],
+    });
+    return rows.map((p) => ({
+      ...p,
+      settings: typeof p.settings === 'string' ? JSON.parse(p.settings || '{}') : p.settings,
+    }));
+  });
+
+  // 从回收站恢复作品
+  ipcMain.handle(IPC_CHANNELS.PROJECT_RESTORE, async (_, projectId: string) => {
+    const now = new Date().toISOString();
+    await drizzleDb
+      .update(schema.projects)
+      .set({ deletedAt: null, updatedAt: now })
+      .where(eq(schema.projects.id, projectId));
+    return { success: true };
+  });
+
+  // 彻底删除作品（永久物理清除，级联删除大纲和角色等）
+  ipcMain.handle(IPC_CHANNELS.PROJECT_DESTROY, async (_, projectId: string) => {
+    await drizzleDb.delete(schema.projects).where(eq(schema.projects.id, projectId));
+    deleteProjectBlocks(projectId);
+    return { success: true };
+  });
+
+  // 一键清空作品回收站（彻底清除所有软删除作品及物理存储）
+  ipcMain.handle(IPC_CHANNELS.PROJECT_CLEAR_TRASH, async () => {
+    const trashed = await drizzleDb.query.projects.findMany({
+      where: isNotNull(schema.projects.deletedAt),
+      columns: { id: true },
+    });
+    for (const p of trashed) {
+      deleteProjectBlocks(p.id);
+    }
+    const trashedIds = trashed.map((p) => p.id);
+    if (trashedIds.length > 0) {
+      await drizzleDb.delete(schema.projects).where(inArray(schema.projects.id, trashedIds));
+    }
+    return { success: true, count: trashedIds.length };
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.PROJECT_SAVE,
+    async (_, data: Partial<Project> & { id: string }) => {
+      const { id, name, description, template, settings } = data;
+      const now = new Date().toISOString();
+
+      const updateValues: Record<string, any> = { updatedAt: now };
+      if (name !== undefined) updateValues.name = name;
+      if (description !== undefined) updateValues.description = description;
+      if (template !== undefined) updateValues.template = template;
+      if (settings !== undefined) {
+        updateValues.settings =
+          typeof settings === 'string' ? settings : JSON.stringify(settings);
+      }
+
+      await drizzleDb
+        .update(schema.projects)
+        .set(updateValues)
+        .where(eq(schema.projects.id, id));
+
+      const updated = await drizzleDb.query.projects.findFirst({
+        where: eq(schema.projects.id, id),
+      });
+
+      return updated
+        ? {
+            ...updated,
+            settings:
+              typeof updated.settings === 'string'
+                ? JSON.parse(updated.settings || '{}')
+                : updated.settings,
+          }
+        : null;
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.PROJECT_IMPORT_TXT_ANALYZE,
+    async (_, filePath: string) => {
+      try {
+        return analyzeTxtFile(filePath);
+      } catch (err) {
+        console.error('Failed to analyze TXT file:', err);
+        throw err;
+      }
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.PROJECT_IMPORT_TXT_EXECUTE,
+    async (_, options: ImportTxtOptions) => {
+      try {
+        return await importTxtProject(options);
+      } catch (err) {
+        console.error('Failed to import TXT project:', err);
+        throw err;
+      }
+    }
+  );
 
   // ==========================================================================
   // 大纲树 (Outline)
   // ==========================================================================
 
   ipcMain.handle(IPC_CHANNELS.OUTLINE_LOAD, async (_, projectId: string) => {
-    const nodes = db
-      .prepare('SELECT * FROM outline_nodes WHERE project_id = ? ORDER BY sort_order ASC')
-      .all(projectId) as OutlineNode[];
+    const rawNodes = await drizzleDb.query.outlineNodes.findMany({
+      where: and(
+        eq(schema.outlineNodes.projectId, projectId),
+        isNull(schema.outlineNodes.deletedAt)
+      ),
+      orderBy: [asc(schema.outlineNodes.sortOrder)],
+    });
+
+    // 格式化为前端驼峰规范 (OutlineNode)
+    const nodes: OutlineNode[] = rawNodes.map((n) => ({
+      id: n.id,
+      projectId: n.projectId,
+      parentId: n.parentId ?? null,
+      title: n.title,
+      level: (n.level as any) || 'chapter',
+      order: n.sortOrder ?? 0,
+      status: (n.status as any) || 'idea',
+      synopsis: n.synopsis || '',
+      contentBlockIds: [],
+      wordCount: n.wordCount ?? 0,
+      aiSummary: n.aiSummary || undefined,
+      summaryUpdatedAt: n.summaryUpdatedAt || undefined,
+      characterIds: [],
+      location: n.location || '',
+      timeline: n.timeline || '',
+      foreshadowing: [],
+      tags: typeof n.tags === 'string' ? JSON.parse(n.tags || '[]') : n.tags || [],
+      notes: n.notes || '',
+      deletedAt: n.deletedAt,
+      createdAt: n.createdAt,
+      updatedAt: n.updatedAt,
+      childIds: [],
+      children: [],
+    }));
 
     // 构建父子树结构
     const nodeMap = new Map<string, OutlineNode>();
     nodes.forEach((n) => {
-      nodeMap.set(n.id, { ...n, childIds: [], children: [] });
+      nodeMap.set(n.id, n);
     });
 
     const roots: OutlineNode[] = [];
@@ -280,39 +475,310 @@ export function registerIpcHandlers(): void {
     const projectId = data.projectId!;
     const parentId = data.parentId || null;
     const title = data.title || '新章节';
-    const level = data.level || 'chapter';
-    const order = data.order || 0;
+    const level = data.level || (parentId ? 'chapter' : 'volume');
+    let order = data.order;
+    if (order === undefined || order === null) {
+      const maxRows = drizzleDb
+        .select({ maxOrder: sql<number | null>`MAX(${schema.outlineNodes.sortOrder})` })
+        .from(schema.outlineNodes)
+        .where(
+          parentId
+            ? and(
+                eq(schema.outlineNodes.projectId, projectId),
+                eq(schema.outlineNodes.parentId, parentId),
+                isNull(schema.outlineNodes.deletedAt)
+              )
+            : and(
+                eq(schema.outlineNodes.projectId, projectId),
+                isNull(schema.outlineNodes.parentId),
+                isNull(schema.outlineNodes.deletedAt)
+              )
+        )
+        .all();
+      order = (maxRows[0]?.maxOrder ?? -1) + 1;
+    }
     const now = new Date().toISOString();
 
-    db.prepare(`
-      INSERT INTO outline_nodes (id, project_id, parent_id, title, level, sort_order, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, projectId, parentId, title, level, order, now, now);
+    drizzleDb
+      .insert(schema.outlineNodes)
+      .values({
+        id,
+        projectId,
+        parentId,
+        title,
+        level,
+        sortOrder: order,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
 
-    return db.prepare('SELECT * FROM outline_nodes WHERE id = ?').get(id);
+    const raw = await drizzleDb.query.outlineNodes.findFirst({
+      where: eq(schema.outlineNodes.id, id),
+    });
+    if (!raw) return null;
+    return {
+      ...raw,
+      order: raw.sortOrder,
+    };
   });
 
   ipcMain.handle(IPC_CHANNELS.OUTLINE_UPDATE_NODE, async (_, data: Partial<OutlineNode> & { id: string }) => {
-    const { id, title, synopsis, status, location } = data;
+    const { id, title, synopsis, status, location, level, parentId, order } = data;
     const now = new Date().toISOString();
 
-    db.prepare(`
-      UPDATE outline_nodes
-      SET title = COALESCE(?, title),
-          synopsis = COALESCE(?, synopsis),
-          status = COALESCE(?, status),
-          location = COALESCE(?, location),
-          updated_at = ?
-      WHERE id = ?
-    `).run(title, synopsis, status, location, now, id);
+    const updateValues: Record<string, any> = {
+      updatedAt: now,
+    };
+    if (title !== undefined) updateValues.title = title;
+    if (synopsis !== undefined) updateValues.synopsis = synopsis;
+    if (status !== undefined) updateValues.status = status;
+    if (location !== undefined) updateValues.location = location;
+    if (level !== undefined) updateValues.level = level;
+    if (parentId !== undefined) updateValues.parentId = parentId;
+    if (order !== undefined) updateValues.sortOrder = order;
 
-    return db.prepare('SELECT * FROM outline_nodes WHERE id = ?').get(id);
+    drizzleDb
+      .update(schema.outlineNodes)
+      .set(updateValues)
+      .where(eq(schema.outlineNodes.id, id))
+      .run();
+
+    const raw = await drizzleDb.query.outlineNodes.findFirst({
+      where: eq(schema.outlineNodes.id, id),
+    });
+    if (!raw) return null;
+    return {
+      ...raw,
+      order: raw.sortOrder,
+    };
   });
+
+  // 大纲节点软删除（默认移入回收站，完整保留正文 blocks 磁盘物理文件）
+  const handleOutlineTrashNode = async (nodeId: string) => {
+    // 1. 获取该节点信息
+    const targetNode = await drizzleDb.query.outlineNodes.findFirst({
+      where: eq(schema.outlineNodes.id, nodeId),
+      columns: { id: true, projectId: true },
+    });
+
+    if (!targetNode) {
+      return { success: true };
+    }
+
+    const projectId = targetNode.projectId;
+
+    // 2. 递归查找当前节点及所有子孙节点 ID
+    const allProjectNodes = await drizzleDb.query.outlineNodes.findMany({
+      where: eq(schema.outlineNodes.projectId, projectId),
+      columns: { id: true, parentId: true },
+    });
+
+    const allNodeIds: string[] = [];
+    const collectDescendants = (pid: string) => {
+      allNodeIds.push(pid);
+      for (const n of allProjectNodes) {
+        if (n.parentId === pid) {
+          collectDescendants(n.id);
+        }
+      }
+    };
+    collectDescendants(nodeId);
+
+    // 3. 软删除标记：统一打上 deletedAt 时间戳，坚决不删磁盘正文文件
+    const now = new Date().toISOString();
+    drizzleDb
+      .update(schema.outlineNodes)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(inArray(schema.outlineNodes.id, allNodeIds))
+      .run();
+
+    return { success: true, deletedCount: allNodeIds.length };
+  };
 
   ipcMain.handle(IPC_CHANNELS.OUTLINE_DELETE_NODE, async (_, nodeId: string) => {
-    db.prepare('DELETE FROM outline_nodes WHERE id = ?').run(nodeId);
-    return { success: true };
+    return handleOutlineTrashNode(nodeId);
   });
+
+  ipcMain.handle(IPC_CHANNELS.OUTLINE_TRASH_NODE, async (_, nodeId: string) => {
+    return handleOutlineTrashNode(nodeId);
+  });
+
+  // 获取回收站中的大纲分卷与章节列表
+  ipcMain.handle(IPC_CHANNELS.OUTLINE_TRASH_LIST, async (_, projectId?: string) => {
+    const conditions = [isNotNull(schema.outlineNodes.deletedAt)];
+    if (projectId) {
+      conditions.push(eq(schema.outlineNodes.projectId, projectId));
+    }
+
+    const rawNodes = await drizzleDb.query.outlineNodes.findMany({
+      where: and(...conditions),
+      orderBy: [desc(schema.outlineNodes.deletedAt)],
+    });
+
+    // 查询关联作品名称
+    const allProjects = await drizzleDb.query.projects.findMany({
+      columns: { id: true, name: true },
+    });
+    const projectMap = new Map(allProjects.map((p) => [p.id, p.name]));
+
+    // 查询父级分卷名称
+    const parentIds = rawNodes.map((n) => n.parentId).filter(Boolean) as string[];
+    let parentMap = new Map<string, string>();
+    if (parentIds.length > 0) {
+      const parents = await drizzleDb.query.outlineNodes.findMany({
+        where: inArray(schema.outlineNodes.id, parentIds),
+        columns: { id: true, title: true },
+      });
+      parentMap = new Map(parents.map((p) => [p.id, p.title]));
+    }
+
+    return rawNodes.map((n) => ({
+      id: n.id,
+      projectId: n.projectId,
+      projectName: projectMap.get(n.projectId) || '未知作品',
+      parentId: n.parentId,
+      parentTitle: n.parentId ? parentMap.get(n.parentId) : undefined,
+      title: n.title,
+      level: n.level,
+      order: n.sortOrder,
+      wordCount: n.wordCount ?? 0,
+      status: n.status,
+      synopsis: n.synopsis || '',
+      deletedAt: n.deletedAt,
+      createdAt: n.createdAt,
+      updatedAt: n.updatedAt,
+    }));
+  });
+
+  // 从回收站恢复大纲节点（恢复节点及其子孙，若母卷已被移入回收站一并恢复，防止孤儿节点）
+  ipcMain.handle(IPC_CHANNELS.OUTLINE_RESTORE_NODE, async (_, nodeId: string) => {
+    const targetNode = await drizzleDb.query.outlineNodes.findFirst({
+      where: eq(schema.outlineNodes.id, nodeId),
+    });
+    if (!targetNode) return { success: false, error: 'Node not found' };
+
+    const now = new Date().toISOString();
+    const restoreIds = [nodeId];
+
+    // 查找其子孙节点
+    const allProjectNodes = await drizzleDb.query.outlineNodes.findMany({
+      where: eq(schema.outlineNodes.projectId, targetNode.projectId),
+      columns: { id: true, parentId: true },
+    });
+    const collectDescendants = (pid: string) => {
+      for (const n of allProjectNodes) {
+        if (n.parentId === pid) {
+          restoreIds.push(n.id);
+          collectDescendants(n.id);
+        }
+      }
+    };
+    collectDescendants(nodeId);
+
+    // 检查其母卷是否已被删除，若在回收站则一并恢复
+    if (targetNode.parentId) {
+      const parent = await drizzleDb.query.outlineNodes.findFirst({
+        where: eq(schema.outlineNodes.id, targetNode.parentId),
+        columns: { id: true, deletedAt: true },
+      });
+      if (parent && parent.deletedAt) {
+        restoreIds.push(parent.id);
+      }
+    }
+
+    drizzleDb
+      .update(schema.outlineNodes)
+      .set({ deletedAt: null, updatedAt: now })
+      .where(inArray(schema.outlineNodes.id, restoreIds))
+      .run();
+
+    return { success: true, restoredCount: restoreIds.length };
+  });
+
+  // 彻底删除大纲节点（回收站终审：永久物理清除数据库记录并抹除磁盘 blocks 文件）
+  ipcMain.handle(IPC_CHANNELS.OUTLINE_DESTROY_NODE, async (_, nodeId: string) => {
+    const targetNode = await drizzleDb.query.outlineNodes.findFirst({
+      where: eq(schema.outlineNodes.id, nodeId),
+      columns: { id: true, projectId: true },
+    });
+    if (!targetNode) return { success: true };
+
+    const projectId = targetNode.projectId;
+    const allProjectNodes = await drizzleDb.query.outlineNodes.findMany({
+      where: eq(schema.outlineNodes.projectId, projectId),
+      columns: { id: true, parentId: true },
+    });
+
+    const allNodeIds: string[] = [];
+    const collectDescendants = (pid: string) => {
+      allNodeIds.push(pid);
+      for (const n of allProjectNodes) {
+        if (n.parentId === pid) {
+          collectDescendants(n.id);
+        }
+      }
+    };
+    collectDescendants(nodeId);
+
+    // 1. 物理清理磁盘上的正文 blocks 文件
+    for (const id of allNodeIds) {
+      deleteNodeBlocks(projectId, id);
+    }
+
+    // 2. 清理数据库：统一使用 Drizzle inArray 物理删除
+    drizzleDb
+      .delete(schema.outlineNodes)
+      .where(inArray(schema.outlineNodes.id, allNodeIds))
+      .run();
+
+    return { success: true, destroyedCount: allNodeIds.length };
+  });
+
+  // 一键清空章节与分卷回收站
+  ipcMain.handle(IPC_CHANNELS.OUTLINE_CLEAR_TRASH, async (_, projectId?: string) => {
+    const conditions = [isNotNull(schema.outlineNodes.deletedAt)];
+    if (projectId) {
+      conditions.push(eq(schema.outlineNodes.projectId, projectId));
+    }
+
+    const trashedNodes = await drizzleDb.query.outlineNodes.findMany({
+      where: and(...conditions),
+      columns: { id: true, projectId: true },
+    });
+
+    for (const n of trashedNodes) {
+      deleteNodeBlocks(n.projectId, n.id);
+    }
+
+    const ids = trashedNodes.map((n) => n.id);
+    if (ids.length > 0) {
+      drizzleDb
+        .delete(schema.outlineNodes)
+        .where(inArray(schema.outlineNodes.id, ids))
+        .run();
+    }
+
+    return { success: true, count: ids.length };
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.OUTLINE_MOVE_NODE,
+    async (_, data: { id: string; order?: number; parentId?: string | null }) => {
+      const { id, order, parentId } = data;
+      const now = new Date().toISOString();
+      const updateValues: Record<string, any> = { updatedAt: now };
+      if (order !== undefined) updateValues.sortOrder = order;
+      if (parentId !== undefined) updateValues.parentId = parentId;
+
+      drizzleDb
+        .update(schema.outlineNodes)
+        .set(updateValues)
+        .where(eq(schema.outlineNodes.id, id))
+        .run();
+      return { success: true };
+    }
+  );
 
   // ==========================================================================
   // 角色卡片 (Character)
@@ -447,6 +913,132 @@ export function registerIpcHandlers(): void {
       : null;
   });
 
+  ipcMain.handle(
+    IPC_CHANNELS.CHARACTER_UPDATE,
+    async (_, data: Partial<Character> & { id: string }) => {
+      const { id, ...fields } = data;
+      const now = new Date().toISOString();
+      const updateValues: Record<string, any> = { updatedAt: now };
+
+      if (fields.name !== undefined) updateValues.name = fields.name;
+      if (fields.role !== undefined) updateValues.role = fields.role;
+      if (fields.summary !== undefined) updateValues.summary = fields.summary;
+      if (fields.appearance !== undefined) updateValues.appearance = fields.appearance;
+      if (fields.visualAnchorPrompt !== undefined)
+        updateValues.visualAnchorPrompt = fields.visualAnchorPrompt;
+      if (fields.backstory !== undefined) updateValues.backstory = fields.backstory;
+      if (fields.motivation !== undefined) updateValues.motivation = fields.motivation;
+      if (fields.aliases !== undefined) updateValues.aliases = JSON.stringify(fields.aliases);
+      if (fields.personality !== undefined)
+        updateValues.personality = JSON.stringify(fields.personality);
+      if (fields.weaknesses !== undefined)
+        updateValues.weaknesses = JSON.stringify(fields.weaknesses);
+      if (fields.abilities !== undefined)
+        updateValues.abilities = JSON.stringify(fields.abilities);
+      if (fields.constraints !== undefined)
+        updateValues.constraints = JSON.stringify(fields.constraints);
+      if (fields.scope !== undefined) updateValues.scope = fields.scope;
+
+      await drizzleDb
+        .update(schema.characters)
+        .set(updateValues)
+        .where(eq(schema.characters.id, id));
+
+      if (fields.name !== undefined || fields.summary !== undefined) {
+        await drizzleDb
+          .update(schema.knowledgeEntities)
+          .set({
+            ...(fields.name !== undefined ? { name: fields.name } : {}),
+            ...(fields.summary !== undefined ? { summary: fields.summary } : {}),
+          })
+          .where(eq(schema.knowledgeEntities.id, id));
+      }
+
+      const row = await drizzleDb.query.characters.findFirst({
+        where: eq(schema.characters.id, id),
+      });
+      return row
+        ? {
+            ...row,
+            aliases: JSON.parse(row.aliases || '[]'),
+            personality: JSON.parse(row.personality || '[]'),
+            weaknesses: JSON.parse(row.weaknesses || '[]'),
+            abilities: JSON.parse(row.abilities || '[]'),
+            constraints: JSON.parse(row.constraints || '[]'),
+          }
+        : null;
+    }
+  );
+
+  ipcMain.handle(IPC_CHANNELS.CHARACTER_DELETE, async (_, id: string) => {
+    await drizzleDb.delete(schema.characters).where(eq(schema.characters.id, id));
+    await drizzleDb.delete(schema.knowledgeEntities).where(eq(schema.knowledgeEntities.id, id));
+    return { success: true };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CHARACTER_SEARCH, async (_, query: string) => {
+    const q = `%${query.trim()}%`;
+    const rows = await drizzleDb
+      .select()
+      .from(schema.characters)
+      .where(
+        or(
+          sql`${schema.characters.name} LIKE ${q}`,
+          sql`${schema.characters.summary} LIKE ${q}`,
+          sql`${schema.characters.aliases} LIKE ${q}`
+        )
+      )
+      .orderBy(asc(schema.characters.name));
+
+    return rows.map((r) => ({
+      ...r,
+      aliases: JSON.parse(r.aliases || '[]'),
+      personality: JSON.parse(r.personality || '[]'),
+      weaknesses: JSON.parse(r.weaknesses || '[]'),
+      abilities: JSON.parse(r.abilities || '[]'),
+      constraints: JSON.parse(r.constraints || '[]'),
+    }));
+  });
+
+  // ---- 角色关系与知识图谱关系查询 ----
+  ipcMain.handle(IPC_CHANNELS.RELATIONSHIP_LIST, async (_, projectId: string) => {
+    // 1. 查询角色关系表 (relationships)
+    const charRels = await drizzleDb.query.relationships.findMany({
+      where: eq(schema.relationships.projectId, projectId),
+    });
+
+    // 2. 查询 L1 知识图谱关系表 (knowledge_relations)
+    const knowRels = await drizzleDb.query.knowledgeRelations.findMany({
+      where: eq(schema.knowledgeRelations.projectId, projectId),
+    });
+
+    const seen = new Set<string>();
+    const results: Array<{
+      id: string;
+      sourceId: string;
+      targetId: string;
+      type: string;
+      description?: string;
+      affinity?: number;
+      strength?: number;
+    }> = [];
+
+    for (const r of charRels) {
+      if (!seen.has(r.id)) {
+        seen.add(r.id);
+        results.push(r);
+      }
+    }
+    for (const r of knowRels) {
+      if (!seen.has(r.id)) {
+        seen.add(r.id);
+        results.push(r);
+      }
+    }
+
+    return results;
+  });
+
   // ==========================================================================
   // 公理管理 (Axioms)
   // ==========================================================================
@@ -539,6 +1131,34 @@ export function registerIpcHandlers(): void {
     return row ? { ...row, enabled: Boolean(row.enabled) } : null;
   });
 
+  ipcMain.handle(
+    IPC_CHANNELS.AXIOM_UPDATE,
+    async (_, data: Partial<Axiom> & { id: string }) => {
+      const { id, ...fields } = data;
+      const updateValues: Record<string, any> = {};
+      if (fields.title !== undefined) updateValues.title = fields.title;
+      if (fields.content !== undefined) updateValues.content = fields.content;
+      if (fields.category !== undefined) updateValues.category = fields.category;
+      if (fields.enabled !== undefined) updateValues.enabled = fields.enabled ? 1 : 0;
+      if (fields.scope !== undefined) updateValues.scope = fields.scope;
+
+      await drizzleDb
+        .update(schema.axioms)
+        .set(updateValues)
+        .where(eq(schema.axioms.id, id));
+
+      const row = await drizzleDb.query.axioms.findFirst({
+        where: eq(schema.axioms.id, id),
+      });
+      return row ? { ...row, enabled: Boolean(row.enabled) } : null;
+    }
+  );
+
+  ipcMain.handle(IPC_CHANNELS.AXIOM_DELETE, async (_, id: string) => {
+    await drizzleDb.delete(schema.axioms).where(eq(schema.axioms.id, id));
+    return { success: true };
+  });
+
   // ==========================================================================
   // 内容分块存储 (Content Blocks)
   // ==========================================================================
@@ -562,11 +1182,14 @@ export function registerIpcHandlers(): void {
     ) => {
       const res = saveBlocks(projectId, nodeId, blocks);
       if (res.success) {
-        db.prepare('UPDATE outline_nodes SET word_count = ?, updated_at = ? WHERE id = ?').run(
-          res.totalWordCount,
-          new Date().toISOString(),
-          nodeId
-        );
+        drizzleDb
+          .update(schema.outlineNodes)
+          .set({
+            wordCount: res.totalWordCount,
+            updatedAt: new Date().toISOString(),
+          })
+          .where(eq(schema.outlineNodes.id, nodeId))
+          .run();
       }
       return res;
     }
@@ -602,70 +1225,114 @@ export function registerIpcHandlers(): void {
         llmModel: modelId || '',
       });
 
-      db.prepare(`
-        INSERT INTO projects (id, workspace_id, name, description, template, settings, created_at, updated_at)
-        VALUES (?, ?, ?, ?, 'novel', ?, ?, ?)
-      `).run(projectId, targetWorkspaceId, wizardData.projectName, prompt, settings, now, now);
+      drizzleDb
+        .insert(schema.projects)
+        .values({
+          id: projectId,
+          workspaceId: targetWorkspaceId,
+          name: wizardData.projectName,
+          description: prompt,
+          template: 'novel',
+          settings,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .run();
 
       // 2. 插入世界观公理
       wizardData.axioms.forEach((ax, idx) => {
         const axId = uuidv4();
-        db.prepare(`
-          INSERT INTO axioms (id, project_id, title, content, category, enabled, sort_order, created_at)
-          VALUES (?, ?, ?, ?, ?, 1, ?, ?)
-        `).run(axId, projectId, ax.title, ax.content, ax.category, idx, now);
+        drizzleDb
+          .insert(schema.axioms)
+          .values({
+            id: axId,
+            projectId,
+            title: ax.title,
+            content: ax.content,
+            category: ax.category,
+            enabled: 1,
+            sortOrder: idx,
+            createdAt: now,
+          })
+          .run();
       });
 
       // 3. 插入主角卡片
       const charId = uuidv4();
       const p = wizardData.protagonist;
-      db.prepare(`
-        INSERT INTO characters (
-          id, project_id, name, aliases, role, summary, appearance,
-          visual_anchor_prompt, personality, backstory, motivation,
-          abilities, created_at, updated_at
-        )
-        VALUES (?, ?, ?, ?, 'protagonist', ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        charId,
-        projectId,
-        p.name,
-        JSON.stringify(p.aliases || []),
-        p.summary || '',
-        p.appearance || '',
-        p.visualAnchorPrompt || '',
-        JSON.stringify(p.personality || []),
-        p.backstory || '',
-        p.motivation || '',
-        JSON.stringify(p.abilities || []),
-        now,
-        now
-      );
+      drizzleDb
+        .insert(schema.characters)
+        .values({
+          id: charId,
+          projectId,
+          name: p.name,
+          aliases: JSON.stringify(p.aliases || []),
+          role: 'protagonist',
+          summary: p.summary || '',
+          appearance: p.appearance || '',
+          visualAnchorPrompt: p.visualAnchorPrompt || '',
+          personality: JSON.stringify(p.personality || []),
+          backstory: p.backstory || '',
+          motivation: p.motivation || '',
+          abilities: JSON.stringify(p.abilities || []),
+          createdAt: now,
+          updatedAt: now,
+        })
+        .run();
 
       // 4. 插入知识图谱实体
-      db.prepare(`
-        INSERT INTO knowledge_entities (id, project_id, type, name, summary)
-        VALUES (?, ?, 'character', ?, ?)
-      `).run(charId, projectId, p.name, p.summary || '');
+      drizzleDb
+        .insert(schema.knowledgeEntities)
+        .values({
+          id: charId,
+          projectId,
+          type: 'character',
+          name: p.name,
+          summary: p.summary || '',
+        })
+        .run();
 
       // 5. 插入卷与前三章
       const volumeId = uuidv4();
-      db.prepare(`
-        INSERT INTO outline_nodes (id, project_id, parent_id, title, level, sort_order, created_at, updated_at)
-        VALUES (?, ?, NULL, ?, 'volume', 0, ?, ?)
-      `).run(volumeId, projectId, wizardData.outline.volumeTitle, now, now);
+      drizzleDb
+        .insert(schema.outlineNodes)
+        .values({
+          id: volumeId,
+          projectId,
+          parentId: null,
+          title: wizardData.outline.volumeTitle,
+          level: 'volume',
+          sortOrder: 0,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .run();
 
       wizardData.outline.chapters.forEach((chap, idx) => {
         const chapterId = uuidv4();
-        db.prepare(`
-          INSERT INTO outline_nodes (id, project_id, parent_id, title, level, sort_order, synopsis, created_at, updated_at)
-          VALUES (?, ?, ?, ?, 'chapter', ?, ?, ?, ?)
-        `).run(chapterId, projectId, volumeId, chap.title, idx, chap.synopsis, now, now);
+        drizzleDb
+          .insert(schema.outlineNodes)
+          .values({
+            id: chapterId,
+            projectId,
+            parentId: volumeId,
+            title: chap.title,
+            level: 'chapter',
+            sortOrder: idx,
+            synopsis: chap.synopsis,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .run();
 
         // 默认关联主角到各章
-        db.prepare(`
-          INSERT INTO node_characters (node_id, character_id) VALUES (?, ?)
-        `).run(chapterId, charId);
+        drizzleDb
+          .insert(schema.nodeCharacters)
+          .values({
+            nodeId: chapterId,
+            characterId: charId,
+          })
+          .run();
 
         // 初始化正文 Block
         const initialBlocks: ContentBlock[] = [
@@ -740,10 +1407,421 @@ export function registerIpcHandlers(): void {
    */
   ipcMain.handle(
     IPC_CHANNELS.AGENT_AUDIT,
-    async (_, { projectId, text }: { projectId: string; text: string }) => {
-      const tool = createAuditTool(projectId);
-      const res = await tool.execute('call_manual_audit', { text });
-      return res.details;
+    async (
+      _,
+      {
+        projectId,
+        text,
+        provider,
+        modelId,
+      }: { projectId: string; text: string; provider?: string; modelId?: string }
+    ) => {
+      return executeAuditSetting(projectId, text, provider, modelId);
+    }
+  );
+
+  /**
+   * 智能生成书名与宣传文案简介
+   */
+  ipcMain.handle(
+    IPC_CHANNELS.AGENT_GENERATE_BRANDING,
+    async (_, input: GenerateBrandingInput) => {
+      return executeGenerateBranding(input);
+    }
+  );
+
+  /**
+   * 智能生成章节标题
+   */
+  ipcMain.handle(
+    IPC_CHANNELS.AGENT_GENERATE_TITLES,
+    async (_, input: GenerateChapterTitlesInput) => {
+      return executeGenerateChapterTitles(input);
+    }
+  );
+  // 兼容别名注册
+  ipcMain.handle(
+    'agent:generate-chapter-titles',
+    async (_, input: GenerateChapterTitlesInput) => {
+      return executeGenerateChapterTitles(input);
+    }
+  );
+
+  /**
+   * 中断 Agent 生成
+   */
+  ipcMain.handle(IPC_CHANNELS.AGENT_CANCEL, async () => {
+    return { success: true };
+  });
+
+  // ==========================================================================
+  // AI 会话与 DAG 历史治理 (Chat Sessions & DAG History)
+  // ==========================================================================
+
+  ipcMain.handle(
+    IPC_CHANNELS.CHAT_SESSION_LIST,
+    async (_, { projectId, nodeId }: { projectId: string; nodeId?: string }) => {
+      return listChatSessions(projectId, nodeId);
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.CHAT_SESSION_CREATE,
+    async (
+      _,
+      options: { projectId: string; nodeId?: string | null; title?: string; sessionType?: any }
+    ) => {
+      return createChatSession(options);
+    }
+  );
+
+  ipcMain.handle(IPC_CHANNELS.CHAT_SESSION_GET, async (_, sessionId: string) => {
+    return getChatSession(sessionId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CHAT_SESSION_DELETE, async (_, sessionId: string) => {
+    return deleteChatSession(sessionId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CHAT_ACTIVE_PATH, async (_, sessionId: string) => {
+    return getActivePathMessages(sessionId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CHAT_ALL_MESSAGES, async (_, sessionId: string) => {
+    return getAllSessionMessages(sessionId);
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.CHAT_SWITCH_BRANCH,
+    async (_, { sessionId, messageId }: { sessionId: string; messageId: string }) => {
+      return switchActiveBranch(sessionId, messageId);
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.CHAT_PRUNE_TOOLS,
+    async (_, { sessionId, keepRecentTurns }: { sessionId: string; keepRecentTurns?: number }) => {
+      return pruneToolResults(sessionId, keepRecentTurns);
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.CHAT_STREAM,
+    async (
+      event: IpcMainInvokeEvent,
+      {
+        sessionId,
+        projectId,
+        activeNodeId,
+        prompt,
+        provider,
+        modelId,
+      }: {
+        sessionId: string;
+        projectId: string;
+        activeNodeId?: string;
+        prompt: string;
+        provider?: string;
+        modelId?: string;
+      }
+    ) => {
+      return streamChatSession(
+        { sessionId, projectId, activeNodeId, provider, modelId },
+        prompt,
+        (chunk) => {
+          event.sender.send(IPC_CHANNELS.CHAT_STREAM, { sessionId, chunk });
+        }
+      );
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.CHAT_ACCEPT_CHARACTER_PROPOSAL,
+    async (
+      _,
+      {
+        projectId,
+        proposal,
+        workspaceId,
+      }: {
+        projectId: string;
+        proposal: CharacterProposalPayload;
+        workspaceId?: string;
+      }
+    ) => {
+      return acceptCharacterProposal(projectId, proposal, workspaceId);
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.CHAT_METABOLIZE_SESSION,
+    async (
+      _,
+      {
+        sessionId,
+        provider,
+        modelId,
+      }: {
+        sessionId: string;
+        provider?: string;
+        modelId?: string;
+      }
+    ) => {
+      return metabolizeChatSession(sessionId, provider, modelId);
+    }
+  );
+
+  // ==========================================================================
+  // 伏笔暗线与埋坑填坑全生命周期管理 (Plot Hooks)
+  // ==========================================================================
+
+  ipcMain.handle(IPC_CHANNELS.HOOK_LIST, async (_, projectId: string) => {
+    const hooks = await drizzleDb
+      .select({
+        id: schema.plotHooks.id,
+        projectId: schema.plotHooks.projectId,
+        title: schema.plotHooks.title,
+        content: schema.plotHooks.content,
+        category: schema.plotHooks.category,
+        importance: schema.plotHooks.importance,
+        status: schema.plotHooks.status,
+        plantedNodeId: schema.plotHooks.plantedNodeId,
+        expectedNodeId: schema.plotHooks.expectedNodeId,
+        resolvedNodeId: schema.plotHooks.resolvedNodeId,
+        breadcrumbs: schema.plotHooks.breadcrumbs,
+        resolutionNotes: schema.plotHooks.resolutionNotes,
+        createdAt: schema.plotHooks.createdAt,
+        updatedAt: schema.plotHooks.updatedAt,
+      })
+      .from(schema.plotHooks)
+      .where(eq(schema.plotHooks.projectId, projectId))
+      .orderBy(desc(schema.plotHooks.createdAt));
+
+    const nodes = await drizzleDb
+      .select({
+        id: schema.outlineNodes.id,
+        title: schema.outlineNodes.title,
+        order: schema.outlineNodes.sortOrder,
+      })
+      .from(schema.outlineNodes)
+      .where(
+        and(
+          eq(schema.outlineNodes.projectId, projectId),
+          isNull(schema.outlineNodes.deletedAt)
+        )
+      );
+
+    const nodeTitleMap = new Map<string, string>();
+    const nodeOrderMap = new Map<string, number>();
+    for (const n of nodes) {
+      nodeTitleMap.set(n.id, n.title);
+      nodeOrderMap.set(n.id, n.order);
+    }
+
+    let maxOrder = 0;
+    for (const n of nodes) {
+      if (n.order > maxOrder) maxOrder = n.order;
+    }
+
+    return hooks.map((h) => {
+      let parsedBreadcrumbs: any[] = [];
+      try {
+        parsedBreadcrumbs = JSON.parse(h.breadcrumbs || '[]');
+      } catch {}
+
+      parsedBreadcrumbs = parsedBreadcrumbs.map((b) => ({
+        ...b,
+        nodeTitle: b.nodeTitle || (b.nodeId ? nodeTitleMap.get(b.nodeId) : undefined),
+      }));
+
+      let lastMentionedOrder = h.plantedNodeId ? nodeOrderMap.get(h.plantedNodeId) || 0 : 0;
+      for (const b of parsedBreadcrumbs) {
+        if (b.nodeId && nodeOrderMap.has(b.nodeId)) {
+          const o = nodeOrderMap.get(b.nodeId)!;
+          if (o > lastMentionedOrder) lastMentionedOrder = o;
+        }
+      }
+
+      const dormantChaptersCount = maxOrder > lastMentionedOrder ? maxOrder - lastMentionedOrder : 0;
+
+      let effectiveStatus = h.status as string;
+      if (effectiveStatus !== 'resolved' && effectiveStatus !== 'abandoned') {
+        const expectedOrder = h.expectedNodeId ? nodeOrderMap.get(h.expectedNodeId) : undefined;
+        if (expectedOrder !== undefined && maxOrder > expectedOrder) {
+          effectiveStatus = 'overdue';
+        } else if (h.importance === 'vital' && dormantChaptersCount >= 20) {
+          effectiveStatus = 'overdue';
+        }
+      }
+
+      return {
+        ...h,
+        category: h.category as any,
+        importance: h.importance as any,
+        status: effectiveStatus as any,
+        plantedNodeTitle: h.plantedNodeId ? nodeTitleMap.get(h.plantedNodeId) || null : null,
+        expectedNodeTitle: h.expectedNodeId ? nodeTitleMap.get(h.expectedNodeId) || null : null,
+        resolvedNodeTitle: h.resolvedNodeId ? nodeTitleMap.get(h.resolvedNodeId) || null : null,
+        breadcrumbs: parsedBreadcrumbs,
+        dormantChaptersCount,
+      };
+    });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.HOOK_CREATE, async (_, input: CreateHookInput) => {
+    const id = `hook_${Date.now()}_${uuidv4().slice(0, 6)}`;
+    await drizzleDb.insert(schema.plotHooks).values({
+      id,
+      projectId: input.projectId,
+      title: input.title.trim(),
+      content: input.content?.trim() || '',
+      category: input.category || 'main_mystery',
+      importance: input.importance || 'major',
+      status: 'planted',
+      plantedNodeId: input.plantedNodeId || null,
+      expectedNodeId: input.expectedNodeId || null,
+      breadcrumbs: '[]',
+      resolutionNotes: '',
+    });
+    return { success: true, id };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.HOOK_UPDATE, async (_, input: UpdateHookInput) => {
+    const updateData: Record<string, any> = {
+      updatedAt: sql`(datetime('now'))`,
+    };
+    if (input.title !== undefined) updateData.title = input.title.trim();
+    if (input.content !== undefined) updateData.content = input.content.trim();
+    if (input.category !== undefined) updateData.category = input.category;
+    if (input.importance !== undefined) updateData.importance = input.importance;
+    if (input.status !== undefined) updateData.status = input.status;
+    if (input.plantedNodeId !== undefined) updateData.plantedNodeId = input.plantedNodeId;
+    if (input.expectedNodeId !== undefined) updateData.expectedNodeId = input.expectedNodeId;
+    if (input.resolvedNodeId !== undefined) updateData.resolvedNodeId = input.resolvedNodeId;
+    if (input.resolutionNotes !== undefined) updateData.resolutionNotes = input.resolutionNotes.trim();
+
+    await drizzleDb
+      .update(schema.plotHooks)
+      .set(updateData)
+      .where(eq(schema.plotHooks.id, input.id));
+
+    return { success: true };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.HOOK_DELETE, async (_, id: string) => {
+    await drizzleDb.delete(schema.plotHooks).where(eq(schema.plotHooks.id, id));
+    return { success: true };
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.HOOK_ADD_BREADCRUMB,
+    async (
+      _,
+      { id, nodeId, note }: { id: string; nodeId: string; note: string }
+    ) => {
+      const hook = await drizzleDb.query.plotHooks.findFirst({
+        where: eq(schema.plotHooks.id, id),
+      });
+      if (!hook) throw new Error('伏笔未找到');
+
+      let crumbs: any[] = [];
+      try {
+        crumbs = JSON.parse(hook.breadcrumbs || '[]');
+      } catch {}
+
+      crumbs.push({
+        nodeId,
+        note: note.trim(),
+        createdAt: new Date().toISOString(),
+      });
+
+      const nextStatus = hook.status === 'planted' ? 'hinted' : hook.status;
+
+      await drizzleDb
+        .update(schema.plotHooks)
+        .set({
+          breadcrumbs: JSON.stringify(crumbs),
+          status: nextStatus,
+          updatedAt: sql`(datetime('now'))`,
+        })
+        .where(eq(schema.plotHooks.id, id));
+
+      return { success: true, breadcrumbs: crumbs };
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.HOOK_RESOLVE,
+    async (
+      _,
+      {
+        id,
+        resolvedNodeId,
+        notes,
+      }: { id: string; resolvedNodeId: string; notes?: string }
+    ) => {
+      await drizzleDb
+        .update(schema.plotHooks)
+        .set({
+          status: 'resolved',
+          resolvedNodeId,
+          resolutionNotes: notes?.trim() || '',
+          updatedAt: sql`(datetime('now'))`,
+        })
+        .where(eq(schema.plotHooks.id, id));
+
+      return { success: true };
+    }
+  );
+
+  // ==========================================================================
+  // 爽点心流与节奏评估 (Pacing Curve Evaluator)
+  // ==========================================================================
+
+  ipcMain.handle(
+    IPC_CHANNELS.PACING_ANALYZE_PROJECT,
+    async (_, projectId: string) => {
+      return analyzeProjectPacing(projectId);
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.PACING_EVALUATE_CHAPTER,
+    async (
+      _,
+      {
+        chapterId,
+        chapterTitle,
+        order,
+        text,
+      }: { chapterId: string; chapterTitle: string; order: number; text: string }
+    ) => {
+      return evaluateChapterText(chapterId, chapterTitle, order, text);
+    }
+  );
+
+  // ==========================================================================
+  // 内置网文专属工具箱：去 AI 味道 (De-AI Cleaner)
+  // ==========================================================================
+
+  ipcMain.handle(IPC_CHANNELS.DE_AI_LINT, async (_, text: string) => {
+    return deAiLint(text);
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.DE_AI_REWRITE,
+    async (
+      _,
+      options: {
+        projectId: string;
+        text: string;
+        style: 'show_dont_tell' | 'pacing_speedup' | 'pure_de_ai';
+        customInstruction?: string;
+        provider?: string;
+        modelId?: string;
+      }
+    ) => {
+      return deAiRewrite(options);
     }
   );
 
@@ -828,9 +1906,10 @@ export function registerIpcHandlers(): void {
         author?: string;
       }
     ) => {
-      const project = db.prepare('SELECT name FROM projects WHERE id = ?').get(projectId) as
-        | { name: string }
-        | undefined;
+      const project = await drizzleDb.query.projects.findFirst({
+        where: eq(schema.projects.id, projectId),
+        columns: { name: true },
+      });
       const projName = project?.name || 'novel';
 
       const targetPath =
@@ -838,7 +1917,7 @@ export function registerIpcHandlers(): void {
         `${getProjectAssetDir(projectId, 'exports')}/${projName}.${format}`;
 
       if (format === 'txt') {
-        const res = exportToTxt({ projectId, outputPath: targetPath });
+        const res = await exportToTxt({ projectId, outputPath: targetPath });
         return { success: res.success, outputPath: targetPath, totalWords: res.totalWords };
       } else if (format === 'epub') {
         const res = await exportToEpub({ projectId, outputPath: targetPath, author });
@@ -870,8 +1949,132 @@ export function registerIpcHandlers(): void {
     }
   );
 
+  ipcMain.handle(
+    IPC_CHANNELS.DIALOG_OPEN_FILE,
+    async (
+      _,
+      options: {
+        title?: string;
+        defaultPath?: string;
+        filters?: Array<{ name: string; extensions: string[] }>;
+        properties?: Array<'openFile' | 'openDirectory' | 'multiSelections'>;
+      }
+    ) => {
+      const win = BrowserWindow.getFocusedWindow();
+      if (!win) return null;
+      const res = await dialog.showOpenDialog(win, options || {});
+      return res.filePaths || [];
+    }
+  );
+
   ipcMain.handle(IPC_CHANNELS.APP_GET_VERSION, async () => {
     return '0.1.0';
   });
+
+  ipcMain.handle(IPC_CHANNELS.APP_GET_LOCALE, async () => {
+    return app.getLocale();
+  });
+
+  // ==========================================================================
+  // 云端同步配置 (Sync)
+  // ==========================================================================
+
+  ipcMain.handle(IPC_CHANNELS.SYNC_CONFIGURE, async (_, config: any) => {
+    drizzleDb
+      .insert(schema.syncConfig)
+      .values({
+        id: 'default',
+        type: config?.type || 'none',
+        endpoint: config?.endpoint || null,
+        bucket: config?.bucket || null,
+        config: JSON.stringify(config || {}),
+      })
+      .onConflictDoUpdate({
+        target: schema.syncConfig.id,
+        set: {
+          type: config?.type || 'none',
+          endpoint: config?.endpoint || null,
+          bucket: config?.bucket || null,
+          config: JSON.stringify(config || {}),
+        },
+      })
+      .run();
+    return { success: true };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.SYNC_STATUS, async () => {
+    const row = (await drizzleDb.query.syncConfig.findFirst({
+      where: eq(schema.syncConfig.id, 'default'),
+    })) as any;
+    return row
+      ? {
+          type: row.type,
+          endpoint: row.endpoint,
+          bucket: row.bucket,
+          lastSyncAt: row.lastSyncAt,
+          config: JSON.parse(row.config || '{}'),
+        }
+      : { type: 'none', config: {} };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.SYNC_START, async () => {
+    const now = new Date().toISOString();
+    drizzleDb
+      .update(schema.syncConfig)
+      .set({ lastSyncAt: now })
+      .where(eq(schema.syncConfig.id, 'default'))
+      .run();
+    return { success: true, lastSyncAt: now };
+  });
+
+  // ==========================================================================
+  // 全局应用设置 (App Settings)
+  // ==========================================================================
+
+  ipcMain.handle(IPC_CHANNELS.APP_SETTINGS_GET, async (_, key: string) => {
+    try {
+      const row = (await drizzleDb.query.appSettings.findFirst({
+        where: eq(schema.appSettings.key, key),
+        columns: { value: true },
+      })) as any;
+      if (!row) return null;
+      try {
+        return JSON.parse(row.value);
+      } catch {
+        return row.value;
+      }
+    } catch (err) {
+      console.error(`Failed to get app setting ${key}:`, err);
+      return null;
+    }
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.APP_SETTINGS_SET,
+    async (_, { key, value }: { key: string; value: any }) => {
+      try {
+        const valStr = typeof value === 'string' ? value : JSON.stringify(value);
+        drizzleDb
+          .insert(schema.appSettings)
+          .values({
+            key,
+            value: valStr,
+            updatedAt: sql`(datetime('now'))`,
+          })
+          .onConflictDoUpdate({
+            target: schema.appSettings.key,
+            set: {
+              value: valStr,
+              updatedAt: sql`(datetime('now'))`,
+            },
+          })
+          .run();
+        return { success: true };
+      } catch (err) {
+        console.error(`Failed to set app setting ${key}:`, err);
+        throw err;
+      }
+    }
+  );
 }
 

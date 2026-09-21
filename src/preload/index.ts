@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — Electron Preload 脚本
+// Archilore — Electron Preload 脚本
 // ============================================================================
 
 import { contextBridge, ipcRenderer } from 'electron';
@@ -32,6 +32,15 @@ contextBridge.exposeInMainWorld('api', {
     list: (workspaceId?: string) => ipcRenderer.invoke('project:list', workspaceId),
     save: (data: unknown) => ipcRenderer.invoke('project:save', data),
     delete: (id: string) => ipcRenderer.invoke('project:delete', id),
+    trash: (id: string) => ipcRenderer.invoke('project:trash', id),
+    trashList: () => ipcRenderer.invoke('project:trash-list'),
+    restore: (id: string) => ipcRenderer.invoke('project:restore', id),
+    destroy: (id: string) => ipcRenderer.invoke('project:destroy', id),
+    clearTrash: () => ipcRenderer.invoke('project:clear-trash'),
+    importTxtAnalyze: (filePath: string) =>
+      ipcRenderer.invoke('project:import-txt-analyze', filePath),
+    importTxtExecute: (options: unknown) =>
+      ipcRenderer.invoke('project:import-txt-execute', options),
   },
 
   // ---- 大纲树 ----
@@ -40,6 +49,11 @@ contextBridge.exposeInMainWorld('api', {
     createNode: (data: unknown) => ipcRenderer.invoke('outline:create-node', data),
     updateNode: (data: unknown) => ipcRenderer.invoke('outline:update-node', data),
     deleteNode: (nodeId: string) => ipcRenderer.invoke('outline:delete-node', nodeId),
+    trashNode: (nodeId: string) => ipcRenderer.invoke('outline:trash-node', nodeId),
+    trashList: (projectId?: string) => ipcRenderer.invoke('outline:trash-list', projectId),
+    restoreNode: (nodeId: string) => ipcRenderer.invoke('outline:restore-node', nodeId),
+    destroyNode: (nodeId: string) => ipcRenderer.invoke('outline:destroy-node', nodeId),
+    clearTrash: (projectId?: string) => ipcRenderer.invoke('outline:clear-trash', projectId),
     moveNode: (data: unknown) => ipcRenderer.invoke('outline:move-node', data),
   },
 
@@ -51,6 +65,11 @@ contextBridge.exposeInMainWorld('api', {
     delete: (id: string) => ipcRenderer.invoke('character:delete', id),
     search: (query: string) => ipcRenderer.invoke('character:search', query),
     toggleScope: (id: string) => ipcRenderer.invoke('character:toggle-scope', id),
+  },
+
+  // ---- 角色关系与知识图谱关系 ----
+  relationship: {
+    list: (projectId: string) => ipcRenderer.invoke('relationship:list', projectId),
   },
 
   // ---- 公理 ----
@@ -70,6 +89,43 @@ contextBridge.exposeInMainWorld('api', {
       ipcRenderer.invoke('content:save-blocks', { projectId, nodeId, blocks }),
   },
 
+  // ---- 伏笔暗线与埋坑填坑 (Plot Hooks) ----
+  hook: {
+    list: (projectId: string) => ipcRenderer.invoke('hook:list', projectId),
+    create: (input: unknown) => ipcRenderer.invoke('hook:create', input),
+    update: (input: unknown) => ipcRenderer.invoke('hook:update', input),
+    delete: (id: string) => ipcRenderer.invoke('hook:delete', id),
+    addBreadcrumb: (id: string, nodeId: string, note: string) =>
+      ipcRenderer.invoke('hook:add-breadcrumb', { id, nodeId, note }),
+    resolve: (id: string, resolvedNodeId: string, notes?: string) =>
+      ipcRenderer.invoke('hook:resolve', { id, resolvedNodeId, notes }),
+  },
+
+  // ---- 爽点心流与节奏评估 ----
+  pacing: {
+    analyzeProject: (projectId: string) =>
+      ipcRenderer.invoke('pacing:analyze-project', projectId),
+    evaluateChapter: (data: {
+      chapterId: string;
+      chapterTitle: string;
+      order: number;
+      text: string;
+    }) => ipcRenderer.invoke('pacing:evaluate-chapter', data),
+  },
+
+  // ---- 内置网文专属工具箱：去 AI 味道 ----
+  deAi: {
+    lint: (text: string) => ipcRenderer.invoke('deai:lint', text),
+    rewrite: (options: {
+      projectId: string;
+      text: string;
+      style: 'show_dont_tell' | 'pacing_speedup' | 'pure_de_ai';
+      customInstruction?: string;
+      provider?: string;
+      modelId?: string;
+    }) => ipcRenderer.invoke('deai:rewrite', options),
+  },
+
   // ---- Pi Agent ----
   agent: {
     generate: (data: {
@@ -79,14 +135,22 @@ contextBridge.exposeInMainWorld('api', {
       provider?: string;
       modelId?: string;
     }) => ipcRenderer.invoke('agent:generate', data),
-    audit: (data: { projectId: string; text: string }) =>
-      ipcRenderer.invoke('agent:audit', data),
+    audit: (data: {
+      projectId: string;
+      text: string;
+      provider?: string;
+      modelId?: string;
+    }) => ipcRenderer.invoke('agent:audit', data),
     wizard: (data: {
       prompt: string;
       provider?: string;
       modelId?: string;
       workspaceId?: string;
     }) => ipcRenderer.invoke('agent:wizard', data),
+    generateBranding: (data: unknown) =>
+      ipcRenderer.invoke('agent:generate-branding', data),
+    generateChapterTitles: (data: unknown) =>
+      ipcRenderer.invoke('agent:generate-titles', data),
     cancel: () => ipcRenderer.invoke('agent:cancel'),
     onStream: (callback: (chunk: string) => void) => {
       const listener = (_event: unknown, chunk: string) => callback(chunk);
@@ -133,6 +197,13 @@ contextBridge.exposeInMainWorld('api', {
       ipcRenderer.on('export:progress', listener);
       return () => ipcRenderer.removeListener('export:progress', listener);
     },
+  },
+
+  // ---- 全局应用设置 ----
+  appSettings: {
+    get: (key: string) => ipcRenderer.invoke('app-settings:get', key),
+    set: (key: string, value: unknown) =>
+      ipcRenderer.invoke('app-settings:set', { key, value }),
   },
 
   // ---- 系统 ----
