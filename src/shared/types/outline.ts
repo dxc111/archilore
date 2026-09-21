@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — 共享类型：大纲树
+// Archilore — 共享类型：大纲树
 // ============================================================================
 
 /**
@@ -64,6 +64,7 @@ export interface OutlineNode {
   notes: string;
 
   // ---- 元数据 ----
+  deletedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

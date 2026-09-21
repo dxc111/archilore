@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — 共享：IPC 通道定义
+// Archilore — 共享：IPC 通道定义
 // ============================================================================
 
 /**
@@ -23,13 +23,25 @@ export const IPC_CHANNELS = {
   PROJECT_LIST: 'project:list',
   PROJECT_SAVE: 'project:save',
   PROJECT_DELETE: 'project:delete',
+  PROJECT_TRASH: 'project:trash',
+  PROJECT_TRASH_LIST: 'project:trash-list',
+  PROJECT_RESTORE: 'project:restore',
+  PROJECT_DESTROY: 'project:destroy',
+  PROJECT_CLEAR_TRASH: 'project:clear-trash',
   PROJECT_EXPORT: 'project:export',
+  PROJECT_IMPORT_TXT_ANALYZE: 'project:import-txt-analyze',
+  PROJECT_IMPORT_TXT_EXECUTE: 'project:import-txt-execute',
 
   // ---- 大纲树 ----
   OUTLINE_LOAD: 'outline:load',
   OUTLINE_CREATE_NODE: 'outline:create-node',
   OUTLINE_UPDATE_NODE: 'outline:update-node',
   OUTLINE_DELETE_NODE: 'outline:delete-node',
+  OUTLINE_TRASH_NODE: 'outline:trash-node',
+  OUTLINE_TRASH_LIST: 'outline:trash-list',
+  OUTLINE_RESTORE_NODE: 'outline:restore-node',
+  OUTLINE_DESTROY_NODE: 'outline:destroy-node',
+  OUTLINE_CLEAR_TRASH: 'outline:clear-trash',
   OUTLINE_MOVE_NODE: 'outline:move-node',
 
   // ---- 角色卡片 ----
@@ -39,6 +51,7 @@ export const IPC_CHANNELS = {
   CHARACTER_DELETE: 'character:delete',
   CHARACTER_SEARCH: 'character:search',
   CHARACTER_TOGGLE_SCOPE: 'character:toggle-scope',
+  RELATIONSHIP_LIST: 'relationship:list',
 
   // ---- 公理管理 ----
   AXIOM_LIST: 'axiom:list',
@@ -56,12 +69,43 @@ export const IPC_CHANNELS = {
   AGENT_STREAM: 'agent:stream',
   AGENT_AUDIT: 'agent:audit',
   AGENT_WIZARD: 'agent:wizard',
+  AGENT_GENERATE_BRANDING: 'agent:generate-branding',
+  AGENT_GENERATE_TITLES: 'agent:generate-titles',
   AGENT_CANCEL: 'agent:cancel',
+
+  // ---- AI 会话与 DAG 历史治理 ----
+  CHAT_SESSION_LIST: 'chat:session-list',
+  CHAT_SESSION_CREATE: 'chat:session-create',
+  CHAT_SESSION_GET: 'chat:session-get',
+  CHAT_SESSION_DELETE: 'chat:session-delete',
+  CHAT_ACTIVE_PATH: 'chat:active-path',
+  CHAT_ALL_MESSAGES: 'chat:all-messages',
+  CHAT_SWITCH_BRANCH: 'chat:switch-branch',
+  CHAT_PRUNE_TOOLS: 'chat:prune-tools',
+  CHAT_STREAM: 'chat:stream',
+  CHAT_ACCEPT_CHARACTER_PROPOSAL: 'chat:accept-character-proposal',
+  CHAT_METABOLIZE_SESSION: 'chat:metabolize-session',
 
   // ---- 记忆系统 ----
   MEMORY_ASSEMBLE: 'memory:assemble',
   MEMORY_L1_QUERY: 'memory:l1-query',
   MEMORY_L2_GENERATE: 'memory:l2-generate',
+
+  // ---- 伏笔暗线与埋坑填坑 (Plot Hooks) ----
+  HOOK_LIST: 'hook:list',
+  HOOK_CREATE: 'hook:create',
+  HOOK_UPDATE: 'hook:update',
+  HOOK_DELETE: 'hook:delete',
+  HOOK_ADD_BREADCRUMB: 'hook:add-breadcrumb',
+  HOOK_RESOLVE: 'hook:resolve',
+
+  // ---- 爽点心流与节奏评估 (Pacing Curve) ----
+  PACING_ANALYZE_PROJECT: 'pacing:analyze-project',
+  PACING_EVALUATE_CHAPTER: 'pacing:evaluate-chapter',
+
+  // ---- 内置网文工具箱：去 AI 味道 (De-AI Cleaner) ----
+  DE_AI_LINT: 'deai:lint',
+  DE_AI_REWRITE: 'deai:rewrite',
 
   // ---- 安全与模型配置 ----
   BYOK_SAVE_KEY: 'byok:save-key',
@@ -80,6 +124,10 @@ export const IPC_CHANNELS = {
   EXPORT_START: 'export:start',
   EXPORT_PROGRESS: 'export:progress',
   EXPORT_COMPLETE: 'export:complete',
+
+  // ---- 全局应用设置 ----
+  APP_SETTINGS_GET: 'app-settings:get',
+  APP_SETTINGS_SET: 'app-settings:set',
 
   // ---- 系统 ----
   APP_GET_VERSION: 'app:get-version',

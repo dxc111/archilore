@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — 共享类型：汇总导出
+// Archilore — 共享类型：汇总导出
 // ============================================================================
 
 export type {
@@ -10,6 +10,7 @@ export type {
   AxiomCategory,
   ProjectSettings,
   ExportDefaults,
+  WritingStyleProfile,
 } from './project.js';
 
 export type {
@@ -65,4 +66,53 @@ export type {
   ExportStatus,
 } from './export.js';
 
+export type {
+  HookCategory,
+  HookImportance,
+  HookStatus,
+  HookBreadcrumb,
+  PlotHook,
+  CreateHookInput,
+  UpdateHookInput,
+} from './hook.js';
 
+export type {
+  PacingStage,
+  ChapterPacingMetric,
+  WarningType,
+  PacingWarning,
+  PacingAnalysisReport,
+} from './pacing.js';
+
+export type {
+  DeAiIssueCategory,
+  DeAiIssue,
+  DeAiLintResult,
+  DeAiPolishStyle,
+  DeAiRewriteOptions,
+  DeAiRewriteResult,
+} from './de-ai.js';
+
+export type {
+  BookBrandingCandidate,
+  GenerateBrandingInput,
+  GenerateBrandingOutput,
+  ChapterTitleCandidate,
+  GenerateChapterTitlesInput,
+  GenerateChapterTitlesOutput,
+} from './branding.js';
+
+export type {
+  ChatRole,
+  ChatSessionType,
+  ChatSession,
+  ChatMessage,
+  CharacterProposalPayload,
+  CharacterProposalResult,
+  MetabolismResult,
+} from './chat.js';export type {
+  ParsedChapterPreview,
+  ParsedVolumePreview,
+  TxtAnalysisResult,
+  ImportTxtOptions,
+} from './import.js';

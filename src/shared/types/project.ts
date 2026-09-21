@@ -1,12 +1,17 @@
 // ============================================================================
-// ArchiLore — 共享类型：项目与世界观
+// Archilore — 共享类型：项目与世界观
 // ============================================================================
 
 /**
- * 一个 ArchiLore 工作区 / IP 宇宙 (Workspace)。
+ * 一个 Archilore 工作区 / IP 宇宙 (Workspace)。
  * 工作区是最高世界观母体，可承载多个系列作品（Project），
  * 并在宇宙内部共享 L0 绝对公理、L1 知识图谱与核心角色资产。
  */
+export interface WorkspaceSettings {
+  /** 宇宙世界观文风与叙事法则配置 (Universe-level Writing Style) */
+  writingStyle?: Partial<WritingStyleProfile>;
+}
+
 export interface Workspace {
   id: string;
   name: string;
@@ -16,12 +21,14 @@ export interface Workspace {
   isDefault?: boolean;
   /** 本地文件系统映射 Vault 路径 (Phase 2 透明文件夹) */
   vaultPath?: string;
+  /** 宇宙空间设置（包含宇宙级文风法则等） */
+  settings?: WorkspaceSettings;
   createdAt: string;
   updatedAt: string;
 }
 
 /**
- * 一个 ArchiLore 创作项目。
+ * 一个 Archilore 创作项目。
  * 项目是具体故事叙事载体，包含分卷大纲、正文等创作资产。
  */
 export interface Project {
@@ -34,6 +41,8 @@ export interface Project {
   description: string;
   /** 项目模板类型 */
   template: ProjectTemplate;
+  /** 软删除时间戳（如果非空，表示位于回收站中） */
+  deletedAt?: string | null;
   /** 创建时间 */
   createdAt: string;
   /** 最后修改时间 */
@@ -85,6 +94,27 @@ export type AxiomCategory =
   | 'constraint'    // 行为约束（如角色禁忌、剧情红线）
   | 'custom';       // 自定义
 
+/**
+ * 作品创作风格档案与叙事法则配置 (Writing Style Profile)
+ * 作为 L0.5 风格公理层，动态装配至伴写与润色微内核
+ */
+export interface WritingStyleProfile {
+  /** 叙事视角 (POV 锁定) */
+  pov: 'third_limited' | 'third_omniscient' | 'first_person';
+  /** 核心文风基调 (如：冷峻硬核、热血爽快、古典仙侠、悬疑诡谲、轻快幽默) */
+  tone: string;
+  /** 句式律动与节奏 */
+  cadence: 'short_impact' | 'balanced' | 'literary_long';
+  /** 伴写时默认去 AI 味白描强度 */
+  deAiRigor: 'off' | 'standard' | 'strict';
+  /** 绝对禁忌套话与烂俗词汇黑名单 */
+  bannedClichés: string[];
+  /** 专属风格提示词 (可选个性化补充) */
+  customStylePrompt?: string;
+  /** 是否自动继承上级设定 (宇宙继承全局 / 作品继承宇宙) */
+  inherit?: boolean;
+}
+
 export interface ProjectSettings {
   /** 默认 LLM provider */
   llmProvider?: string;
@@ -96,6 +126,8 @@ export interface ProjectSettings {
   autoSaveInterval: number;
   /** 导出设置 */
   exportDefaults: ExportDefaults;
+  /** 作品创作文风与叙事法则配置 */
+  writingStyle?: WritingStyleProfile;
 }
 
 export interface ExportDefaults {

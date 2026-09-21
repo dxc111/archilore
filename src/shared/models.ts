@@ -1,5 +1,5 @@
 // ============================================================================
-// ArchiLore — 共享：大语言模型元数据与注册中心
+// Archilore — 共享：大语言模型元数据与注册中心
 // 解耦硬编码，支持各 Provider 主流模型选择、能力参数识别与自定义模型输入
 // ============================================================================
 
@@ -469,4 +469,40 @@ export function getDefaultModelForProvider(provider: string): string {
 export function findModelMeta(provider: string, modelId: string): ModelMeta | undefined {
   const models = getModelsForProvider(provider);
   return models.find((m) => m.id === modelId);
+}
+
+/**
+ * 获取指定模型的上下文窗口大小 (Tokens)
+ * 若未指明或找不到对应元数据，根据模型名特征推断或回退至安全兜底值
+ */
+export function getModelContextWindow(provider: string, modelId?: string): number {
+  const effectiveId = modelId || getDefaultModelForProvider(provider);
+  const meta = findModelMeta(provider, effectiveId);
+  if (meta?.contextWindow && meta.contextWindow > 0) {
+    return meta.contextWindow;
+  }
+
+  // 针对常见模型名称的特征推断
+  const lower = (effectiveId || '').toLowerCase();
+  if (lower.includes('1m') || lower.includes('glm-5') || lower.includes('gemini')) {
+    return 1000000;
+  }
+  if (lower.includes('128k') || lower.includes('deepseek') || lower.includes('gpt-4o')) {
+    return 128000;
+  }
+  if (lower.includes('32k')) {
+    return 32768;
+  }
+  if (lower.includes('16k')) {
+    return 16384;
+  }
+  if (lower.includes('8k')) {
+    return 8192;
+  }
+  if (lower.includes('4k')) {
+    return 4096;
+  }
+
+  // 本地模型与未知端点安全兜底窗口：8192
+  return 8192;
 }
