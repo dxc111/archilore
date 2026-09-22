@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useWorkspaceStore } from '../../stores/workspace.store';
 import { useProjectStore } from '../../stores/project.store';
+import { useUIStore } from '../../stores/ui.store';
 import { toast } from 'sonner';
 import { ConfirmPopover } from '../common/ConfirmPopover';
 
@@ -62,6 +63,7 @@ export const WorkspaceModal: React.FC = () => {
     revealVault,
     syncVault,
   } = useWorkspaceStore();
+  const { openWritingStylePanel } = useUIStore();
 
   const [isCreating, setIsCreating] = useState(false);
   const [name, setName] = useState('');
@@ -405,6 +407,23 @@ export const WorkspaceModal: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0 ml-2" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          if (ws.id !== activeWorkspaceId) {
+                            await setActiveWorkspaceId(ws.id);
+                          }
+                          setIsWorkspaceModalOpen(false);
+                          openWritingStylePanel();
+                        }}
+                        className="px-2.5 py-1 text-xs font-medium text-[#5671CB] dark:text-[#9cb1f7] hover:bg-[#5671CB]/10 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg hover:border-[#5671CB] shadow-2xs transition flex items-center gap-1 cursor-pointer"
+                        title="打开伴写助手微调该宇宙专属文风"
+                      >
+                        <Sparkles className="w-3 h-3 text-[#5671CB] dark:text-[#9cb1f7]" />
+                        <span>文风</span>
+                      </button>
+
                       <button
                         type="button"
                         onClick={(e) => handleStartEdit(ws, e)}

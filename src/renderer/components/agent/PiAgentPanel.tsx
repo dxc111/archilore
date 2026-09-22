@@ -3,7 +3,7 @@
 // 包含物理弹簧 Tab 滑动指示器、矢量精密图标、微交互手感与深度自适应
 // ============================================================================
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Bot,
@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { useAgentStore } from '../../stores/agent.store';
 import { useProjectStore } from '../../stores/project.store';
+import { useWorkspaceStore } from '../../stores/workspace.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { useEditorStore } from '../../stores/editor.store';
 import { useUIStore } from '../../stores/ui.store';
@@ -47,6 +48,8 @@ import {
   findModelMeta,
   type ModelMeta,
 } from '@shared/models';
+import { STYLE_PRESETS } from '@shared/style-presets';
+import { WritingStylePanel } from './WritingStylePanel';
 
 const CATEGORY_MAP: Record<string, { label: string; color: string }> = {
   power: { label: '力量体系', color: 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400' },
@@ -85,10 +88,13 @@ export const PiAgentPanel: React.FC = () => {
     toggleCharacterScope,
     setIsSettingsOpen,
   } = useProjectStore();
+  const { workspaces, activeWorkspaceId } = useWorkspaceStore();
   const { activeNode } = useOutlineStore();
-  const { insertTextToEditor } = useEditorStore();
+  const { insertTextToEditor, blocks } = useEditorStore();
   const {
     isGenerating,
+    isAuditing,
+    auditContent,
     messages,
     violations,
     generateCowrite,
@@ -97,13 +103,58 @@ export const PiAgentPanel: React.FC = () => {
     activeModelId,
     setActiveModel,
   } = useAgentStore();
-  const { toggleRightSidebar } = useUIStore();
+  const { toggleRightSidebar, isWritingStylePanelOpen, setIsWritingStylePanelOpen } = useUIStore();
+
+  const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0];
+  const activeWritingStyle =
+    (typeof activeWorkspace?.settings === 'string'
+      ? JSON.parse(activeWorkspace.settings || '{}')?.writingStyle
+      : activeWorkspace?.settings?.writingStyle) || currentProject?.settings?.writingStyle;
 
   const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
   const [isCustomModelInput, setIsCustomModelInput] = useState(false);
   const [customModelInput, setCustomModelInput] = useState('');
   const [models, setModels] = useState<ModelMeta[]>(() => getModelsForProvider(activeProvider || 'zai-coding-cn'));
   const [isSyncingModels, setIsSyncingModels] = useState(false);
+  const modelMenuRef = useRef<HTMLDivElement>(null);
+
+  // 点击模型浮层外部自闭与 Esc 退出
+  useEffect(() => {
+    if (!isModelMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (modelMenuRef.current && !modelMenuRef.current.contains(e.target as Node)) {
+        setIsModelMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsModelMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isModelMenuOpen]);
+
+  // 计算胶囊中显示的流派名称与短视角 (高信息密度，低认知负荷)
+  const activeStylePresetTitle = useMemo(() => {
+    if (!activeWritingStyle) return '自洽白描';
+    const found = STYLE_PRESETS.find(
+      (p) => p.profile.tone === activeWritingStyle.tone || p.name === activeWritingStyle.tone
+    );
+    if (found) return found.name.replace(/流$/, '').slice(0, 4);
+    if (activeWritingStyle.tone) {
+      return activeWritingStyle.tone.split('，')[0].split(',')[0].slice(0, 4);
+    }
+    return '自洽白描';
+  }, [activeWritingStyle]);
+
+  const povShortLabel = useMemo(() => {
+    if (activeWritingStyle?.pov === 'first_person') return '第一人称';
+    if (activeWritingStyle?.pov === 'third_omniscient') return '全知';
+    return '限知';
+  }, [activeWritingStyle?.pov]);
 
   const loadModelsForProvider = async (p: string) => {
     try {
@@ -207,7 +258,18 @@ export const PiAgentPanel: React.FC = () => {
 
   const handleClearViolations = () => {
     clearViolations();
-    showToast('已清空所有设定违规警告', 'info');
+    showToast('已清空所有设定排查报告', 'info');
+  };
+
+  const handleRunAudit = async () => {
+    if (!currentProject) return;
+    const fullText = blocks.map((b) => b.content).join('\n').trim();
+    if (!fullText) {
+      showToast('当前章节暂无正文内容可供排查', 'info');
+      return;
+    }
+    showToast('正在排查世界观公理与在场人设一致性...', 'info');
+    await auditContent(currentProject.id, fullText);
   };
 
   return (
@@ -256,170 +318,172 @@ export const PiAgentPanel: React.FC = () => {
       {/* Tab 1: AI 伴写对话 */}
       {activeTab === 'chat' && (
         <div className="flex-1 flex flex-col h-full overflow-hidden relative">
-          {/* 顶部模型状态条与快速切换胶囊 */}
-          <div className="px-3 py-1.5 bg-gray-50/90 dark:bg-gray-800/40 border-b border-gray-200/60 dark:border-gray-800/60 flex items-center justify-between">
-            <button
-              onClick={() => setIsModelMenuOpen(!isModelMenuOpen)}
-              className="flex items-center gap-1.5 text-left text-[11px] font-medium text-gray-700 dark:text-gray-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition truncate max-w-[210px] cursor-pointer"
-            >
-              <Cpu className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-              <span className="truncate">{activeModelMeta?.name || activeModelId}</span>
-              <ChevronDown
-                className={`w-3 h-3 text-gray-400 shrink-0 transition-transform ${
-                  isModelMenuOpen ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-            <div className="flex items-center gap-1 shrink-0">
-              {activeModelMeta?.reasoning && (
-                <span className="px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-300 text-[9px] font-medium flex items-center gap-0.5">
-                  <BrainCircuit className="w-2.5 h-2.5" />
-                  <span>思维链</span>
-                </span>
-              )}
-              {activeModelMeta?.contextWindow && activeModelMeta.contextWindow >= 500000 && (
-                <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-300 text-[9px] font-medium">
-                  1M
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* 作品文风微调与视角指示条 */}
-          <div className="px-3 py-1 bg-zinc-50/70 dark:bg-zinc-850/40 border-b border-zinc-200/50 dark:border-zinc-800/50 flex items-center justify-between text-[10px] text-zinc-500 select-none">
-            <div className="flex items-center gap-1.5 truncate max-w-[200px]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#5671CB] shrink-0" />
-              <span className="font-semibold text-zinc-700 dark:text-zinc-300 shrink-0">文风:</span>
-              <span className="truncate text-zinc-600 dark:text-zinc-400 font-medium">
-                {currentProject?.settings?.writingStyle?.tone || '自洽白描'} ·{' '}
-                {currentProject?.settings?.writingStyle?.pov === 'first_person'
-                  ? '第一人称'
-                  : currentProject?.settings?.writingStyle?.pov === 'third_omniscient'
-                  ? '第三人称全知'
-                  : '第三人称限知'}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsSettingsOpen(true)}
-              className="text-[#5671CB] dark:text-[#9cb1f7] hover:underline shrink-0 text-[10px] font-medium cursor-pointer"
-              title="打开设置视窗定制作品文风"
-            >
-              调优
-            </button>
-          </div>
-
-          {/* 模型快速切换面板 */}
-          <AnimatePresence>
-            {isModelMenuOpen && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 p-3 space-y-2 text-xs shadow-lg overflow-hidden z-20"
+          {/* 顶部单行胶囊工具栏：左模型，右文风 (Refactoring UI 紧凑单行无遮挡设计) */}
+          <div className="px-2.5 py-1.5 bg-zinc-50/80 dark:bg-zinc-900/60 border-b border-zinc-200/70 dark:border-zinc-800/70 flex items-center justify-between gap-1.5 relative select-none">
+            {/* 左侧：伴写大模型胶囊 */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsModelMenuOpen(!isModelMenuOpen);
+                  setIsWritingStylePanelOpen(false);
+                }}
+                className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100 transition truncate max-w-[155px] cursor-pointer"
+                title="点击切换伴写模型"
               >
-                <div className="flex items-center justify-between text-[11px] font-semibold text-gray-700 dark:text-gray-300">
-                  <span className="flex items-center gap-1">
-                    <Sliders className="w-3 h-3 text-indigo-500" />
-                    <span>伴写模型即时切换</span>
-                  </span>
-                  <button
-                    onClick={() => setIsModelMenuOpen(false)}
-                    className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-[10px] cursor-pointer"
-                  >
-                    收起
-                  </button>
-                </div>
+                <Cpu className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                <span className="truncate">{activeModelMeta?.name || activeModelId}</span>
+                <ChevronDown
+                  className={`w-3 h-3 text-zinc-400 shrink-0 transition-transform ${
+                    isModelMenuOpen ? 'rotate-180 text-indigo-500' : ''
+                  }`}
+                />
+              </button>
 
-                <div>
-                  <label className="block text-[10px] text-gray-500 mb-0.5">服务商</label>
-                  <select
-                    value={activeProvider}
-                    onChange={(e) => {
-                      const newP = e.target.value;
-                      const def = getDefaultModelForProvider(newP);
-                      setActiveModel(newP, def);
-                      setIsCustomModelInput(false);
-                      setCustomModelInput('');
-                    }}
-                    className="w-full px-2 py-1 text-[11px] bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 font-medium"
+              {/* 模型快速切换悬浮卡片 (浮层设计，点击外部自闭，不挤压对话流) */}
+              <AnimatePresence>
+                {isModelMenuOpen && (
+                  <motion.div
+                    ref={modelMenuRef}
+                    initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                    transition={{ duration: 0.15, ease: 'easeOut' }}
+                    className="absolute top-full left-0 mt-1.5 z-40 w-[275px] bg-white dark:bg-[#16171b] border border-zinc-200/90 dark:border-zinc-800 rounded-xl p-3 space-y-2.5 text-xs shadow-xl overflow-hidden"
                   >
-                    <option value="zai-coding-cn">智谱 GLM Coding Plan (专享端点)</option>
-                    <option value="deepseek">DeepSeek (官方端点)</option>
-                    <option value="openai">OpenAI (官方端点)</option>
-                    <option value="google">Google Gemini (官方端点)</option>
-                    <option value="anthropic">Anthropic Claude (官方端点)</option>
-                    <option value="openrouter">OpenRouter (多模型网关)</option>
-                    <option value="zai">Z.AI Coding (国际端点)</option>
-                  </select>
-                </div>
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+                      <span className="flex items-center gap-1">
+                        <Sliders className="w-3 h-3 text-indigo-500" />
+                        <span>伴写模型即时切换</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsModelMenuOpen(false)}
+                        className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 text-[10px] cursor-pointer"
+                      >
+                        收起
+                      </button>
+                    </div>
 
-                <div>
-                  <div className="flex items-center justify-between mb-0.5">
-                    <label className="text-[10px] text-gray-500">模型</label>
-                    <button
-                      type="button"
-                      onClick={handleSyncModels}
-                      disabled={isSyncingModels}
-                      className="inline-flex items-center gap-0.5 text-[9px] text-indigo-600 dark:text-indigo-400 hover:underline disabled:opacity-50 cursor-pointer"
-                      title="从服务商端点同步最新模型"
-                    >
-                      <RefreshCw className={`w-2 h-2 ${isSyncingModels ? 'animate-spin' : ''}`} />
-                      <span>{isSyncingModels ? '同步中' : '同步模型'}</span>
-                    </button>
-                  </div>
-                  <select
-                    value={isCustomModelInput ? '__custom__' : activeModelId}
-                    onChange={(e) => {
-                      if (e.target.value === '__custom__') {
-                        setIsCustomModelInput(true);
-                      } else {
-                        setIsCustomModelInput(false);
-                        setActiveModel(activeProvider, e.target.value);
-                      }
-                    }}
-                    className="w-full px-2 py-1 text-[11px] bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 font-medium"
-                  >
-                    {models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} {m.tag ? `[${m.tag}]` : m.reasoning ? '[思维链]' : ''}
-                      </option>
-                    ))}
-                    {!isCustomModelInput && activeModelId && !models.some((m) => m.id === activeModelId) && (
-                      <option value={activeModelId}>
-                        {activeModelId} (当前已选)
-                      </option>
+                    <div>
+                      <label className="block text-[10px] text-zinc-400 mb-0.5">服务商</label>
+                      <select
+                        value={activeProvider}
+                        onChange={(e) => {
+                          const newP = e.target.value;
+                          const def = getDefaultModelForProvider(newP);
+                          setActiveModel(newP, def);
+                          setIsCustomModelInput(false);
+                          setCustomModelInput('');
+                        }}
+                        className="w-full px-2 py-1 text-[11px] bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:border-indigo-500 font-medium text-zinc-800 dark:text-zinc-200"
+                      >
+                        <option value="zai-coding-cn">智谱 GLM Coding Plan (专享端点)</option>
+                        <option value="deepseek">DeepSeek (官方端点)</option>
+                        <option value="openai">OpenAI (官方端点)</option>
+                        <option value="google">Google Gemini (官方端点)</option>
+                        <option value="anthropic">Anthropic Claude (官方端点)</option>
+                        <option value="openrouter">OpenRouter (多模型网关)</option>
+                        <option value="zai">Z.AI Coding (国际端点)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-0.5">
+                        <label className="text-[10px] text-zinc-400">模型</label>
+                        <button
+                          type="button"
+                          onClick={handleSyncModels}
+                          disabled={isSyncingModels}
+                          className="inline-flex items-center gap-0.5 text-[9px] text-indigo-600 dark:text-indigo-400 hover:underline disabled:opacity-50 cursor-pointer"
+                          title="从服务商端点同步最新模型"
+                        >
+                          <RefreshCw className={`w-2 h-2 ${isSyncingModels ? 'animate-spin' : ''}`} />
+                          <span>{isSyncingModels ? '同步中' : '同步模型'}</span>
+                        </button>
+                      </div>
+                      <select
+                        value={isCustomModelInput ? '__custom__' : activeModelId}
+                        onChange={(e) => {
+                          if (e.target.value === '__custom__') {
+                            setIsCustomModelInput(true);
+                          } else {
+                            setIsCustomModelInput(false);
+                            setActiveModel(activeProvider, e.target.value);
+                          }
+                        }}
+                        className="w-full px-2 py-1 text-[11px] bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:border-indigo-500 font-medium text-zinc-800 dark:text-zinc-200"
+                      >
+                        {models.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} {m.tag ? `[${m.tag}]` : m.reasoning ? '[思维链]' : ''}
+                          </option>
+                        ))}
+                        {!isCustomModelInput && activeModelId && !models.some((m) => m.id === activeModelId) && (
+                          <option value={activeModelId}>
+                            {activeModelId} (当前已选)
+                          </option>
+                        )}
+                        <option value="__custom__">✏️ 自定义输入模型...</option>
+                      </select>
+                    </div>
+
+                    {isCustomModelInput && (
+                      <div className="flex gap-1.5 pt-1">
+                        <input
+                          type="text"
+                          value={customModelInput}
+                          onChange={(e) => setCustomModelInput(e.target.value)}
+                          placeholder="输入自定义模型 ID"
+                          className="flex-1 px-2 py-1 text-xs border border-indigo-300 dark:border-indigo-700 rounded-lg bg-white dark:bg-zinc-900 font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500 text-zinc-800 dark:text-zinc-200"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (customModelInput.trim()) {
+                              setActiveModel(activeProvider, customModelInput.trim());
+                              setIsModelMenuOpen(false);
+                              showToast(`已切换至自定义模型: ${customModelInput.trim()}`, 'success');
+                            }
+                          }}
+                          className="btn-lively-primary px-3 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
+                        >
+                          确认
+                        </button>
+                      </div>
                     )}
-                    <option value="__custom__">✏️ 自定义输入模型...</option>
-                  </select>
-                </div>
-
-                {isCustomModelInput && (
-                  <div className="flex gap-1.5 pt-1">
-                    <input
-                      type="text"
-                      value={customModelInput}
-                      onChange={(e) => setCustomModelInput(e.target.value)}
-                      placeholder="输入自定义模型 ID"
-                      className="flex-1 px-2 py-1 text-xs border border-indigo-300 dark:border-indigo-700 rounded-lg bg-white dark:bg-gray-800 font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                    />
-                    <button
-                      onClick={() => {
-                        if (customModelInput.trim()) {
-                          setActiveModel(activeProvider, customModelInput.trim());
-                          setIsModelMenuOpen(false);
-                          showToast(`已切换至自定义模型: ${customModelInput.trim()}`, 'success');
-                        }
-                      }}
-                      className="btn-lively-primary px-3 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
-                    >
-                      确认
-                    </button>
-                  </div>
+                  </motion.div>
                 )}
-              </motion.div>
-            )}
-          </AnimatePresence>
+              </AnimatePresence>
+            </div>
+
+            {/* 右侧：宇宙文风与叙事视角胶囊 */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsWritingStylePanelOpen(!isWritingStylePanelOpen);
+                  setIsModelMenuOpen(false);
+                }}
+                className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 hover:text-[#5671CB] dark:hover:text-[#9cb1f7] transition truncate max-w-[155px] cursor-pointer"
+                title="点击微调当前宇宙文风与叙事视角"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[#5671CB] shrink-0" />
+                <span className="truncate">{activeStylePresetTitle} · {povShortLabel}</span>
+                <ChevronDown
+                  className={`w-3 h-3 text-zinc-400 shrink-0 transition-transform ${
+                    isWritingStylePanelOpen ? 'rotate-180 text-[#5671CB]' : ''
+                  }`}
+                />
+              </button>
+
+              {/* 宇宙文风悬浮卡片 (Refactoring UI 悬浮无阻断设计，点击外部自闭) */}
+              <WritingStylePanel
+                isOpen={isWritingStylePanelOpen}
+                onClose={() => setIsWritingStylePanelOpen(false)}
+              />
+            </div>
+          </div>
 
           <div className="flex-1 overflow-y-auto p-3 space-y-3.5">
             {/* 未打开作品时的灵感导引卡片 */}
@@ -870,74 +934,148 @@ export const PiAgentPanel: React.FC = () => {
         </div>
       )}
 
-      {/* Tab 4: 人设与设定排查报告 */}
+      {/* Tab 4: 人设与设定审查报告 (依据 Refactoring UI 全面升级) */}
       {activeTab === 'audit' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           {!currentProject ? (
             <div className="p-8 text-center text-zinc-400 space-y-3">
               <ShieldCheck className="w-10 h-10 text-emerald-500 mx-auto opacity-70" />
-              <p className="font-semibold text-zinc-700 dark:text-zinc-300 text-xs">人设与设定排查就绪</p>
+              <p className="font-semibold text-zinc-700 dark:text-zinc-300 text-xs">设定一致性审查就绪</p>
               <p className="text-[11px] text-zinc-500 leading-relaxed">
-                进入具体作品编辑时，写作助手将实时排查章节正文中的人设矛盾与设定冲突。
+                进入具体作品编辑时，助手将依据 L0 世界公理与 L1 角色档案实时审查吃书与性格矛盾。
               </p>
             </div>
           ) : (
             <>
-              <div className="flex justify-between items-center">
-                <span className="text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold">
-                  设定与人设排查结果
-                </span>
-                {violations.length > 0 && (
+              {/* 审查顶栏与即时触发操作 */}
+              <div className="flex items-center justify-between gap-2 pb-1 border-b border-zinc-100 dark:border-zinc-800/60">
+                <div>
+                  <span className="text-zinc-700 dark:text-zinc-300 text-xs font-semibold">
+                    设定与人设审查
+                  </span>
+                  <p className="text-[10px] text-zinc-400">核对公理吃书与人设偏离</p>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {violations.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleClearViolations}
+                      className="px-2 py-1 text-zinc-400 hover:text-rose-500 text-[11px] flex items-center gap-1 transition cursor-pointer"
+                      title="清空当前审查报告"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>清空</span>
+                    </button>
+                  )}
                   <button
-                    onClick={handleClearViolations}
-                    className="text-zinc-400 hover:text-rose-500 text-[11px] flex items-center gap-1 transition cursor-pointer"
+                    type="button"
+                    onClick={handleRunAudit}
+                    disabled={isAuditing}
+                    className="btn-studio-primary px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5 shadow-xs transition cursor-pointer disabled:opacity-60"
                   >
-                    <Trash2 className="w-3 h-3" />
-                    <span>清除报告</span>
+                    <RefreshCw className={`w-3 h-3 ${isAuditing ? 'animate-spin' : ''}`} />
+                    <span>{isAuditing ? '审查中...' : '审查本章'}</span>
                   </button>
-                )}
+                </div>
               </div>
 
-          {violations.length === 0 ? (
-            <div className="p-8 text-center text-zinc-400 space-y-2">
-              <ShieldCheck className="w-10 h-10 text-emerald-500 mx-auto" />
-              <p className="font-medium text-zinc-700 dark:text-zinc-300">设定自洽无冲突</p>
-              <p className="text-[11px]">未发现违反世界设定或角色性格底线的语句</p>
-            </div>
-          ) : (
-            violations.map((v, idx) => (
-              <div
-                key={idx}
-                className="p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 rounded-xl space-y-2 shadow-2xs"
-              >
-                <div className="flex items-center gap-1.5 text-rose-700 dark:text-rose-400 font-bold text-xs">
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  <span>{v.type === 'axiom' ? '设定冲突提示' : '角色性格矛盾'}</span>
+              {/* 审查中动态脉冲卡片 */}
+              {isAuditing && (
+                <div className="p-3.5 bg-zinc-50 dark:bg-zinc-850/60 border border-zinc-200/80 dark:border-zinc-800 rounded-xl flex items-center gap-3 animate-pulse">
+                  <div className="w-8 h-8 rounded-lg bg-[#5671CB]/10 flex items-center justify-center text-[#5671CB] shrink-0">
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  </div>
+                  <div className="text-xs">
+                    <div className="font-semibold text-zinc-800 dark:text-zinc-200">
+                      正在逐句审查世界观公理与在场人物...
+                    </div>
+                    <div className="text-[10px] text-zinc-400 mt-0.5">
+                      严格检索战力浮动、性格漂移与逻辑冲突
+                    </div>
+                  </div>
                 </div>
-                <p className="text-rose-800 dark:text-rose-200 font-medium text-[11px] leading-relaxed">
-                  {v.message}
-                </p>
-                <div className="text-[10px] text-zinc-600 dark:text-zinc-400 bg-white/70 dark:bg-zinc-900/70 p-2 rounded-lg">
-                  <span className="font-semibold text-zinc-700 dark:text-zinc-200">
-                    依据设定:
-                  </span>{' '}
-                  {v.rule}
-                </div>
-                <div className="text-[10px] text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 p-2 rounded-lg font-medium flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-1">
-                    <Sparkles className="w-3 h-3 text-emerald-500 shrink-0 mt-0.5" />
-                    <span>修复建议: {v.suggestion}</span>
+              )}
+
+              {/* 审查结果列表 */}
+              {!isAuditing && violations.length === 0 ? (
+                <div className="p-8 text-center text-zinc-400 space-y-3">
+                  <div className="w-12 h-12 rounded-full bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center mx-auto text-emerald-500">
+                    <ShieldCheck className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <p className="font-semibold text-zinc-700 dark:text-zinc-300 text-xs">
+                      设定完全自洽 · 暂无冲突
+                    </p>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      未发现违背世界法则或角色性格底线的语句
+                    </p>
                   </div>
                   <button
-                    onClick={() => handleInsertProse(v.suggestion)}
-                    className="text-emerald-700 dark:text-emerald-400 hover:underline flex-shrink-0 font-bold"
+                    type="button"
+                    onClick={handleRunAudit}
+                    className="text-xs text-[#5671CB] dark:text-[#9cb1f7] hover:underline font-medium cursor-pointer"
                   >
-                    采纳 ➔
+                    重新排查当前章节 ➔
                   </button>
                 </div>
-              </div>
-            ))
-          )}
+              ) : !isAuditing && (
+                <div className="space-y-2.5">
+                  <div className="text-[11px] text-zinc-500 px-0.5 flex items-center justify-between">
+                    <span>
+                      共发现 <strong className="text-zinc-800 dark:text-zinc-200">{violations.length}</strong> 处潜在冲突建议
+                    </span>
+                    <span className="text-[10px] text-zinc-400 truncate max-w-[120px]">
+                      {activeNode?.title || '当前章节'}
+                    </span>
+                  </div>
+
+                  {violations.map((v, idx) => (
+                    <div
+                      key={idx}
+                      className="bg-white dark:bg-[#16171b] border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-3.5 space-y-2.5 shadow-xs border-l-3 border-l-[#5671CB]"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          <span>{v.type === 'axiom' ? '世界公理冲突' : '角色人设偏离'}</span>
+                        </div>
+                        <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 font-medium">
+                          {v.type === 'axiom' ? 'L0 法则' : 'L1 性格'}
+                        </span>
+                      </div>
+
+                      <p className="text-zinc-700 dark:text-zinc-300 text-[11.5px] leading-relaxed">
+                        {v.message}
+                      </p>
+
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-850/60 p-2 rounded-lg border border-zinc-100 dark:border-zinc-800">
+                        <span className="font-semibold text-zinc-600 dark:text-zinc-300">依据设定: </span>
+                        <span>{v.rule}</span>
+                      </div>
+
+                      <div className="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-900/40 p-2.5 rounded-lg flex items-start justify-between gap-2 text-xs">
+                        <div className="space-y-0.5">
+                          <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                            <Sparkles className="w-3 h-3" />
+                            <span>修复建议</span>
+                          </div>
+                          <p className="text-emerald-900 dark:text-emerald-200 text-[11px] leading-relaxed">
+                            {v.suggestion}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleInsertProse(v.suggestion)}
+                          className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold shrink-0 shadow-2xs transition cursor-pointer"
+                        >
+                          采纳
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </>
           )}
         </div>

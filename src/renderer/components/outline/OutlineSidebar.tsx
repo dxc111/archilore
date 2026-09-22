@@ -66,7 +66,7 @@ export const OutlineSidebar: React.FC = () => {
     changeNodeLevel,
     moveToVolume,
   } = useOutlineStore();
-  const { toggleLeftSidebar, setIsGraphModalOpen } = useUIStore();
+  const { toggleLeftSidebar, setIsGraphModalOpen, openWritingStylePanel } = useUIStore();
   const { getActiveWorkspace, setIsWorkspaceModalOpen, openWorkspaceModal } = useWorkspaceStore();
   const activeWorkspace = getActiveWorkspace();
 
@@ -338,15 +338,28 @@ export const OutlineSidebar: React.FC = () => {
                       {activeWorkspace?.name || '默认宇宙'}
                     </span>
                   </div>
-                  <button
-                    onClick={() => {
-                      setIsProjectDropdownOpen(false);
-                      setIsWorkspaceModalOpen(true);
-                    }}
-                    className="text-[11px] text-[#5671CB] dark:text-[#8fa2eb] hover:underline shrink-0 ml-1 cursor-pointer font-medium"
-                  >
-                    切换/管理
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0 ml-1 text-[11px] font-medium">
+                    <button
+                      onClick={() => {
+                        setIsProjectDropdownOpen(false);
+                        openWritingStylePanel();
+                      }}
+                      className="text-[#5671CB] dark:text-[#8fa2eb] hover:underline cursor-pointer"
+                      title="定制当前宇宙创作文风与伴写偏好"
+                    >
+                      文风
+                    </button>
+                    <span className="text-zinc-300 dark:text-zinc-700">·</span>
+                    <button
+                      onClick={() => {
+                        setIsProjectDropdownOpen(false);
+                        setIsWorkspaceModalOpen(true);
+                      }}
+                      className="text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:underline cursor-pointer"
+                    >
+                      管理
+                    </button>
+                  </div>
                 </div>
 
                 {/* 作品列表 */}

@@ -1,6 +1,6 @@
 // ============================================================================
 // Archilore — 综合设置与创作偏好中心 (SettingsModal.tsx)
-// 多 Tab 架构：[🤖 模型与服务商] · [✍️ 文本与阅读排版] · [🎭 作品文风档案]
+// 双 Tab 架构：[🤖 模型与服务商] · [✍️ 文本与阅读排版]
 // ============================================================================
 
 import React, { useEffect, useState, useMemo } from 'react';
@@ -12,7 +12,6 @@ import {
   X,
   Shield,
   Cpu,
-  Sparkles,
   RefreshCw,
   Zap,
   Globe,
@@ -30,7 +29,6 @@ import {
   Scroll,
   Crosshair,
   Focus,
-  BookOpen,
   Plus,
   Trash2,
   Sliders,
@@ -40,7 +38,6 @@ import {
   CornerDownRight,
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
-import { useWorkspaceStore } from '../../stores/workspace.store';
 import {
   useUIStore,
   type LiteraryFontFamily,
@@ -54,8 +51,6 @@ import {
   findModelMeta,
   type ModelMeta,
 } from '@shared/models';
-import { STYLE_PRESETS, type StylePresetMeta } from '@shared/style-presets';
-import type { WritingStyleProfile } from '@shared/types/index.js';
 
 interface ProviderConfigMeta {
   label: string;
@@ -124,15 +119,10 @@ const PROVIDER_METAS: Record<string, ProviderConfigMeta> = {
   },
 };
 
-type SettingsTab = 'models' | 'typography' | 'writing-style';
+type SettingsTab = 'models' | 'typography';
 
 export const SettingsModal: React.FC = () => {
-  const { isSettingsOpen, setIsSettingsOpen, currentProject, updateProject } = useProjectStore();
-  const { workspaces, activeWorkspaceId, updateWorkspace } = useWorkspaceStore();
-  const activeWorkspace = useMemo(
-    () => workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0],
-    [workspaces, activeWorkspaceId]
-  );
+  const { isSettingsOpen, setIsSettingsOpen } = useProjectStore();
   const [activeTab, setActiveTab] = useState<SettingsTab>('models');
 
   // ==========================================================================
@@ -189,57 +179,6 @@ export const SettingsModal: React.FC = () => {
     toggleFocusMode,
   } = useUIStore();
 
-  // ==========================================================================
-  // Tab 3: 三级文风架构状态与法则 (全局应用整体 -> 宇宙空间 -> 作品专属)
-  // ==========================================================================
-  type StyleTier = 'global' | 'workspace' | 'project';
-  const [styleTier, setStyleTier] = useState<StyleTier>('global');
-
-  const DEFAULT_GLOBAL_STYLE: WritingStyleProfile = {
-    pov: 'third_limited',
-    tone: '爽快果断，强冲突，情节张力充沛',
-    cadence: 'short_impact',
-    deAiRigor: 'strict',
-    bannedClichés: [
-      '嘴角勾起一抹弧度',
-      '深吸一口气',
-      '眼神中闪过一丝复杂',
-      '天地为之一滞',
-      '倒吸一口凉气',
-    ],
-    customStylePrompt: '',
-  };
-
-  // 全局层
-  const [globalProfile, setGlobalProfile] = useState<WritingStyleProfile>(DEFAULT_GLOBAL_STYLE);
-
-  // 宇宙世界观层
-  const [workspaceInherit, setWorkspaceInherit] = useState<boolean>(true);
-  const [workspaceProfile, setWorkspaceProfile] = useState<Partial<WritingStyleProfile>>({
-    pov: 'third_limited',
-    tone: '',
-    cadence: 'short_impact',
-    deAiRigor: 'strict',
-    customStylePrompt: '',
-  });
-  const [workspaceBannedClichés, setWorkspaceBannedClichés] = useState<string[]>([]);
-
-  // 作品专属层
-  const [projectInherit, setProjectInherit] = useState<boolean>(true);
-  const [projectProfile, setProjectProfile] = useState<Partial<WritingStyleProfile>>({
-    pov: 'third_limited',
-    tone: '',
-    cadence: 'short_impact',
-    deAiRigor: 'strict',
-    customStylePrompt: '',
-  });
-  const [projectBannedClichés, setProjectBannedClichés] = useState<string[]>([]);
-
-  const [newBannedCliché, setNewBannedCliché] = useState('');
-  const [isSavingStyle, setIsSavingStyle] = useState(false);
-  const [isAdvancedStyleOpen, setIsAdvancedStyleOpen] = useState(false);
-  const [showInheritedBanned, setShowInheritedBanned] = useState(false);
-
   // 快捷键 Escape 监听
   useEffect(() => {
     if (!isSettingsOpen) return;
@@ -252,101 +191,6 @@ export const SettingsModal: React.FC = () => {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isSettingsOpen, setIsSettingsOpen]);
-
-  // 当打开设置或当前作品/宇宙切换时，从数据库与存储中同步三级文风设定
-  useEffect(() => {
-    if (!isSettingsOpen) return;
-
-    if (currentProject) {
-      setStyleTier('project');
-    } else {
-      setStyleTier('global');
-    }
-
-    // 1. 同步全局默认
-    const loadGlobal = async () => {
-      try {
-        let loaded: WritingStyleProfile | null = null;
-        if (window?.api?.appSettings?.get) {
-          loaded = await window.api.appSettings.get<WritingStyleProfile>('global_writing_style');
-        }
-        if (!loaded) {
-          const raw = localStorage.getItem('archilore_global_writing_style');
-          if (raw) loaded = JSON.parse(raw);
-        }
-        if (loaded) {
-          setGlobalProfile({
-            ...DEFAULT_GLOBAL_STYLE,
-            ...loaded,
-            bannedClichés: Array.isArray(loaded.bannedClichés)
-              ? loaded.bannedClichés
-              : DEFAULT_GLOBAL_STYLE.bannedClichés,
-          });
-        }
-      } catch (err) {
-        console.error('Failed to load global writing style:', err);
-      }
-    };
-    loadGlobal();
-
-    // 2. 同步宇宙世界观层
-    if (activeWorkspace) {
-      try {
-        const s =
-          typeof activeWorkspace.settings === 'string'
-            ? JSON.parse(activeWorkspace.settings || '{}')
-            : activeWorkspace.settings || {};
-        const wsStyle = s.writingStyle as WritingStyleProfile | undefined;
-        if (wsStyle) {
-          setWorkspaceInherit(wsStyle.inherit !== false && !wsStyle.pov);
-          setWorkspaceProfile({
-            pov: wsStyle.pov || 'third_limited',
-            tone: wsStyle.tone || '',
-            cadence: wsStyle.cadence || 'short_impact',
-            deAiRigor: wsStyle.deAiRigor || 'strict',
-            customStylePrompt: wsStyle.customStylePrompt || '',
-          });
-          setWorkspaceBannedClichés(
-            Array.isArray(wsStyle.bannedClichés) ? wsStyle.bannedClichés : []
-          );
-        } else {
-          setWorkspaceInherit(true);
-          setWorkspaceBannedClichés([]);
-        }
-      } catch {
-        setWorkspaceInherit(true);
-      }
-    }
-
-    // 3. 同步作品专属层
-    if (currentProject) {
-      try {
-        const s =
-          typeof currentProject.settings === 'string'
-            ? JSON.parse(currentProject.settings || '{}')
-            : currentProject.settings || {};
-        const pStyle = s.writingStyle as WritingStyleProfile | undefined;
-        if (pStyle) {
-          setProjectInherit(pStyle.inherit !== false && !pStyle.pov);
-          setProjectProfile({
-            pov: pStyle.pov || 'third_limited',
-            tone: pStyle.tone || '',
-            cadence: pStyle.cadence || 'short_impact',
-            deAiRigor: pStyle.deAiRigor || 'strict',
-            customStylePrompt: pStyle.customStylePrompt || '',
-          });
-          setProjectBannedClichés(
-            Array.isArray(pStyle.bannedClichés) ? pStyle.bannedClichés : []
-          );
-        } else {
-          setProjectInherit(true);
-          setProjectBannedClichés([]);
-        }
-      } catch {
-        setProjectInherit(true);
-      }
-    }
-  }, [isSettingsOpen, currentProject?.id, activeWorkspace?.id]);
 
   const loadModelsForProvider = async (p: string) => {
     try {
@@ -473,145 +317,6 @@ export const SettingsModal: React.FC = () => {
     }
   };
 
-  // 应用文风预设至当前选中的层级
-  const handleApplyStylePreset = (preset: StylePresetMeta) => {
-    if (styleTier === 'global') {
-      setGlobalProfile({ ...preset.profile });
-      showToast(`已套用【${preset.name}】至全局默认，点击底部保存生效`, 'success');
-    } else if (styleTier === 'workspace') {
-      setWorkspaceInherit(false);
-      setWorkspaceProfile({
-        pov: preset.profile.pov,
-        tone: preset.profile.tone,
-        cadence: preset.profile.cadence,
-        deAiRigor: preset.profile.deAiRigor,
-        customStylePrompt: preset.profile.customStylePrompt || '',
-      });
-      setWorkspaceBannedClichés([...preset.profile.bannedClichés]);
-      showToast(`已套用【${preset.name}】至宇宙【${activeWorkspace?.name || ''}】，可微调并保存`, 'success');
-    } else if (styleTier === 'project') {
-      setProjectInherit(false);
-      setProjectProfile({
-        pov: preset.profile.pov,
-        tone: preset.profile.tone,
-        cadence: preset.profile.cadence,
-        deAiRigor: preset.profile.deAiRigor,
-        customStylePrompt: preset.profile.customStylePrompt || '',
-      });
-      setProjectBannedClichés([...preset.profile.bannedClichés]);
-      showToast(`已套用【${preset.name}】至作品【${currentProject?.name || ''}】，可微调并保存`, 'success');
-    }
-  };
-
-  // 保存当前所选层级的文风
-  const handleSaveWritingStyle = async () => {
-    setIsSavingStyle(true);
-    try {
-      if (styleTier === 'global') {
-        // 1. 保存全局应用默认
-        const cleaned: WritingStyleProfile = {
-          ...globalProfile,
-          tone: globalProfile.tone.trim(),
-          bannedClichés: globalProfile.bannedClichés.map((c) => c.trim()).filter(Boolean),
-          customStylePrompt: (globalProfile.customStylePrompt || '').trim(),
-        };
-        if (window?.api?.appSettings?.set) {
-          await window.api.appSettings.set('global_writing_style', cleaned);
-        }
-        localStorage.setItem('archilore_global_writing_style', JSON.stringify(cleaned));
-        setGlobalProfile(cleaned);
-        showToast('全局应用默认文风档案已成功保存！', 'success');
-      } else if (styleTier === 'workspace') {
-        // 2. 保存宇宙世界观层
-        if (!activeWorkspace) {
-          showToast('未找到活动宇宙', 'error');
-          return;
-        }
-        const currentSettings =
-          typeof activeWorkspace.settings === 'string'
-            ? JSON.parse(activeWorkspace.settings || '{}')
-            : activeWorkspace.settings || {};
-        const wsWritingStyle: WritingStyleProfile = {
-          inherit: workspaceInherit,
-          pov: workspaceProfile.pov || globalProfile.pov,
-          tone: (workspaceProfile.tone || '').trim(),
-          cadence: workspaceProfile.cadence || globalProfile.cadence,
-          deAiRigor: workspaceProfile.deAiRigor || globalProfile.deAiRigor,
-          bannedClichés: workspaceBannedClichés.map((c) => c.trim()).filter(Boolean),
-          customStylePrompt: (workspaceProfile.customStylePrompt || '').trim(),
-        };
-        await updateWorkspace(activeWorkspace.id, {
-          settings: { ...currentSettings, writingStyle: wsWritingStyle },
-        });
-        showToast(`宇宙【${activeWorkspace.name}】世界观文风档案已保存！`, 'success');
-      } else if (styleTier === 'project') {
-        // 3. 保存作品专属层
-        if (!currentProject) {
-          showToast('未选择活动作品，无法保存作品专属文风', 'error');
-          return;
-        }
-        const currentSettings =
-          typeof currentProject.settings === 'string'
-            ? JSON.parse(currentProject.settings || '{}')
-            : currentProject.settings || {};
-        const projWritingStyle: WritingStyleProfile = {
-          inherit: projectInherit,
-          pov: projectProfile.pov || (workspaceInherit ? globalProfile.pov : workspaceProfile.pov || globalProfile.pov),
-          tone: (projectProfile.tone || '').trim(),
-          cadence: projectProfile.cadence || (workspaceInherit ? globalProfile.cadence : workspaceProfile.cadence || globalProfile.cadence),
-          deAiRigor: projectProfile.deAiRigor || (workspaceInherit ? globalProfile.deAiRigor : workspaceProfile.deAiRigor || globalProfile.deAiRigor),
-          bannedClichés: projectBannedClichés.map((c) => c.trim()).filter(Boolean),
-          customStylePrompt: (projectProfile.customStylePrompt || '').trim(),
-        };
-        await updateProject(currentProject.id, {
-          settings: { ...currentSettings, writingStyle: projWritingStyle },
-        });
-        showToast(`作品【${currentProject.name}】专属文风档案已保存！`, 'success');
-      }
-    } catch (err: any) {
-      showToast(`保存失败: ${err?.message || err}`, 'error');
-    } finally {
-      setIsSavingStyle(false);
-    }
-  };
-
-  // 添加禁忌词至当前层级
-  const handleAddBannedCliché = () => {
-    const trimmed = newBannedCliché.trim();
-    if (!trimmed) return;
-
-    if (styleTier === 'global') {
-      if (!globalProfile.bannedClichés.includes(trimmed)) {
-        setGlobalProfile((prev) => ({
-          ...prev,
-          bannedClichés: [...prev.bannedClichés, trimmed],
-        }));
-      }
-    } else if (styleTier === 'workspace') {
-      if (!workspaceBannedClichés.includes(trimmed)) {
-        setWorkspaceBannedClichés((prev) => [...prev, trimmed]);
-      }
-    } else if (styleTier === 'project') {
-      if (!projectBannedClichés.includes(trimmed)) {
-        setProjectBannedClichés((prev) => [...prev, trimmed]);
-      }
-    }
-    setNewBannedCliché('');
-  };
-
-  // 从当前层级移除禁忌词
-  const handleRemoveBannedCliché = (word: string) => {
-    if (styleTier === 'global') {
-      setGlobalProfile((prev) => ({
-        ...prev,
-        bannedClichés: prev.bannedClichés.filter((c) => c !== word),
-      }));
-    } else if (styleTier === 'workspace') {
-      setWorkspaceBannedClichés((prev) => prev.filter((c) => c !== word));
-    } else if (styleTier === 'project') {
-      setProjectBannedClichés((prev) => prev.filter((c) => c !== word));
-    }
-  };
 
   const currentMeta = PROVIDER_METAS[selectedProvider] || {
     label: selectedProvider,
@@ -664,18 +369,15 @@ export const SettingsModal: React.FC = () => {
                 <div className="p-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 shadow-xs">
                   {activeTab === 'models' && <Key className="w-4 h-4" />}
                   {activeTab === 'typography' && <Type className="w-4 h-4" />}
-                  {activeTab === 'writing-style' && <Sparkles className="w-4 h-4" />}
                 </div>
                 <div>
                   <h2 className="text-sm font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                     {activeTab === 'models' && <span>模型与 API 密钥设置</span>}
                     {activeTab === 'typography' && <span>文本排版与阅读偏好</span>}
-                    {activeTab === 'writing-style' && <span>创作文风与伴写偏好</span>}
                   </h2>
                   <p className="text-[11px] text-gray-500 dark:text-gray-400">
                     {activeTab === 'models' && '自备 API Key 直连官方端点，密钥仅保存在系统钥匙串中'}
                     {activeTab === 'typography' && '定制字号、行距、中文字体与护眼纸张底色'}
-                    {activeTab === 'writing-style' && '定制 AI 伴写的行文笔触、去 AI 味强度与禁忌套话黑名单'}
                   </p>
                 </div>
               </div>
@@ -685,38 +387,26 @@ export const SettingsModal: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveTab('models')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
+                  className={`px-3 py-1 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
                     activeTab === 'models'
                       ? 'bg-white dark:bg-zinc-700 text-[#5671CB] dark:text-[#9cb1f7] shadow-xs'
                       : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                   }`}
                 >
                   <Cpu className="w-3.5 h-3.5" />
-                  <span>模型</span>
+                  <span>模型服务商</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('typography')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
+                  className={`px-3 py-1 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
                     activeTab === 'typography'
                       ? 'bg-white dark:bg-zinc-700 text-[#5671CB] dark:text-[#9cb1f7] shadow-xs'
                       : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                   }`}
                 >
                   <Type className="w-3.5 h-3.5" />
-                  <span>排版</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('writing-style')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
-                    activeTab === 'writing-style'
-                      ? 'bg-white dark:bg-zinc-700 text-[#5671CB] dark:text-[#9cb1f7] shadow-xs'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                  }`}
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>文风</span>
+                  <span>排版与阅读</span>
                 </button>
               </div>
 
@@ -1207,491 +897,7 @@ export const SettingsModal: React.FC = () => {
               </>
             )}
 
-            {/* ================================================================
-                TAB 3: 作品文风档案与叙事法则
-            ================================================================ */}
-            {/* ================================================================
-                TAB 3: 三级文风架构与叙事法则 (全局应用整体 -> 宇宙空间 -> 作品专属)
-            ================================================================ */}
-            {activeTab === 'writing-style' && (() => {
-              const isGlobal = styleTier === 'global';
-              const isWorkspace = styleTier === 'workspace';
-              const isProject = styleTier === 'project';
 
-              const isInheriting = isWorkspace ? workspaceInherit : isProject ? projectInherit : false;
-
-              const currentPov = isGlobal
-                ? globalProfile.pov
-                : isWorkspace
-                ? workspaceInherit
-                  ? globalProfile.pov
-                  : workspaceProfile.pov || globalProfile.pov
-                : projectInherit
-                ? workspaceInherit
-                  ? globalProfile.pov
-                  : workspaceProfile.pov || globalProfile.pov
-                : projectProfile.pov || globalProfile.pov;
-
-              const currentTone = isGlobal
-                ? globalProfile.tone
-                : isWorkspace
-                ? workspaceInherit
-                  ? globalProfile.tone
-                  : workspaceProfile.tone || ''
-                : projectInherit
-                ? workspaceInherit
-                  ? globalProfile.tone
-                  : workspaceProfile.tone || ''
-                : projectProfile.tone || '';
-
-              const currentCadence = isGlobal
-                ? globalProfile.cadence
-                : isWorkspace
-                ? workspaceInherit
-                  ? globalProfile.cadence
-                  : workspaceProfile.cadence || globalProfile.cadence
-                : projectInherit
-                ? workspaceInherit
-                  ? globalProfile.cadence
-                  : workspaceProfile.cadence || globalProfile.cadence
-                : projectProfile.cadence || globalProfile.cadence;
-
-              const currentDeAiRigor = isGlobal
-                ? globalProfile.deAiRigor
-                : isWorkspace
-                ? workspaceInherit
-                  ? globalProfile.deAiRigor
-                  : workspaceProfile.deAiRigor || globalProfile.deAiRigor
-                : projectInherit
-                ? workspaceInherit
-                  ? globalProfile.deAiRigor
-                  : workspaceProfile.deAiRigor || globalProfile.deAiRigor
-                : projectProfile.deAiRigor || globalProfile.deAiRigor;
-
-              const currentCustomPrompt = isGlobal
-                ? globalProfile.customStylePrompt || ''
-                : isWorkspace
-                ? workspaceInherit
-                  ? globalProfile.customStylePrompt || ''
-                  : workspaceProfile.customStylePrompt || ''
-                : projectInherit
-                ? workspaceInherit
-                  ? globalProfile.customStylePrompt || ''
-                  : workspaceProfile.customStylePrompt || ''
-                : projectProfile.customStylePrompt || '';
-
-              const activeTierBanned = isGlobal
-                ? globalProfile.bannedClichés
-                : isWorkspace
-                ? workspaceBannedClichés
-                : projectBannedClichés;
-
-              const inheritedBannedUpper = isWorkspace
-                ? globalProfile.bannedClichés.map((c) => ({ word: c, source: '全局应用' }))
-                : isProject
-                ? [
-                    ...globalProfile.bannedClichés.map((c) => ({ word: c, source: '全局应用' })),
-                    ...workspaceBannedClichés.map((c) => ({
-                      word: c,
-                      source: `宇宙 · ${activeWorkspace?.name || '母体'}`,
-                    })),
-                  ]
-                : [];
-
-              const updateField = (
-                field: 'pov' | 'tone' | 'cadence' | 'deAiRigor' | 'customStylePrompt',
-                value: any
-              ) => {
-                if (isGlobal) {
-                  setGlobalProfile((prev) => ({ ...prev, [field]: value }));
-                } else if (isWorkspace) {
-                  setWorkspaceInherit(false);
-                  setWorkspaceProfile((prev) => ({ ...prev, [field]: value }));
-                } else if (isProject) {
-                  setProjectInherit(false);
-                  setProjectProfile((prev) => ({ ...prev, [field]: value }));
-                }
-              };
-
-              return (
-                <>
-                  <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-white dark:bg-gray-900 text-xs">
-                    {/* 1. 生效范围选择与继承控制 */}
-                    <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-gray-800">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">配置生效范围:</span>
-                        <div className="inline-flex p-0.5 bg-gray-100 dark:bg-gray-800 rounded-xl">
-                          {currentProject && (
-                            <button
-                              type="button"
-                              onClick={() => setStyleTier('project')}
-                              className={`px-3 py-1 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
-                                isProject
-                                  ? 'bg-white dark:bg-zinc-700 text-[#5671CB] dark:text-[#9cb1f7] shadow-xs font-semibold'
-                                  : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                              }`}
-                            >
-                              <BookOpen className="w-3.5 h-3.5" />
-                              <span className="max-w-[120px] truncate">作品: {currentProject.name}</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setStyleTier('workspace')}
-                            className={`px-3 py-1 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
-                              isWorkspace
-                                ? 'bg-white dark:bg-zinc-700 text-[#5671CB] dark:text-[#9cb1f7] shadow-xs font-semibold'
-                                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                            }`}
-                          >
-                            <Layers className="w-3.5 h-3.5" />
-                            <span className="max-w-[120px] truncate">宇宙: {activeWorkspace?.name || '默认宇宙'}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setStyleTier('global')}
-                            className={`px-3 py-1 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
-                              isGlobal
-                                ? 'bg-white dark:bg-zinc-700 text-[#5671CB] dark:text-[#9cb1f7] shadow-xs font-semibold'
-                                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                            }`}
-                          >
-                            <Globe className="w-3.5 h-3.5" />
-                            <span>全局默认</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* 继承上级开关 */}
-                      {!isGlobal && (
-                        <label className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={isInheriting}
-                            onChange={(e) => {
-                              const checked = e.target.checked;
-                              if (isWorkspace) {
-                                setWorkspaceInherit(checked);
-                                if (!checked) {
-                                  setWorkspaceProfile({
-                                    pov: globalProfile.pov,
-                                    tone: globalProfile.tone,
-                                    cadence: globalProfile.cadence,
-                                    deAiRigor: globalProfile.deAiRigor,
-                                    customStylePrompt: globalProfile.customStylePrompt,
-                                  });
-                                }
-                              } else if (isProject) {
-                                setProjectInherit(checked);
-                                if (!checked) {
-                                  const base = workspaceInherit ? globalProfile : workspaceProfile;
-                                  setProjectProfile({
-                                    pov: base.pov || globalProfile.pov,
-                                    tone: base.tone || globalProfile.tone,
-                                    cadence: base.cadence || globalProfile.cadence,
-                                    deAiRigor: base.deAiRigor || globalProfile.deAiRigor,
-                                    customStylePrompt: base.customStylePrompt || '',
-                                  });
-                                }
-                              }
-                            }}
-                            className="w-3.5 h-3.5 text-[#5671CB] rounded border-gray-300 dark:border-gray-600 focus:ring-[#5671CB]"
-                          />
-                          <span>{isWorkspace ? '继承全局设置' : '继承宇宙世界观'}</span>
-                        </label>
-                      )}
-                    </div>
-
-                    {/* 2. 经典预设快速套用 */}
-                    <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-1">
-                          <Sparkles className="w-3.5 h-3.5 text-[#5671CB]" />
-                          <span>快速套用经典文风</span>
-                        </span>
-                        <span className="text-[10.5px] text-gray-400">点击自动填充基调与白描去AI参数</span>
-                      </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        {STYLE_PRESETS.map((p) => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => handleApplyStylePreset(p)}
-                            className="p-2.5 rounded-xl border border-gray-200/80 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/40 hover:border-[#5671CB]/50 hover:bg-[#5671CB]/5 transition cursor-pointer text-left group"
-                          >
-                            <div className="flex items-center justify-between">
-                              <span className="font-semibold text-xs text-gray-900 dark:text-gray-100 group-hover:text-[#5671CB]">
-                                {p.name}
-                              </span>
-                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-200/60 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
-                                {p.badge}
-                              </span>
-                            </div>
-                            <p className="text-[10px] text-gray-400 truncate mt-1">
-                              {p.description}
-                            </p>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* 3. 核心参数：行文基调与去 AI 味白描 */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {/* 核心基调 */}
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 flex items-center justify-between">
-                          <span>核心行文基调与氛围</span>
-                          <span className="text-[10px] text-gray-400 font-normal">注入伴写提示词</span>
-                        </label>
-                        <input
-                          type="text"
-                          value={currentTone}
-                          onChange={(e) => updateField('tone', e.target.value)}
-                          placeholder="如：冷峻硬核、热血爽快、古典文雅、悬疑反转"
-                          className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-2 focus:ring-[#5671CB] text-xs"
-                        />
-                      </div>
-
-                      {/* 去 AI 味白描强度 */}
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 flex items-center justify-between">
-                          <span>去 AI 味白描强度</span>
-                          <span className="text-[10px] text-gray-400 font-normal">抑制套话与空洞词</span>
-                        </label>
-                        <div className="grid grid-cols-3 gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-xl">
-                          {[
-                            { id: 'off' as const, label: '常规' },
-                            { id: 'standard' as const, label: '标准 (推荐)' },
-                            { id: 'strict' as const, label: '极严苛' },
-                          ].map((item) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => updateField('deAiRigor', item.id)}
-                              className={`py-1.5 px-1 rounded-lg text-xs font-medium transition cursor-pointer text-center truncate ${
-                                currentDeAiRigor === item.id
-                                  ? 'bg-white dark:bg-zinc-700 text-[#5671CB] dark:text-[#9cb1f7] shadow-xs font-semibold'
-                                  : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                              }`}
-                            >
-                              {item.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 4. 禁忌套话与烂梗黑名单 */}
-                    <div className="space-y-2 pt-2 border-t border-gray-100 dark:border-gray-800">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                            禁忌套话过滤黑名单
-                          </span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900">
-                            本层 {activeTierBanned.length} 条
-                          </span>
-                        </div>
-                        {inheritedBannedUpper.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => setShowInheritedBanned(!showInheritedBanned)}
-                            className="text-[11px] text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 flex items-center gap-0.5 cursor-pointer"
-                          >
-                            <span>已自动合并上级 {inheritedBannedUpper.length} 条过滤词</span>
-                            <ChevronDown className={`w-3 h-3 transition-transform ${showInheritedBanned ? 'rotate-180' : ''}`} />
-                          </button>
-                        )}
-                      </div>
-
-                      {/* 展开的上级继承词汇 */}
-                      {showInheritedBanned && inheritedBannedUpper.length > 0 && (
-                        <div className="p-2 rounded-xl bg-gray-50 dark:bg-gray-800/40 border border-gray-200/60 dark:border-gray-700/60 flex flex-wrap gap-1">
-                          {inheritedBannedUpper.map((item, idx) => (
-                            <span
-                              key={`${item.word}-${idx}`}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-zinc-800 text-gray-500 text-[10px] border border-gray-200 dark:border-gray-700"
-                              title={`继承自：${item.source}`}
-                            >
-                              <Lock className="w-2.5 h-2.5 text-gray-400" />
-                              <span>{item.word}</span>
-                              <span className="text-[8px] text-gray-400">({item.source})</span>
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* 当前层级词汇标签栏 */}
-                      <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 min-h-[44px]">
-                        {activeTierBanned.length === 0 ? (
-                          <span className="text-[11px] text-gray-400 px-1">
-                            暂未添加本层特有禁忌词，可在下方输入框添加
-                          </span>
-                        ) : (
-                          activeTierBanned.map((cliche) => (
-                            <span
-                              key={cliche}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-zinc-800 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/60 text-xs shadow-2xs group"
-                            >
-                              <span>{cliche}</span>
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveBannedCliché(cliche)}
-                                className="text-gray-400 hover:text-rose-600 dark:hover:text-rose-300 ml-0.5 cursor-pointer"
-                              >
-                                ×
-                              </button>
-                            </span>
-                          ))
-                        )}
-                      </div>
-
-                      {/* 添加输入框 */}
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={newBannedCliché}
-                          onChange={(e) => setNewBannedCliché(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleAddBannedCliché();
-                            }
-                          }}
-                          placeholder="输入要禁用的词汇或套话（如：嘴角勾起一抹弧度、深吸一口气），按回车添加..."
-                          className="flex-1 px-3 py-1.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-1 focus:ring-[#5671CB] text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleAddBannedCliché}
-                          className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-medium cursor-pointer"
-                        >
-                          添加
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* 5. 渐进式折叠：高级微调 */}
-                    <div className="pt-2 border-t border-gray-100 dark:border-gray-800">
-                      <button
-                        type="button"
-                        onClick={() => setIsAdvancedStyleOpen(!isAdvancedStyleOpen)}
-                        className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 cursor-pointer"
-                      >
-                        <ChevronRight className={`w-3.5 h-3.5 transition-transform ${isAdvancedStyleOpen ? 'rotate-90' : ''}`} />
-                        <span>高级微调 (POV 叙事视角、句式节奏、Prompt 附注)</span>
-                      </button>
-
-                      {isAdvancedStyleOpen && (
-                        <div className="mt-3 space-y-3 pt-1">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            {/* POV 视角 */}
-                            <div className="space-y-1.5">
-                              <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                                叙事视角 (POV 锁定)
-                              </label>
-                              <div className="grid grid-cols-3 gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-xl">
-                                {[
-                                  { id: 'third_limited' as const, label: '第三人称限知' },
-                                  { id: 'third_omniscient' as const, label: '第三人称全知' },
-                                  { id: 'first_person' as const, label: '第一人称' },
-                                ].map((item) => (
-                                  <button
-                                    key={item.id}
-                                    type="button"
-                                    onClick={() => updateField('pov', item.id)}
-                                    className={`py-1.5 px-1 rounded-lg text-xs font-medium transition cursor-pointer text-center truncate ${
-                                      currentPov === item.id
-                                        ? 'bg-white dark:bg-zinc-700 text-[#5671CB] dark:text-[#9cb1f7] shadow-xs font-semibold'
-                                        : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                                    }`}
-                                  >
-                                    {item.label}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-
-                            {/* 句式律动 */}
-                            <div className="space-y-1.5">
-                              <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                                句式律动节奏
-                              </label>
-                              <div className="grid grid-cols-3 gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-xl">
-                                {[
-                                  { id: 'short_impact' as const, label: '短句冲击' },
-                                  { id: 'balanced' as const, label: '自然平衡' },
-                                  { id: 'literary_long' as const, label: '文学长句' },
-                                ].map((item) => (
-                                  <button
-                                    key={item.id}
-                                    type="button"
-                                    onClick={() => updateField('cadence', item.id)}
-                                    className={`py-1.5 px-1 rounded-lg text-xs font-medium transition cursor-pointer text-center truncate ${
-                                      currentCadence === item.id
-                                        ? 'bg-white dark:bg-zinc-700 text-[#5671CB] dark:text-[#9cb1f7] shadow-xs font-semibold'
-                                        : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                                    }`}
-                                  >
-                                    {item.label}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* 专属风格提示词 */}
-                          <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 flex items-center justify-between">
-                              <span>专属补充风格提示词 (Prompt 附注)</span>
-                              <span className="text-[10px] text-gray-400 font-normal">可选个性化设定</span>
-                            </label>
-                            <input
-                              type="text"
-                              value={currentCustomPrompt}
-                              onChange={(e) => updateField('customStylePrompt', e.target.value)}
-                              placeholder="例如：注重动作前后因果关系，章末多设悬念留钩"
-                              className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-1 focus:ring-[#5671CB] text-xs"
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* 6. 常驻底栏 (Fixed Sticky Footer) */}
-                  <div className="px-6 py-3 bg-gray-50/80 dark:bg-gray-800/40 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between shrink-0">
-                    <div className="text-[11px] text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
-                      <span className="inline-block w-2 h-2 rounded-full bg-blue-500" />
-                      <span>
-                        当前配置目标：
-                        <strong className="text-gray-700 dark:text-gray-200 ml-1">
-                          {isProject
-                            ? `📖 作品【${currentProject?.name || '当前作品'}】专属`
-                            : isWorkspace
-                            ? `🌌 宇宙【${activeWorkspace?.name || '当前宇宙'}】通用`
-                            : '🌐 全局应用默认'}
-                        </strong>
-                        {isInheriting && <span className="text-blue-500 ml-1">(继承上级)</span>}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleSaveWritingStyle}
-                      disabled={isSavingStyle}
-                      className="btn-studio-primary px-6 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition"
-                    >
-                      {isSavingStyle ? (
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Check className="w-3.5 h-3.5" />
-                      )}
-                      <span>保存文风设置</span>
-                    </button>
-                  </div>
-                </>
-              );
-            })()}
           </motion.div>
         </div>
       )}

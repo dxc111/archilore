@@ -51,6 +51,11 @@ interface UIState {
   toggleGraphModal: () => void;
   setIsGraphModalOpen: (open: boolean) => void;
 
+  // 伴写面板内嵌文风调优状态
+  isWritingStylePanelOpen: boolean;
+  setIsWritingStylePanelOpen: (open: boolean) => void;
+  openWritingStylePanel: () => void;
+
   // 排版控制方法
   setFontFamily: (family: LiteraryFontFamily) => void;
   toggleFontFamily: () => void;
@@ -103,6 +108,11 @@ export const useUIStore = create<UIState>()(
 
       toggleGraphModal: () => set((state) => ({ isGraphModalOpen: !state.isGraphModalOpen })),
       setIsGraphModalOpen: (open: boolean) => set({ isGraphModalOpen: open }),
+
+      isWritingStylePanelOpen: false,
+      setIsWritingStylePanelOpen: (open: boolean) => set({ isWritingStylePanelOpen: open }),
+      openWritingStylePanel: () =>
+        set({ isRightSidebarOpen: true, isWritingStylePanelOpen: true, isZenMode: false }),
 
       toggleLeftSidebar: () => {
         const { isLeftSidebarOpen, isZenMode } = get();

@@ -177,7 +177,7 @@ export default function App(): React.JSX.Element {
       {/* 4.5. 浮层弹窗：IP 宇宙与创世工作区管理 */}
       <WorkspaceModal />
 
-      {/* 5. 浮层弹窗：BYOK 密钥配置 */}
+      {/* 5. 浮层弹窗：BYOK 密钥配置与排版阅读 */}
       <SettingsModal />
 
       {/* 6. 浮层弹窗：全局快捷命令面板 (Cmd+K) */}

@@ -46,6 +46,7 @@ export const CommandPalette: React.FC = () => {
     toggleLeftSidebar,
     toggleRightSidebar,
     setIsGraphModalOpen,
+    openWritingStylePanel,
   } = useUIStore();
 
   const { currentProject, characters, setIsWizardOpen, setIsSettingsOpen } = useProjectStore();
@@ -256,7 +257,21 @@ export const CommandPalette: React.FC = () => {
                   >
                     <div className="flex items-center gap-2.5">
                       <Key className="w-4 h-4 text-amber-500" />
-                      <span className="font-medium">配置真·BYOK 本地加密钥匙串密钥</span>
+                      <span className="font-medium">系统与模型密钥设置 (BYOK 与排版)</span>
+                    </div>
+                    <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
+                  </Command.Item>
+
+                  <Command.Item
+                    onSelect={() => {
+                      closePalette();
+                      openWritingStylePanel();
+                    }}
+                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-gray-700 dark:text-gray-200 data-[selected=true]:bg-sky-500 data-[selected=true]:text-white transition"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Sparkles className="w-4 h-4 text-[#5671CB]" />
+                      <span className="font-medium">宇宙文风微调抽屉 (流派预设、POV视角、去AI味)</span>
                     </div>
                     <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
                   </Command.Item>
