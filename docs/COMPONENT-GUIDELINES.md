@@ -1,0 +1,230 @@
+# Archilore (筑界) — 组件开发、样式、依赖和无障碍规范
+
+> 本文档整合自 `docs/DESIGN_SYSTEM.md` 组件交互规范与 `docs/DEVELOPMENT.md` 编码规范，为前端组件开发提供统一指引。
+
+---
+
+## 1. 组件开发规范
+
+### 1.1 React 组件基础
+
+| 规范项 | 要求 |
+|:---|:---|
+| **组件类型** | 统一使用函数组件 + Hooks，严禁 Class 组件 |
+| **文件扩展名** | 所有含 JSX 的文件使用 `.tsx` |
+| **文件组织** | 一个文件一个组件（紧密关联的小组件可例外） |
+| **Props 类型** | 使用 `interface` 定义 Props 类型 |
+| **默认导出** | 每个组件文件提供命名导出 |
+
+```typescript
+// ✅ 推荐写法
+interface OutlineSidebarProps {
+  workspaceId: string;
+  onNodeSelect: (nodeId: string) => void;
+}
+
+export function OutlineSidebar({ workspaceId, onNodeSelect }: OutlineSidebarProps) {
+  // ...
+}
+
+// ❌ 禁止写法：Class 组件、any 类型
+```
+
+### 1.2 组件目录结构
+
+```
+src/renderer/components/
+├── agent/          # AI 伴写面板与提议卡
+├── common/         # 公共复用组件 (Logo, Tooltip, StatusBar, PanelResizer...)
+├── editor/         # TipTap 正文编辑器与排版工具
+├── export/         # 导出功能弹窗
+├── graph/          # 世界观关系图谱可视化
+├── hooks/          # 伏笔看板
+├── outline/        # 篇卷大纲树
+├── pacing/         # 剧情节奏曲线
+├── project/        # 作品管理（新建、导入、回收站）
+├── settings/       # 设置中心（BYOK 模型配置）
+├── welcome/        # 欢迎中心
+├── wizard/         # 故事向导
+└── workspace/      # IP 宇宙管理
+```
+
+---
+
+## 2. 状态管理规范 (Zustand)
+
+### 2.1 Store 切片一览
+
+| Store 文件 | Hook 名称 | 职责 | 持久化 |
+|:---|:---|:---|:---|
+| `agent.store.ts` | `useAgentStore` | AI 伴写会话状态、流式输出 | ❌ |
+| `de-ai.store.ts` | `useDeAiStore` | 去 AI 味处理状态 | ❌ |
+| `editor.store.ts` | `useEditorStore` | 编辑器内容、光标位置、TipTap 实例 | ❌ |
+| `hook.store.ts` | `useHookStore` | 伏笔状态管理 | ❌ |
+| `outline.store.ts` | `useOutlineStore` | 大纲树节点与选中状态 | ❌ |
+| `pacing.store.ts` | `usePacingStore` | 节奏分析数据 | ❌ |
+| `project.store.ts` | `useProjectStore` | 作品列表与当前作品 | ❌ |
+| `toast.store.ts` | `useToastStore` | 提示通知队列 | ❌ |
+| `ui.store.ts` | `useUIStore` | 主题、排版偏好、面板状态 | 🔄 IPC |
+| `workspace.store.ts` | `useWorkspaceStore` | IP 宇宙列表与切换 | ❌ |
+
+### 2.2 命名规范
+
+- Store 文件：`<domain>.store.ts`
+- Hook 命名：`use<Domain>Store`
+- Action 命名：动词开头，如 `setActiveNode`、`togglePanel`、`loadProjects`
+- 异步数据统一通过 IPC 从主进程获取后写入 Store
+
+---
+
+## 3. IPC 通信规范
+
+### 3.1 通道管理
+
+- 所有 IPC 通道名**必须**在 `src/shared/constants.ts` 集中定义
+- 渲染进程仅通过 `window.api.*` 强类型接口调用
+- 主进程 Handler 中必须校验参数类型，返回标准化响应
+
+```typescript
+// src/shared/constants.ts
+export const IPC_CHANNELS = {
+  PROJECT_LIST: 'project:list',
+  PROJECT_CREATE: 'project:create',
+  AGENT_STREAM: 'agent:stream',
+  // ...
+} as const;
+```
+
+### 3.2 数据流方向
+
+```
+渲染进程 (React)
+  ↓ window.api.project.list()
+Preload (contextBridge)
+  ↓ ipcRenderer.invoke(channel, args)
+主进程 (Node.js IPC Handler)
+  ↓ Drizzle ORM 查询
+SQLite 数据库
+```
+
+---
+
+## 4. 组件交互规范
+
+### 4.1 编辑器顶栏 (Editor Strip)
+
+保持干净通透的三段式布局：
+
+| 区域 | 内容 | 规范 |
+|:---|:---|:---|
+| **左侧** | 章节名称（大字号无边框直接可读）+ 字数（浅灰） | `text-zinc-900 font-semibold` / `text-zinc-400 text-xs` |
+| **中间** | `[Aa 排版]` 按钮，唤出 `TypographyPopover` 浮窗 | 包含字号微调、字体切换、行距与首行缩进 |
+| **右侧** | `[✨ AI 伴写]`（主提色）+ `[润色与辅助 ▾]` 下拉 + 导出/专注模式图标 | 主提色仅用于唯一核心按钮 |
+
+> ⚠️ **严禁使用 `hidden 2xl:flex` 隐藏排版控件**。必须确保在 13~16 寸主流笔记本（1080P/2.5K 分辨率）上功能完整可见。
+
+### 4.2 大纲树与就近操作 (Outline & Proximity Rule)
+
+- 树节点保持充裕的上下呼吸空间（`py-2`）
+- 激活节点：温润淡灰底色（`bg-zinc-200/60 dark:bg-zinc-800/60`）
+- **就近操作原则**：删除操作必须紧靠条目右侧，通过 `ConfirmPopover` 就近确认
+- 绝不让用户将鼠标横跨整个屏幕去寻找确认按钮
+
+### 4.3 浮窗与弹窗闭环
+
+所有 Popover 与 Modal **必须**：
+- 绑定全局点击外部（Click Outside）或 Backdrop 遮罩点击事件
+- 用户点击任意外部区域立即平滑关闭
+- 复杂菜单采用 Portal 挂载至顶层 DOM，避免 z-index 穿透
+
+### 4.4 底部状态栏 (Quiet Status Dock)
+
+- 仅保留：当前章节字数、今日目标进度（`DailyGoalPopover`）、自动存盘提示、伴写开关
+- 字体统一微型等宽中性色，让作者在沉浸写作时感受不到底栏存在
+
+### 4.5 欢迎中心 (Welcome Hub)
+
+- 聚焦两大核心动线：**[继续上次写作]** 与 **[开启新作品]**
+- 高级设置与模型配置平滑折叠，不喧宾夺主
+- **首屏绝对不自启任何弹窗**
+
+---
+
+## 5. 样式与 Tailwind 规范
+
+### 5.1 色彩变量
+
+| 用途 | 亮色模式 | 暗色模式 |
+|:---|:---|:---|
+| **主文本** | `text-zinc-900` | `text-zinc-100` |
+| **副文本** | `text-zinc-500` | `text-zinc-400` |
+| **元数据** | `text-zinc-400 text-[11px]` | `text-zinc-500 text-[11px]` |
+| **主提色** | Iris 蓝 `#5671CB` | 同左 |
+| **存盘状态** | `#10B981` | 同左 |
+| **预警** | `#F59E0B` | 同左 |
+
+### 5.2 间距与行高
+
+- 列表行高：`py-2`
+- 按钮间隙：`gap-2` / `gap-3`
+- 编辑器单行字符宽度：65~80 汉字以内
+- 编辑器版心：`max-w-4xl`（禅模式 `max-w-3xl`）
+
+### 5.3 z-index 分层管理
+
+| 层级 | z-index 范围 | 用途 |
+|:---|:---|:---|
+| 基础布局 | `z-0` ~ `z-10` | 侧边栏、编辑器、面板 |
+| 下拉菜单 | `z-20` ~ `z-30` | Popover、ContextMenu |
+| 弹窗 | `z-40` ~ `z-50` | Modal、设置中心 |
+| 顶层通知 | `z-50+` | Toast、全局提示 |
+
+### 5.4 阴影与边框
+
+- **优先使用背景色差**或**充裕留白**区分区域，避免边框超载
+- 卡片悬浮使用柔和微阴影：`shadow-xs` / `shadow-sm`
+- 禁用生硬粗边框
+
+---
+
+## 6. 无障碍规范
+
+### 6.1 键盘导航
+
+- 所有交互控件必须支持 Tab 键聚焦
+- Modal 与 Popover 打开时使用 Focus Trap 锁定焦点
+- Escape 键统一关闭最近的浮窗/弹窗
+
+### 6.2 ARIA 标签
+
+- 所有 Modal 使用 `role="dialog"` + `aria-modal="true"` + `aria-labelledby`
+- 所有 Popover 使用 `role="menu"` 或 `role="tooltip"`
+- Icon-only 按钮必须提供 `aria-label`
+
+### 6.3 焦点管理
+
+- Modal 打开时焦点自动移至第一个可交互元素
+- Modal 关闭后焦点回到触发按钮
+- 大纲树支持方向键上下导航
+
+---
+
+## 7. 关键约束与禁区
+
+> 以下规则提取自 `AGENTS.md` 历史约束清单与反模式黑名单，**不可违反**：
+
+| 禁止项 | 正确做法 |
+|:---|:---|
+| ❌ 使用 `hidden 2xl:flex` 隐藏排版控件 | 使用 `TypographyPopover` 紧凑浮窗收纳 |
+| ❌ Modal 在应用启动时自动弹出 | 首屏仅展示 WelcomeHub 核心动线 |
+| ❌ Popover/Modal 点不掉 | 全部绑定 Click Outside / Backdrop 关闭 |
+| ❌ 侧边栏 z-index 穿透遮挡下拉菜单 | 复杂菜单 Portal 挂载至顶层 DOM |
+| ❌ 固定宽度面板导致内容截断 | 使用 `PanelResizer` 支持拖拽调整 |
+| ❌ 删除确认远离操作目标 | `ConfirmPopover` 就近弹出确认 |
+| ❌ 使用 `any` 类型 | 使用 `unknown` + 类型守卫 / Zod / TypeBox |
+| ❌ 手写原生 SQL 字符串 | 统一使用 Drizzle ORM 查询构建器 |
+| ❌ 主色散布在每个控件上 | 每个视图仅一个 Primary CTA 使用 Iris 蓝 |
+
+---
+
+*本规范与 [AGENTS.md](../AGENTS.md) 最高宪章保持一致，任何修改须同步更新。*

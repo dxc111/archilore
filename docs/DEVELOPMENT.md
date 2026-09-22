@@ -12,7 +12,7 @@
 
 ```bash
 # 克隆项目
-git clone <repo-url>
+git clone https://github.com/dxc111/archilore.git
 cd archilore
 
 # 安装依赖
@@ -47,6 +47,12 @@ src/
 └── shared/         # 主进程/渲染进程共享代码
     ├── types/      # TypeScript 类型定义
     └── constants.ts # IPC 通道等常量
+
+tests/              # 单元测试与质量验证
+├── unit/           # Vitest 单元测试 (*.test.ts)
+└── e2e/            # Playwright 端到端测试
+
+drizzle/            # Drizzle ORM 迁移产物
 ```
 
 ## 开发命令

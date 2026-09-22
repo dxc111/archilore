@@ -59,16 +59,43 @@ Electron App
 
 ## 📖 文档导航
 
-- [品牌战略与产品定位全景](docs/BRAND_STRATEGY.md) — 品牌双名诠释、造物哲学、四大目标用户画像与差异化护城河
-- [Agent 协作宪章与开发指引](AGENTS.md) — **最高指导宪章**：历史约束总谱、开发禁区与代码质量门禁
-- [系统架构全景](docs/ARCHITECTURE.md) — 进程隔离、容器拓扑、Drizzle ORM 与 ADR 架构决策
-- [AI Agent 系统与会话治理](docs/AGENT_SYSTEM.md) — Pi Agent 微内核、DAG 消息树、Attention Sinks 与提议卡模式
-- [UI/UX 设计系统规范](docs/DESIGN_SYSTEM.md) — 基于 *Refactoring UI* 的极简色彩、排版与注意力保护法则
-- [分层记忆系统详解](docs/MEMORY_SYSTEM.md) — L0~L3 记忆治理与双轨记忆代谢机制
-- [安全与隐私架构](docs/SECURITY.md) — 真·BYOK 凭据保险箱与 E2EE 零知识同步
-- [开发指南](docs/DEVELOPMENT.md) — 环境搭建、Drizzle ORM 开发与测试规范
-- [文本排版与文风评估报告](docs/Text_And_Style_Settings_Evaluation.md) — 排版体验与三级文风继承演进方案
-- [多宇宙架构评估报告](docs/Workspace_Architecture_Evaluation.md) — Workspace IP 宇宙与作品分层治理方案
+### 根目录文档
+
+| 文档 | 说明 |
+|:---|:---|
+| [AGENTS.md](AGENTS.md) | **最高指导宪章** — 历史约束总谱、开发禁区与代码质量门禁 |
+| [DESIGN.md](DESIGN.md) | 视觉风格、布局和交互设计规范 (Refactoring UI 法则) |
+| [CHANGELOG.md](CHANGELOG.md) | 项目版本更新记录 |
+| [TODO.md](TODO.md) | 项目开发计划和当前进度追踪 |
+
+### docs/ 核心文档
+
+| 文档 | 说明 |
+|:---|:---|
+| [PROJECT-SPEC.md](docs/PROJECT-SPEC.md) | 项目定位、产品目标、用户画像与功能范围 |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 系统架构、目录结构、数据模型与 ADR 架构决策 |
+| [COMPONENT-GUIDELINES.md](docs/COMPONENT-GUIDELINES.md) | 组件开发、样式、依赖和无障碍规范 |
+| [PAGE-STRUCTURE.md](docs/PAGE-STRUCTURE.md) | 页面和组件详情页结构说明 |
+| [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 项目开发环境与组件发布流程 |
+| [REGISTRY.md](docs/REGISTRY.md) | 构建、校验和分发说明 |
+| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | 项目构建与部署说明 |
+
+### docs/specs/ 深度技术子规范
+
+| 文档 | 说明 |
+|:---|:---|
+| [AGENT_SYSTEM.md](docs/specs/AGENT_SYSTEM.md) | Pi Agent 微内核、DAG 消息树与叙事工具链 |
+| [CONTEXT_WINDOW_GOVERNANCE.md](docs/specs/CONTEXT_WINDOW_GOVERNANCE.md) | 上下文窗口不足治理与自愈降级规范 |
+| [MEMORY_SYSTEM.md](docs/specs/MEMORY_SYSTEM.md) | L0~L3 分层记忆系统详解 |
+| [SECURITY.md](docs/specs/SECURITY.md) | BYOK 凭据安全与 E2EE 零知识同步架构 |
+
+### docs/archive/ 历史评估报告
+
+| 文档 | 说明 |
+|:---|:---|
+| [BRAND_STRATEGY.md](docs/archive/BRAND_STRATEGY.md) | 品牌战略全景规划 (已提取至 PROJECT-SPEC.md) |
+| [Text_And_Style_Settings_Evaluation.md](docs/archive/Text_And_Style_Settings_Evaluation.md) | 文本排版与文风评估报告 |
+| [Workspace_Architecture_Evaluation.md](docs/archive/Workspace_Architecture_Evaluation.md) | 多宇宙架构评估报告 |
 
 ## 🗺 路线图
 

@@ -1,0 +1,181 @@
+# Archilore (筑界) — 设计规范总纲 (Design Specification)
+
+> 整合自 `docs/DESIGN_SYSTEM.md` 与 `docs/BRAND_STRATEGY.md` 品牌视觉章节。
+
+---
+
+## 目录
+
+1. [品牌视觉理念与调性 (Brand Visual Identity)](#1-品牌视觉理念与调性-brand-visual-identity)
+2. [核心设计哲学 (Core Design Philosophy)](#2-核心设计哲学-core-design-philosophy)
+3. [色彩系统规范 (Color Palette)](#3-色彩系统规范-color-palette)
+4. [界面布局与交互指引 (Component UX Rules)](#4-界面布局与交互指引-component-ux-rules)
+5. [去极客化用语规范 (De-geekification Terminology)](#5-去极客化用语规范-de-geekification-terminology)
+
+---
+
+## 1. 品牌视觉理念与调性 (Brand Visual Identity)
+
+### 1.1 品牌口号
+
+```
+筑世界之界，立虚构之规。
+Architecting Worlds, Anchoring Lore.
+```
+
+### 1.2 品牌原型
+
+Archilore 融合荣格心理学两大品牌原型：
+
+| 原型 | 内涵 |
+|:---|:---|
+| **造物主 (The Creator)** | 崇尚原创表达，赋能创作者从虚无中构筑鲜活有机的世界与人物 |
+| **智者/守门人 (The Sage & Lorekeeper)** | 冷峻、理性、博学，作为"设定守门人"时刻捍卫宇宙逻辑的自洽与历史真实感 |
+
+### 1.3 品牌个性四维定义
+
+| 维度 | 关键词 | 释义 |
+|:---|:---|:---|
+| **沉静克制** | Quiet & Focused | 恪守 *Refactoring UI* 黄金法则，杜绝浮夸边框与自启弹窗打扰 |
+| **严密求真** | Rigorous & Coherent | 对战力逻辑与世界观公理拥有近乎强迫症的严谨度，拒绝胡编乱造 |
+| **主权在手** | Sovereign & Honest | 零数据绑架、零平台剥削、真 BYOK 直连官方端点 |
+| **现代工匠** | Refined Craftsmanship | Iris 理智蓝、四色护眼纸张、极简排版，具备人文质感 |
+
+### 1.4 设计基准
+
+> **核心使命**：为严肃文学、网文长篇与剧本创作者打造一个**宁静、克制、低认知负担、以注意力保护为最高优先级**的沉浸式创作工作台。  
+> **设计基准**：基于 **Steve Schoger & Adam Wathan《Refactoring UI》** 核心设计法则。
+
+---
+
+## 2. 核心设计哲学 (Core Design Philosophy)
+
+文学创作是一项高度依赖"心流（Flow State）"的认知活动。界面每增加一个花哨的控件、一条刺眼的边框或一种闪烁的渐变，都会剥夺创作者极其珍贵的注意力。
+
+### 五大黄金法则 (Five Golden Rules from Refactoring UI)
+
+#### 2.1 层级重于大小 (Establish Hierarchy with Weight & Color, Not Just Size)
+
+- 避免满屏大字或无差别的加粗文字；
+- 主要标题采用深色高对比：`text-zinc-900 dark:text-zinc-100 font-semibold`；
+- 次级信息使用温和的灰阶：`text-zinc-500 dark:text-zinc-400`，适度缩小字号 `text-xs` 或 `text-[13px]`；
+- 元数据和提示信息保持极轻：`text-zinc-400 dark:text-zinc-500 text-[11px]`。
+
+#### 2.2 给内容充分的呼吸空间 (Start with Too Much Whitespace)
+
+- 绝不把界面塞满；
+- 编辑器左右留足安全边距，单行字符宽度严格控制在 **65~80 汉字**以内，避免视线在过宽的屏幕上左右扫视产生疲倦；
+- 侧边栏列表项目增加行高 `py-2`，按钮之间保持舒展的间距 `gap-3`、`gap-4`。
+
+#### 2.3 告别边框超载 (Think Outside the Box — Avoid Border Overload)
+
+- 杜绝"盒子套盒子套微边框"；
+- 区块区分优先采用**背景浅色差（Background Tints）**或**充裕留白**，而非每处都画 1px 细线；
+- 卡片仅在需要表达悬浮可点击时使用极轻微的弥散阴影 `shadow-xs` / `shadow-sm`，消除生硬深边框。
+
+#### 2.4 主色克制原则 (Reserve Accent Colors for Primary Actions)
+
+- 每一个视图中，有且仅有**一个主行动点 (Primary CTA)** 使用提色；
+- 严禁将主色（Iris 智瞳蓝 `#5671CB`）散布在每一个图标、每一个标签、每一个卡片边框上；
+- 次要按钮一律使用温和的中性灰（Neutral Gray）或无边框幽灵键（Ghost Button）。
+
+#### 2.5 渐进式呈现 (Progressive Disclosure — Hide Complexity Until Needed)
+
+- 默认只展示 80% 时间所需的核心功能（写正文、翻章节、看字数）；
+- 20% 的高级分析工具（去 AI 味、剧情图谱、伏笔分析、心流测算）收敛于简洁的二级菜单或划词浮动工具栏中，随需唤出，不常驻抢镜。
+
+---
+
+## 3. 色彩系统规范 (Color Palette)
+
+### 3.1 画布基底与四色纸张模式 (Surface Tones & Paper Presets)
+
+| 模式 | 全局底色 | 稿纸编辑区 | 侧边栏背景 | 说明 |
+|:---|:---|:---|:---|:---|
+| **纸张亮色 (Light Canvas)** | `#FAFAFA` | `#FFFFFF` | `#F4F4F5` | 极浅暖冷灰，消除刺眼纯白反光 |
+| **暗夜沉浸 (Dark Canvas)** | `#121214` | `#18181B` | `#141416` | 柔和墨黑，非刺眼纯黑；深邃墨砚色 |
+| **豆沙绿护眼 (Eye-Care Sage)** | — | `#E8F0E6` | — | 减缓长时间码字视疲劳；文本对比色为深墨绿与冷灰阶 |
+| **羊皮纸经典 (Classic Parchment)** | — | `#FBF8F1` | — | 复古书卷暖调；文本对比色为深棕褐与暖木灰 |
+
+### 3.2 文字层次色 (Text Hierarchy)
+
+| 层级 | 用途 | 亮色模式 | 暗色模式 |
+|:---|:---|:---|:---|
+| **Primary Text** | 正文与主要操作 | `#18181B` | `#F4F4F5` |
+| **Secondary Text** | 副标题与说明 | `#71717A` | `#A1A1AA` |
+| **Muted Text** | 字数统计与快捷键提示 | `#A1A1AA` | `#71717A` |
+
+### 3.3 提色与状态色 (Accents & Semantics)
+
+| 名称 | 色值 | 用途与约束 |
+|:---|:---|:---|
+| **核心提色 — Iris 理智蓝** | `#5671CB` | 沉静典雅，**仅用于唯一核心按钮与选中指示器**，年轻活泼，杜绝艳俗渐变 |
+| **存盘就绪 (Saved Status)** | `#10B981` | 温和翠绿，表示存盘成功 |
+| **预警提醒 (Gentle Warning)** | `#F59E0B` | 温润暖橙，用于温和预警 |
+
+---
+
+## 4. 界面布局与交互指引 (Component UX Rules)
+
+### 4.1 编辑器顶栏与排版浮窗 (Editor Strip & Typography Popover)
+
+保持干净通透：
+
+| 位置 | 内容 |
+|:---|:---|
+| **左侧** | 章节名称（大字号无边框直接可读）+ 字数（浅灰） |
+| **中间** | 沉浸排版入口 `[Aa 排版]`，唤出轻量浮窗 `TypographyPopover`，包含字号无级微调、宋体/黑体/楷体/仿宋切换、行距与首行缩进切换 |
+| **右侧 — 主操作** | `[✨ AI 伴写]`（主提色按键，使用 Iris 蓝 `#5671CB`） |
+| **右侧 — 辅助操作** | `[润色与辅助 ▾]`（下拉集成去 AI 味、伏笔暗线看板、爽点心流雷达） |
+| **右侧 — 图标** | 导出、专注模式、历史版本 |
+
+> **硬性约束**：严禁使用 `hidden 2xl:flex` 隐藏排版工具，保障 13~16 寸普通笔记本体验。
+
+### 4.2 大纲树与就近操作 (Outline & Proximity Action)
+
+保证纵向视野：
+
+- 树节点保持充裕的上下呼吸空间 `py-2`；
+- 激活节点采用温润的淡灰底色 `bg-zinc-200/60 dark:bg-zinc-800/60` 搭配深色文本，不再使用粗暴的艳色光带；
+- **就近操作原则 (Proximity Rule)**：章节与分卷删除操作**必须**紧靠条目右侧微菜单唤出就近确认气泡 `ConfirmPopover`，绝不让用户将鼠标横跨整个屏幕去寻找确认按钮。
+
+### 4.3 浮窗与弹窗闭环 (Dismissible Popovers & Modals)
+
+所有浮动气泡（Popover）与弹窗（Modal）：
+
+- **必须**绑定全局点击外部（Click Outside）或 Backdrop 遮罩点击事件；
+- 用户点击任意外部区域**必须**立即平滑关闭，彻底消除无法关掉的残留视窗。
+
+### 4.4 底部状态栏 (Quiet Status Dock)
+
+极静原则：
+
+- 仅保留当前章节字数、今日目标进度（点击唤出微弹窗 `DailyGoalPopover`）、自动存盘提示与伴写开关；
+- 字体统一为微型等宽中性色，让作者在沉浸写作时完全感受不到底栏的存在。
+
+### 4.5 欢迎中心 (Welcome Hub)
+
+降低新手门槛：
+
+- 聚焦两大核心动线：**[继续上次写作]** 与 **[开启新作品]**；
+- 脑洞起草直接输入文字即可生成，复杂的模型与服务商选择折叠为可选的高级设置；
+- 首屏**绝对不自启**任何弹窗，语言亲切通俗，彻底告别极客词汇。
+
+---
+
+## 5. 去极客化用语规范 (De-geekification Terminology)
+
+> 面向创作者心智沟通，拒绝工程黑话。官方宣传、界面文案与引导文字中，一律使用右列创作者友好表达。
+
+| ❌ 极客术语 | ✅ 创作者友好表达 | 说明 |
+|:---|:---|:---|
+| 滚动摘要抽取 | **前情提要代谢** | 描述 L2 Rolling Summaries 的自动压缩过程 |
+| AI Agent 微内核 | **创作工作台** | 产品的顶层定位描述 |
+| L0 公理嵌入 | **世界观铁律** | 描述 L0 Axioms 层绝对不可违背规则 |
+| 宇宙公理 | **世界观设定** | 面向创作者的通俗化用语 |
+| 微内核 | **工作台引擎** | 避免操作系统级技术概念 |
+| Attention Sinks | **智能记忆聚焦** | Token 优化技术的通俗化描述 |
+| Proposal Pattern | **提议卡** / **审稿模式** | AI 推演结果经创作者审批的交互模式 |
+| BYOK | **自备密钥** / **用你自己的 Key** | 首次出现可并列，后续简称"自备密钥" |
+
+> **原则**：首屏引导、欢迎中心与帮助文档中，避免出现任何让非技术背景创作者感到困惑的术语。技术文档与开发者指南中可保留原始术语，但须附注通俗别名。

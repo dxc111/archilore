@@ -98,23 +98,24 @@
 
 ---
 
-## 4. 双层空间与三级文风体系
+## 4. 双层空间与文风体系
 
 ### 4.1 Workspace (IP 宇宙) vs Project (单本作品)
 - **Workspace (IP 宇宙 / 创作集)**：
   - 世界观架构的最高自治单元；
-  - 拥有共享的 **L0 绝对法则 (Axioms)**、**L1 共享人物与势力图谱**、**独立向量记忆库**；
-  - 严格物理与逻辑隔离：不同宇宙之间的公理绝不混淆（例如硬科幻宇宙的“相对论光速上限”绝不能污染修真宇宙的“元婴瞬移”）。
+  - 拥有共享的 **L0 绝对法则 (Axioms)**、**L1 共享人物与势力图谱**、**独立向量记忆库** 以及 **宇宙专属文笔设置**；
+  - 严格物理与逻辑隔离：不同宇宙之间的公理与文风绝不混淆（例如硬科幻宇宙的“冷峻白描”绝不能污染修真宇宙的“古典空灵”）。
 - **Project (单本作品 / 故事)**：
   - 挂靠于特定 Workspace；
   - 拥有独立的篇卷大纲树（`OutlineNode`）、正文块（`ContentBlock`）、出场角色激活表与伏笔流（`Foreshadowing`）。
 
-### 4.2 三级文风继承机制 (Writing Style Hierarchy)
-创作者确立的文风优先级法则：
-$$\text{Project (单作专属)} > \text{Workspace (母宇宙基调)} > \text{Global (全局默认)}$$
-- **作用机制**：由外向内应用，内层覆盖外层。
-- **文风档案构成**：文学流派（如古典仙侠、冷峻硬科幻）、叙事视角 POV（第一人称 / 第三人称限知 / 第三人称全知）、文风基调与句式节奏、禁忌短语黑名单（如杜绝“倒吸一口凉气”、“嘴角勾起弧度”）、去 AI 味强度。
-- **装配位置**：在 Agent 推演时作为 **L0.5 风格公理** 动态装配至 Prompt 中。
+### 4.2 分宇宙独立文风体系 (Universe-level Writing Style)
+创作者确立的文风自治法则：
+$$\text{Writing Style} \in \text{Workspace (IP 宇宙)}$$
+- **定位**：文笔设置彻底归属于 IP 宇宙（Workspace）。每个宇宙拥有唯一的独立行文风范与禁忌词库，不需要复杂的全局/作品多层级继承与合并。
+- **作用机制**：宇宙内部的所有作品自动遵循该宇宙的文笔偏好，切换宇宙时即时切换。
+- **文风档案构成**：文学流派预设（如古典仙侠、冷峻硬科幻、网文快节奏）、叙事视角 POV（第一人称 / 第三人称限知 / 第三人称全知）、行文基调与氛围、去 AI 味白描强度、禁忌套话黑名单、专属风格提示词附注。
+- **装配位置**：在 Agent 伴写微内核推演时作为 **L0.5 风格公理** 动态装配至 Prompt 中。
 
 ---
 
@@ -220,7 +221,7 @@ const activeProjects = await db
 | ❌ API Key 密钥输入框无测试按钮直接保存 | 创作者不知道 Key 是否填写正确或额度耗尽 | 必须配备 `[测试连接]` 按钮，返回真实厂商的测通状态 |
 | ❌ AI Agent 在推演时直接将构思角色写进数据库 | 产生大量由于模型幻觉或代称误解带来的垃圾实体 | 实行 Proposal 提议卡模式，创作者手动点击确认才入库 |
 | ❌ 频繁在代码中手写 `db.prepare("SELECT ...")` | 代码风格割裂，失去类型保护，字段更名时极易发生隐式崩溃 | 全面迁移并统一为 Drizzle ORM 查询语法 |
-| ❌ 文风设置仅支持全局单点覆盖 | 创作者多部小说风格不同，每次切换作品都要重新手动调节 | 落地 `全局 ➔ 宇宙 ➔ 作品` 三级文风继承 |
+| ❌ 文风设置搞多层嵌套继承导致设置繁琐易混淆 | 创作者面对全局/宇宙/作品多级覆盖与词库并集心智负担极大 | 彻底收敛为分宇宙独立设置，一屏直观配置 |
 
 ---
 
@@ -228,14 +229,26 @@ const activeProjects = await db
 
 ```
 archilore/
+├── DESIGN.md                              # 视觉风格、布局和交互设计规范
+├── CHANGELOG.md                           # 项目版本更新记录
+├── TODO.md                                # 项目开发计划和当前进度
 ├── docs/                                  # 架构与设计权威文档
+│   ├── PROJECT-SPEC.md                   # 项目定位、产品目标和功能范围
 │   ├── ARCHITECTURE.md                    # 系统上下文、进程拓扑与 C4 架构
-│   ├── AGENT_SYSTEM.md                    # Pi Agent 微内核、Attention Sinks 与会话治理
-│   ├── DESIGN_SYSTEM.md                   # Refactoring UI 设计系统与色彩规范
-│   ├── MEMORY_SYSTEM.md                   # L0~L3 分层记忆治理体系
-│   ├── SECURITY.md                        # BYOK 与 E2EE 安全架构
-│   ├── Text_And_Style_Settings_Evaluation.md # 文本排版与文风设置深度评估
-│   └── Workspace_Architecture_Evaluation.md  # 多宇宙架构深度评估
+│   ├── COMPONENT-GUIDELINES.md            # 组件开发、样式、依赖和无障碍规范
+│   ├── PAGE-STRUCTURE.md                  # 页面和组件详情页结构说明
+│   ├── DEVELOPMENT.md                     # 项目开发和组件发布流程
+│   ├── REGISTRY.md                        # 构建、校验和分发说明
+│   ├── DEPLOYMENT.md                      # 项目构建与部署说明
+│   ├── specs/                             # 深度技术子规范
+│   │   ├── AGENT_SYSTEM.md               # Pi Agent 微内核、Attention Sinks 与会话治理
+│   │   ├── CONTEXT_WINDOW_GOVERNANCE.md  # 上下文窗口不足治理与自愈降级
+│   │   ├── MEMORY_SYSTEM.md              # L0~L3 分层记忆治理体系
+│   │   └── SECURITY.md                   # BYOK 与 E2EE 安全架构
+│   └── archive/                           # 历史评估报告归档
+│       ├── BRAND_STRATEGY.md             # 品牌战略全景规划 (已提取至 PROJECT-SPEC.md)
+│       ├── Text_And_Style_Settings_Evaluation.md # 文本排版与文风设置评估
+│       └── Workspace_Architecture_Evaluation.md  # 多宇宙架构评估
 ├── src/
 │   ├── main/                              # Electron 主进程 (Node.js)
 │   │   ├── agent/                         # Pi Agent 微内核、工具链与模型驱动

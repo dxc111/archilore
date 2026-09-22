@@ -72,11 +72,11 @@ Archilore 的 AI 微内核基于开源 **[Pi Agent Harness](https://github.com/e
 | **流式反馈** | `agent.subscribe()` | 将 `text_delta`、`toolcall_start` 等事件通过 IPC 实时推送至渲染进程 |
 | **伏笔与状态追踪** | `afterToolCall` 钩子 | 工具执行完毕后自动更新 SQLite 中的伏笔池与好感度状态 |
 
-详见 [AGENT_SYSTEM.md](AGENT_SYSTEM.md)
+详见 [AGENT_SYSTEM.md](specs/AGENT_SYSTEM.md)
 
 ### 3.2 分层记忆引擎
 
-详见 [MEMORY_SYSTEM.md](MEMORY_SYSTEM.md)
+详见 [MEMORY_SYSTEM.md](specs/MEMORY_SYSTEM.md)
 
 ### 3.3 导出引擎
 
