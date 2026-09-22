@@ -95,8 +95,8 @@ export type AxiomCategory =
   | 'custom';       // 自定义
 
 /**
- * 作品创作风格档案与叙事法则配置 (Writing Style Profile)
- * 作为 L0.5 风格公理层，动态装配至伴写与润色微内核
+ * IP 宇宙创作成文风格档案与叙事法则配置 (Universe-level Writing Style Profile)
+ * 作为宇宙内作品共享的叙事风格，动态装配至伴写与润色微内核
  */
 export interface WritingStyleProfile {
   /** 叙事视角 (POV 锁定) */
@@ -111,8 +111,6 @@ export interface WritingStyleProfile {
   bannedClichés: string[];
   /** 专属风格提示词 (可选个性化补充) */
   customStylePrompt?: string;
-  /** 是否自动继承上级设定 (宇宙继承全局 / 作品继承宇宙) */
-  inherit?: boolean;
 }
 
 export interface ProjectSettings {

@@ -3,7 +3,11 @@
 // ============================================================================
 
 import { describe, it, expect } from 'vitest';
-import { buildCowriteSystemPrompt, COWRITE_SYSTEM_PROMPT } from '../../src/main/agent/pi-agent.js';
+import {
+  buildCowriteSystemPrompt,
+  COWRITE_SYSTEM_PROMPT,
+  resolveWritingStyle,
+} from '../../src/main/agent/pi-agent.js';
 import type { WritingStyleProfile } from '../../src/shared/types/index.js';
 
 describe('作品文风与叙事法则装配器 (buildCowriteSystemPrompt)', () => {
@@ -65,5 +69,33 @@ describe('作品文风与叙事法则装配器 (buildCowriteSystemPrompt)', () =
 
     expect(prompt).toContain('[天地为之一滞]');
     expect(prompt).not.toContain('[, ]');
+  });
+});
+
+describe('分宇宙独立文风解析器 (resolveWritingStyle)', () => {
+  it('未提供参数时应返回自洽的默认宇宙文风', () => {
+    const resolved = resolveWritingStyle();
+    expect(resolved.pov).toBe('third_limited');
+    expect(resolved.tone).toBe('爽快果断，强冲突，情节张力充沛');
+    expect(resolved.deAiRigor).toBe('strict');
+    expect(resolved.bannedClichés.length).toBeGreaterThan(0);
+  });
+
+  it('提供显式文风时应直接应用并清洗禁忌词空白', () => {
+    const explicit: WritingStyleProfile = {
+      pov: 'first_person',
+      tone: '冷峻硬核克制',
+      cadence: 'balanced',
+      deAiRigor: 'standard',
+      bannedClichés: ['  倒吸一口凉气  ', '天地为之一滞'],
+      customStylePrompt: '聚焦感官与微动作',
+    };
+
+    const resolved = resolveWritingStyle(undefined, explicit);
+    expect(resolved.pov).toBe('first_person');
+    expect(resolved.tone).toBe('冷峻硬核克制');
+    expect(resolved.bannedClichés).toContain('倒吸一口凉气');
+    expect(resolved.bannedClichés).toContain('天地为之一滞');
+    expect(resolved.customStylePrompt).toBe('聚焦感官与微动作');
   });
 });

@@ -392,20 +392,15 @@ export interface PiAgentOptions {
 }
 
 /**
- * 三级文风继承解析函数 (Resolution Strategy: Project > Universe > Global)
- *
- * 继承规则：
- * 1. 单项属性（POV, Tone, Cadence, DeAiRigor, CustomStylePrompt）：
- *    作品专属 (最高优先级) > 宇宙空间 (中优先级) > 全局默认 (兜底，最低优先级)
- * 2. 禁忌套话黑名单（Banned Clichés）：
- *    取【全局 + 宇宙 + 作品】三级并集，确保全局设定的禁忌在所有作品均生效，层层累加
+ * 分宇宙独立文风解析函数 (Universe-level Writing Style Resolution)
+ * 按照当前作品所属的宇宙母体读取文风配置，若未单独配置则平滑回退至宇宙默认规范。
  */
 export function resolveWritingStyle(
-  projectId: string,
+  projectId?: string,
   explicitStyle?: WritingStyleProfile
 ): WritingStyleProfile {
-  // 1. 全局兜底默认配置 (Global Fallback)
-  const globalStyle: WritingStyleProfile = {
+  // 宇宙默认文风基准
+  const defaultUniverseStyle: WritingStyleProfile = {
     pov: 'third_limited',
     tone: '爽快果断，强冲突，情节张力充沛',
     cadence: 'short_impact',
@@ -422,102 +417,64 @@ export function resolveWritingStyle(
 
   if (explicitStyle) {
     return {
-      ...globalStyle,
+      ...defaultUniverseStyle,
       ...explicitStyle,
-      bannedClichés: Array.from(
-        new Set([
-          ...globalStyle.bannedClichés,
-          ...(explicitStyle.bannedClichés || []),
-        ])
-      ),
+      bannedClichés: Array.isArray(explicitStyle.bannedClichés)
+        ? explicitStyle.bannedClichés.map((w) => w.trim()).filter(Boolean)
+        : defaultUniverseStyle.bannedClichés,
     };
   }
 
-  let projectStyle: Partial<WritingStyleProfile> | undefined;
-  let workspaceStyle: Partial<WritingStyleProfile> | undefined;
+  if (!projectId) {
+    return defaultUniverseStyle;
+  }
 
   try {
     const drizzleDb = getDrizzleDb();
 
-    // 0. 读取用户自定义的全局应用默认文风 (如有)
-    try {
-      const globalRow = drizzleDb.query.appSettings.findFirst({
-        where: eq(schema.appSettings.key, 'global_writing_style'),
-        columns: { value: true },
-      }).sync();
-      if (globalRow?.value) {
-        const parsedGlobal = JSON.parse(globalRow.value);
-        if (parsedGlobal) {
-          if (parsedGlobal.pov) globalStyle.pov = parsedGlobal.pov;
-          if (parsedGlobal.tone) globalStyle.tone = parsedGlobal.tone;
-          if (parsedGlobal.cadence) globalStyle.cadence = parsedGlobal.cadence;
-          if (parsedGlobal.deAiRigor) globalStyle.deAiRigor = parsedGlobal.deAiRigor;
-          if (parsedGlobal.customStylePrompt !== undefined)
-            globalStyle.customStylePrompt = parsedGlobal.customStylePrompt;
-          if (Array.isArray(parsedGlobal.bannedClichés)) {
-            globalStyle.bannedClichés = parsedGlobal.bannedClichés;
-          }
-        }
-      }
-    } catch {
-      // 忽略全局配置读取错误，平滑回退
-    }
-
-    // 向上查询当前作品信息与所属 workspaceId
+    // 1. 查询作品对应的 workspaceId
     const projRow = drizzleDb.query.projects.findFirst({
       where: eq(schema.projects.id, projectId),
-      columns: { workspaceId: true, settings: true },
+      columns: { workspaceId: true },
     }).sync();
 
-    if (projRow?.settings) {
-      const parsedProj = JSON.parse(projRow.settings);
-      if (parsedProj.writingStyle) {
-        projectStyle = parsedProj.writingStyle;
-      }
-    }
-
-    if (projRow?.workspaceId) {
+    const workspaceId = projRow?.workspaceId;
+    if (workspaceId) {
+      // 2. 读取该宇宙的专属文风配置
       const wsRow = drizzleDb.query.workspaces.findFirst({
-        where: eq(schema.workspaces.id, projRow.workspaceId),
+        where: eq(schema.workspaces.id, workspaceId),
         columns: { settings: true },
       }).sync();
 
       if (wsRow?.settings) {
-        const parsedWs = JSON.parse(wsRow.settings);
-        if (parsedWs.writingStyle) {
-          workspaceStyle = parsedWs.writingStyle;
+        const parsedWs =
+          typeof wsRow.settings === 'string'
+            ? JSON.parse(wsRow.settings)
+            : wsRow.settings;
+        const wsStyle = parsedWs?.writingStyle as Partial<WritingStyleProfile> | undefined;
+
+        if (wsStyle) {
+          return {
+            pov: wsStyle.pov || defaultUniverseStyle.pov,
+            tone: wsStyle.tone?.trim() || defaultUniverseStyle.tone,
+            cadence: wsStyle.cadence || defaultUniverseStyle.cadence,
+            deAiRigor: wsStyle.deAiRigor || defaultUniverseStyle.deAiRigor,
+            bannedClichés: Array.isArray(wsStyle.bannedClichés)
+              ? wsStyle.bannedClichés.map((w) => w.trim()).filter(Boolean)
+              : defaultUniverseStyle.bannedClichés,
+            customStylePrompt:
+              wsStyle.customStylePrompt !== undefined
+                ? wsStyle.customStylePrompt.trim()
+                : defaultUniverseStyle.customStylePrompt,
+          };
         }
       }
     }
   } catch (err) {
-    console.error('Failed to resolve writing style hierarchy:', err);
+    console.error('Failed to resolve universe writing style:', err);
   }
 
-  // 优先级逐级覆盖：Project > Workspace > Global
-  const effectivePov = projectStyle?.pov || workspaceStyle?.pov || globalStyle.pov;
-  const effectiveTone = projectStyle?.tone?.trim() || workspaceStyle?.tone?.trim() || globalStyle.tone;
-  const effectiveCadence = projectStyle?.cadence || workspaceStyle?.cadence || globalStyle.cadence;
-  const effectiveDeAiRigor = projectStyle?.deAiRigor || workspaceStyle?.deAiRigor || globalStyle.deAiRigor;
-  const effectiveCustomPrompt =
-    projectStyle?.customStylePrompt?.trim() ||
-    workspaceStyle?.customStylePrompt?.trim() ||
-    globalStyle.customStylePrompt;
-
-  // 禁忌套话黑名单：三级并集
-  const allBanned = new Set<string>([
-    ...globalStyle.bannedClichés,
-    ...(workspaceStyle?.bannedClichés || []),
-    ...(projectStyle?.bannedClichés || []),
-  ]);
-
-  return {
-    pov: effectivePov,
-    tone: effectiveTone,
-    cadence: effectiveCadence,
-    deAiRigor: effectiveDeAiRigor,
-    bannedClichés: Array.from(allBanned).map((w) => w.trim()).filter(Boolean),
-    customStylePrompt: effectiveCustomPrompt,
-  };
+  return defaultUniverseStyle;
 }
 
 /**
