@@ -19,7 +19,12 @@
     "test:e2e": "playwright test",
     "postinstall": "electron-builder install-app-deps",
     "rebuild:better-sqlite3": "PYTHON=/usr/bin/python3 electron-builder install-app-deps --arch arm64",
-    "build:mac": "pnpm run build && electron-builder --mac",
+    "build:mac": "bash scripts/build-mac.sh",
+    "build:mac:arm64": "bash scripts/build-mac.sh arm64",
+    "build:mac:x64": "bash scripts/build-mac.sh x64",
+    "build:mac:universal": "bash scripts/build-mac.sh universal",
+    "build:mac:dir": "bash scripts/build-mac.sh dir",
+    "package:mac": "bash scripts/build-mac.sh",
     "build:win": "pnpm run build && electron-builder --win",
     "build:linux": "pnpm run build && electron-builder --linux"
   },
@@ -80,11 +85,32 @@
     "appId": "com.archilore.app",
     "productName": "Archilore",
     "directories": {
-      "buildResources": "resources"
+      "buildResources": "resources",
+      "output": "dist"
     },
     "mac": {
       "icon": "resources/icon.icns",
-      "category": "public.app-category.productivity"
+      "category": "public.app-category.productivity",
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "dmg": {
+      "title": "${productName} ${version}",
+      "contents": [
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
     },
     "win": {
       "icon": "resources/icon.png"
