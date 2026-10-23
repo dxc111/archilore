@@ -1,3 +1,4 @@
+import { extractJsonFromText } from '../json-extractor.js';
 // ============================================================================
 // Archilore — 长期记忆代谢引擎 (Memory Metabolism)
 // ============================================================================
@@ -84,11 +85,7 @@ export async function metabolizeChatSession(
 
       const textBlock = response.content.find((b) => b.type === 'text');
       if (textBlock && 'text' in textBlock) {
-        const rawJson = textBlock.text
-          .trim()
-          .replace(/^```json\s*/i, '')
-          .replace(/^```\s*/i, '')
-          .replace(/\s*```$/i, '');
+        const rawJson = extractJsonFromText(textBlock.text);
         const parsed = JSON.parse(rawJson);
         result = {
           sessionId,

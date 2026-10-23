@@ -9,6 +9,7 @@ import { persist } from 'zustand/middleware';
 export type LiteraryFontFamily = 'serif' | 'sans' | 'kaiti' | 'fangsong';
 export type PaperTheme = 'default' | 'paper' | 'eyecare' | 'night';
 export type EditorMaxWidth = 'compact' | 'standard' | 'wide' | 'full';
+export type AgentPanelTab = 'chat' | 'axioms' | 'characters' | 'locations' | 'audit';
 
 interface UIState {
   isLeftSidebarOpen: boolean;
@@ -16,6 +17,11 @@ interface UIState {
   isZenMode: boolean;
   savedLeftState: boolean;
   savedRightState: boolean;
+
+  // 伴写面板当前激活 Tab 与快速切换
+  agentActiveTab: AgentPanelTab;
+  setAgentActiveTab: (tab: AgentPanelTab) => void;
+  openAgentWithTab: (tab: AgentPanelTab) => void;
 
   // 字体与阅读排版偏好 (持久化)
   fontFamily: LiteraryFontFamily;
@@ -80,6 +86,17 @@ export const useUIStore = create<UIState>()(
       isZenMode: false,
       savedLeftState: true,
       savedRightState: true,
+
+      agentActiveTab: 'chat',
+      setAgentActiveTab: (tab: AgentPanelTab) => set({ agentActiveTab: tab }),
+      openAgentWithTab: (tab: AgentPanelTab) => {
+        const { isZenMode } = get();
+        set({
+          isZenMode: false,
+          isRightSidebarOpen: true,
+          agentActiveTab: tab,
+        });
+      },
 
       fontFamily: 'serif',
       fontSize: 17,

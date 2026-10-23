@@ -42,6 +42,7 @@ import { useHookStore } from '../../stores/hook.store';
 import { usePacingStore } from '../../stores/pacing.store';
 import { useUIStore } from '../../stores/ui.store';
 import { Tooltip } from '../common/Tooltip';
+import { ConfirmPopover } from '../common/ConfirmPopover';
 import { ChapterTitleModal } from '../editor/ChapterTitleModal';
 import type { OutlineNode } from '@shared/types/index.js';
 
@@ -121,6 +122,7 @@ export const OutlineSidebar: React.FC = () => {
     title: string;
     isVolume: boolean;
     childCount?: number;
+    coords?: { x: number; y: number };
   } | null>(null);
 
   // 原生感右键上下文菜单（光标就近呼出操作，无需精准悬浮寻找 12px 微小图标）
@@ -488,7 +490,7 @@ export const OutlineSidebar: React.FC = () => {
             <div className="flex items-center gap-2">
               <button
                 onClick={() => useProjectStore.getState().setIsImportModalOpen(true)}
-                className="text-zinc-500 hover:text-indigo-600 dark:hover:text-indigo-400 normal-case flex items-center gap-0.5 text-[11px] cursor-pointer"
+                className="text-zinc-500 hover:text-[#5671CB] dark:hover:text-[#8fa2eb] normal-case flex items-center gap-0.5 text-[11px] cursor-pointer"
                 title="导入已有作品 (TXT)"
               >
                 <Upload className="w-3 h-3" />
@@ -504,7 +506,7 @@ export const OutlineSidebar: React.FC = () => {
               </button>
               <button
                 onClick={() => useProjectStore.getState().setIsNewProjectModalOpen(true)}
-                className="text-indigo-600 dark:text-indigo-400 hover:underline normal-case flex items-center gap-0.5 text-[11px] cursor-pointer"
+                className="text-[#5671CB] dark:text-[#8fa2eb] hover:underline normal-case flex items-center gap-0.5 text-[11px] cursor-pointer"
               >
                 <Plus className="w-3 h-3" />
                 <span>新建</span>
@@ -514,13 +516,13 @@ export const OutlineSidebar: React.FC = () => {
           {projects.map((p) => (
             <div
               key={p.id}
-              className="p-2.5 rounded-xl border border-gray-100 dark:border-gray-800/80 hover:border-indigo-300 dark:hover:border-indigo-700 bg-gray-50/50 dark:bg-gray-800/30 hover:bg-indigo-50/40 dark:hover:bg-indigo-950/30 cursor-pointer transition flex items-center justify-between group"
+              className="p-2.5 rounded-xl border border-zinc-100 dark:border-zinc-800/80 hover:border-[#5671CB]/40 dark:hover:border-[#5671CB]/40 bg-zinc-50/50 dark:bg-zinc-800/30 hover:bg-[#5671CB]/5 dark:hover:bg-[#5671CB]/10 cursor-pointer transition flex items-center justify-between group"
             >
               <div
                 onClick={() => openProject(p.id).then(() => useOutlineStore.getState().loadOutline(p.id))}
                 className="truncate mr-2 flex-1"
               >
-                <div className="font-semibold text-xs text-gray-800 dark:text-gray-200 truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
+                <div className="font-semibold text-xs text-zinc-800 dark:text-zinc-200 truncate group-hover:text-[#5671CB] dark:group-hover:text-[#8fa2eb]">
                   {p.name}
                 </div>
                 <div className="text-[10px] text-gray-400 truncate mt-0.5">
@@ -565,20 +567,20 @@ export const OutlineSidebar: React.FC = () => {
       ) : (
         <>
           {/* 搜索过滤与快捷新建 */}
-          <div className="p-2 border-b border-gray-100 dark:border-gray-800 space-y-1.5">
+          <div className="p-2 border-b border-zinc-100 dark:border-zinc-800 space-y-1.5">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2 top-2" />
+              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2 top-2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="搜索章节或卷名..."
-                className="w-full pl-7 pr-6 py-1 text-xs bg-gray-50 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:ring-1 focus:ring-indigo-500 transition placeholder:text-gray-400"
+                className="w-full pl-7 pr-6 py-1 text-xs bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none focus:ring-1 focus:ring-[#5671CB] transition placeholder:text-zinc-400"
               />
               {searchQuery && (
                 <button
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2 top-2 text-gray-400 hover:text-gray-600"
+                  className="absolute right-2 top-2 text-zinc-400 hover:text-zinc-600"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -586,7 +588,7 @@ export const OutlineSidebar: React.FC = () => {
             </div>
 
             {/* 大纲树列表标题栏：纯粹专注大纲与新增卷章 */}
-            <div className="flex items-center justify-between text-[11px] text-gray-500 px-1 pt-0.5">
+            <div className="flex items-center justify-between text-[11px] text-zinc-500 px-1 pt-0.5">
               <span className="font-semibold text-xs text-zinc-700 dark:text-zinc-300">
                 目录结构 ({roots.length} 卷)
               </span>
@@ -594,7 +596,7 @@ export const OutlineSidebar: React.FC = () => {
                 <Tooltip content="新建卷 (Volume)" side="bottom">
                   <button
                     onClick={() => handleOpenAdd(null, 'volume')}
-                    className="px-2 py-0.5 bg-gray-100 hover:bg-indigo-50 hover:text-indigo-600 dark:bg-gray-800 dark:hover:bg-indigo-950/60 rounded-md text-[11px] font-medium transition flex items-center gap-0.5 cursor-pointer"
+                    className="px-2 py-0.5 bg-zinc-100 hover:bg-[#5671CB]/10 hover:text-[#5671CB] dark:bg-zinc-800 dark:hover:bg-[#5671CB]/20 rounded-md text-[11px] font-medium transition flex items-center gap-0.5 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
                     <span>卷</span>
@@ -603,7 +605,7 @@ export const OutlineSidebar: React.FC = () => {
                 <Tooltip content="新建章 (Chapter)" side="bottom">
                   <button
                     onClick={handleAddChapterQuick}
-                    className="px-2 py-0.5 bg-gray-100 hover:bg-indigo-50 hover:text-indigo-600 dark:bg-gray-800 dark:hover:bg-indigo-950/60 rounded-md text-[11px] font-medium transition flex items-center gap-0.5 cursor-pointer"
+                    className="px-2 py-0.5 bg-zinc-100 hover:bg-[#5671CB]/10 hover:text-[#5671CB] dark:bg-zinc-800 dark:hover:bg-[#5671CB]/20 rounded-md text-[11px] font-medium transition flex items-center gap-0.5 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
                     <span>章</span>
@@ -712,7 +714,7 @@ export const OutlineSidebar: React.FC = () => {
                     type="button"
                     onClick={handleCreateConfirm}
                     disabled={!newNodeTitle.trim()}
-                    className="btn-studio-primary px-3 py-1 text-[10px] disabled:opacity-50 rounded-md font-medium transition cursor-pointer"
+                    className="btn-primary px-3 py-1 text-[10px] disabled:opacity-50 rounded-md font-medium transition cursor-pointer"
                   >
                     确定创建
                   </button>
@@ -733,14 +735,14 @@ export const OutlineSidebar: React.FC = () => {
                   <div className="flex flex-col gap-1.5 pt-1">
                     <button
                       onClick={() => handleOpenAdd(null, 'volume')}
-                      className="btn-lively-primary px-3 py-1.5 font-semibold text-xs rounded-lg flex items-center justify-center gap-1 cursor-pointer"
+                      className="btn-primary px-3 py-1.5 font-semibold text-xs rounded-lg flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>添加第一卷</span>
                     </button>
                     <button
                       onClick={() => setIsWizardOpen(true)}
-                      className="text-[11px] text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition flex items-center justify-center gap-1 cursor-pointer"
+                      className="text-[11px] text-zinc-400 hover:text-[#5671CB] dark:hover:text-[#8fa2eb] transition flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <Sparkles className="w-3 h-3" />
                       <span>AI 一句话生成大纲</span>
@@ -1206,12 +1208,14 @@ export const OutlineSidebar: React.FC = () => {
               onClick={() => {
                 const targetNode = contextMenu.node;
                 const isVol = contextMenu.isVolume;
+                const coords = { x: contextMenu.x, y: contextMenu.y };
                 setContextMenu(null);
                 setDeleteConfirmTarget({
                   id: targetNode.id,
                   title: targetNode.title,
                   isVolume: isVol,
                   childCount: targetNode.children?.length || 0,
+                  coords,
                 });
               }}
               className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center gap-2 cursor-pointer transition-colors"
@@ -1354,60 +1358,36 @@ export const OutlineSidebar: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* 删除二次确认全局防遮挡弹窗 */}
-      <AnimatePresence>
-        {deleteConfirmTarget && currentProject && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-2xl shadow-2xl p-4 space-y-3 select-none text-left"
-            >
-              <div className="flex items-start gap-2.5 text-zinc-900 dark:text-zinc-100 font-semibold text-sm">
-                <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
-                <div>
-                  <div>确认将{deleteConfirmTarget.isVolume ? '分卷' : '章节'}移入回收站？</div>
-                  <div className="text-xs font-normal text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
-                    【{deleteConfirmTarget.title}】
-                    {deleteConfirmTarget.isVolume && (deleteConfirmTarget.childCount || 0) > 0
-                      ? `及卷下 ${deleteConfirmTarget.childCount} 个章节将安全移入回收站暂存。`
-                      : '将安全移入回收站暂存。'}
-                    正文草稿将完整保留，可随时在回收站中一键恢复或彻底清理。
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                <button
-                  type="button"
-                  onClick={() => setDeleteConfirmTarget(null)}
-                  className="px-3 py-1.5 rounded-lg text-xs text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-                >
-                  取消
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const target = deleteConfirmTarget;
-                    try {
-                      await deleteNode(target.id, currentProject.id);
-                      toast.info(`已将${target.isVolume ? '分卷' : '章节'}【${target.title}】移入回收站`);
-                    } catch (err) {
-                      toast.error(`操作失败: ${(err as Error)?.message || '未知错误'}`);
-                    } finally {
-                      setDeleteConfirmTarget(null);
-                    }
-                  }}
-                  className="px-3 py-1.5 rounded-lg text-xs bg-rose-600 hover:bg-rose-700 text-white font-medium shadow-xs transition cursor-pointer"
-                >
-                  移入回收站
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {/* 就近删除二次确认气泡 (Proximity Confirm Popover) */}
+      {deleteConfirmTarget && currentProject && (
+        <ConfirmPopover
+          isOpen={true}
+          anchorCoords={deleteConfirmTarget.coords}
+          onClose={() => setDeleteConfirmTarget(null)}
+          onConfirm={async () => {
+            const target = deleteConfirmTarget;
+            try {
+              await deleteNode(target.id, currentProject.id);
+              toast.info(`已将${target.isVolume ? '分卷' : '章节'}【${target.title}】移入回收站`);
+            } catch (err) {
+              toast.error(`操作失败: ${(err as Error)?.message || '未知错误'}`);
+            } finally {
+              setDeleteConfirmTarget(null);
+            }
+          }}
+          title={`确认将${deleteConfirmTarget.isVolume ? '分卷' : '章节'}移入回收站？`}
+          description={
+            <span>
+              【{deleteConfirmTarget.title}】
+              {deleteConfirmTarget.isVolume && (deleteConfirmTarget.childCount || 0) > 0
+                ? `及卷下 ${deleteConfirmTarget.childCount} 个章节将安全移入回收站暂存。`
+                : '将安全移入回收站暂存。'}
+              正文草稿将完整保留，可随时在回收站中一键恢复或彻底清理。
+            </span>
+          }
+          confirmText="移入回收站"
+        />
+      )}
     </aside>
   );
 };

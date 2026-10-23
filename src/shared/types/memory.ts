@@ -171,6 +171,8 @@ export interface AssembledPrompt {
   userMessage: string;
   /** 预估 token 数 */
   estimatedTokens: number;
+  /** 这次没能带上的材料，给作者看的说明 */
+  omissions?: string[];
 }
 
 export interface PromptMessage {

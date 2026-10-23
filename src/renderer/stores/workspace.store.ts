@@ -171,9 +171,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   syncVault: async (workspaceId: string) => {
     try {
-      toast.info('正在将宇宙作品与公理全量镜像导出至磁盘 Vault...');
+      toast.info('正在将宇宙作品与设定法则全量镜像导出至本地保管库...');
       const res = await window.api.workspace.syncVault(workspaceId);
-      toast.success(`成功同步 ${res.filesCount} 个文件至本地 Vault！`);
+      toast.success(`成功同步 ${res.filesCount} 个文件至本地保管库！`);
       return res;
     } catch (err) {
       toast.error(`同步失败: ${err instanceof Error ? err.message : String(err)}`);

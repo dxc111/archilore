@@ -8,7 +8,6 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   Anchor,
   CheckCircle2,
-  Clock,
   AlertTriangle,
   Plus,
   Search,
@@ -48,8 +47,8 @@ const CATEGORY_MAP: Record<HookCategory, { label: string; color: string }> = {
 
 const IMPORTANCE_MAP: Record<HookImportance, { label: string; badge: string }> = {
   vital: { label: '核心主线', badge: 'bg-rose-500 text-white' },
-  major: { label: '重要支线', badge: 'bg-sky-500 text-white' },
-  minor: { label: '趣味伏笔', badge: 'bg-gray-400 text-white' },
+  major: { label: '重要支线', badge: 'bg-[#5671CB] text-white' },
+  minor: { label: '趣味伏笔', badge: 'bg-zinc-400 text-white' },
 };
 
 export const PlotHooksKanban: React.FC = () => {
@@ -371,11 +370,11 @@ export const PlotHooksKanban: React.FC = () => {
 
             {/* 第 3 列：🚨 滞留超期预警 */}
             <KanbanColumn
-              title="滞留超期预警 (Overdue)"
+              title="尚未回收"
               count={overdueCol.length}
-              colorBorder="border-t-rose-500"
-              bgColor="bg-rose-50/30 dark:bg-rose-950/10"
-              emptyHint="太棒了！当前没有任何烂尾滞留的高危伏笔"
+              colorBorder="border-t-zinc-300"
+              bgColor="bg-zinc-50/40 dark:bg-zinc-900/20"
+              emptyHint="隔了多少章都不会把伏笔判成失败。未回收的留在前面，只显示尚未回收。"
               isWarningCol
               hooks={overdueCol}
               onAddBreadcrumb={(h) => {
@@ -744,17 +743,12 @@ const KanbanColumn: React.FC<KanbanColumnProps> = ({
                 </div>
 
                 {/* 预警徽章 */}
-                {h.dormantChaptersCount !== undefined && h.dormantChaptersCount > 0 && !isResolvedCol && (
+                {!isResolvedCol && h.status !== 'abandoned' && (
                   <span
-                    className={`text-[9px] px-1.5 py-0.2 rounded font-mono flex items-center gap-0.5 ${
-                      h.dormantChaptersCount >= 15
-                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300 font-bold'
-                        : 'bg-gray-100 dark:bg-gray-800 text-gray-500'
-                    }`}
-                    title="距离最后一次提及已过去的章节跨度"
+                    className="text-[9px] px-1.5 py-0.2 rounded bg-gray-100 dark:bg-gray-800 text-gray-500"
+                    title="没有计划回收点时只标明尚未回收"
                   >
-                    <Clock className="w-2.5 h-2.5" />
-                    已沉睡 {h.dormantChaptersCount} 章
+                    尚未回收
                   </span>
                 )}
               </div>
@@ -776,7 +770,7 @@ const KanbanColumn: React.FC<KanbanColumnProps> = ({
                 {h.plantedNodeTitle && (
                   <div
                     onClick={() => h.plantedNodeId && onJumpNode(h.plantedNodeId)}
-                    className="flex items-center justify-between cursor-pointer hover:text-sky-600 dark:hover:text-sky-400 truncate"
+                    className="flex items-center justify-between cursor-pointer hover:text-[#5671CB] dark:hover:text-[#9cb1f7] truncate"
                   >
                     <span className="truncate">📍 埋于: {h.plantedNodeTitle}</span>
                     <ChevronRight className="w-3 h-3 shrink-0" />

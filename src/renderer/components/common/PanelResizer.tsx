@@ -67,15 +67,15 @@ export const PanelResizer: React.FC<PanelResizerProps> = ({
         onDoubleClick={handleDoubleClick}
         title="按住拖拽调整面板宽度，双击恢复默认大小"
         className={`relative z-20 group h-full w-1.5 -mx-0.5 cursor-col-resize select-none shrink-0 transition-colors flex items-center justify-center ${
-          isDragging ? 'bg-sky-500' : 'hover:bg-sky-400/50'
+          isDragging ? 'bg-[#5671CB]' : 'hover:bg-[#5671CB]/40'
         }`}
       >
         {/* 细线指示条 */}
         <div
           className={`w-[1px] h-full transition-colors ${
             isDragging
-              ? 'bg-sky-500'
-              : 'bg-transparent group-hover:bg-sky-500'
+              ? 'bg-[#5671CB]'
+              : 'bg-transparent group-hover:bg-[#5671CB]'
           }`}
         />
       </div>

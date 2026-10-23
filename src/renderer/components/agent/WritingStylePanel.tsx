@@ -20,6 +20,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../../stores/workspace.store';
+import { useProjectStore } from '../../stores/project.store';
+import { bookPov } from '@shared/manuscript-rules';
 import { showToast } from '../../stores/toast.store';
 import { STYLE_PRESETS } from '@shared/style-presets';
 import type { WritingStyleProfile } from '@shared/types/index.js';
@@ -79,6 +81,7 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const { workspaces, activeWorkspaceId, updateWorkspace } = useWorkspaceStore();
+  const { currentProject, updateProject } = useProjectStore();
 
   const activeWorkspace = useMemo(
     () => workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0],
@@ -99,9 +102,10 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
           ? JSON.parse(activeWorkspace.settings || '{}')
           : activeWorkspace.settings || {};
       const wsStyle = s.writingStyle as WritingStyleProfile | undefined;
+      const projectPov = currentProject?.settings?.writingStyle?.pov;
       if (wsStyle) {
         setCurrentStyle({
-          pov: wsStyle.pov || DEFAULT_UNIVERSE_STYLE.pov,
+          pov: bookPov(projectPov, wsStyle.pov),
           tone: wsStyle.tone || DEFAULT_UNIVERSE_STYLE.tone,
           cadence: wsStyle.cadence || DEFAULT_UNIVERSE_STYLE.cadence,
           deAiRigor: wsStyle.deAiRigor || DEFAULT_UNIVERSE_STYLE.deAiRigor,
@@ -111,12 +115,12 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
           customStylePrompt: wsStyle.customStylePrompt || '',
         });
       } else {
-        setCurrentStyle({ ...DEFAULT_UNIVERSE_STYLE });
+        setCurrentStyle({ ...DEFAULT_UNIVERSE_STYLE, pov: bookPov(projectPov, undefined) });
       }
     } catch {
       setCurrentStyle({ ...DEFAULT_UNIVERSE_STYLE });
     }
-  }, [activeWorkspace?.id, activeWorkspace?.settings, isOpen]);
+  }, [activeWorkspace?.id, activeWorkspace?.settings, currentProject?.id, currentProject?.settings, isOpen]);
 
   // 点击外部及按下 Escape 键自闭
   useEffect(() => {
@@ -149,8 +153,9 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
           ? JSON.parse(activeWorkspace.settings || '{}')
           : activeWorkspace.settings || {};
 
+      const storedPov = currentSettings?.writingStyle?.pov || DEFAULT_UNIVERSE_STYLE.pov;
       await updateWorkspace(activeWorkspace.id, {
-        settings: { ...currentSettings, writingStyle: newStyle },
+        settings: { ...currentSettings, writingStyle: { ...newStyle, pov: storedPov } },
       });
       if (toastMsg) {
         showToast(toastMsg, 'info');
@@ -173,13 +178,28 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
   };
 
   // 2. 切换叙事视角 (POV)
-  const handleSelectPov = (pov: 'third_limited' | 'third_omniscient' | 'first_person') => {
+  const handleSelectPov = async (pov: 'third_limited' | 'third_omniscient' | 'first_person') => {
     const povLabels = {
       third_limited: '第三人称限知',
       third_omniscient: '第三人称全知',
       first_person: '第一人称',
     };
-    persistStyle({ ...currentStyle, pov }, `视角已切换为: ${povLabels[pov]}`);
+    if (!currentProject) {
+      showToast('先打开一本书，再改这本书的人称', 'info');
+      return;
+    }
+    const settings =
+      typeof currentProject.settings === 'string'
+        ? JSON.parse(currentProject.settings || '{}')
+        : currentProject.settings || {};
+    await updateProject(currentProject.id, {
+      settings: {
+        ...settings,
+        writingStyle: { ...(settings.writingStyle || {}), pov },
+      },
+    });
+    setCurrentStyle({ ...currentStyle, pov });
+    showToast(`这本书的人称已改为${povLabels[pov]}。同一系列的另一本不会跟着变。`, 'info');
   };
 
   // 3. 切换去 AI 味白描强度

@@ -3,10 +3,13 @@
 // ============================================================================
 
 import { create } from 'zustand';
-import type { Project, Axiom, Character, ImportTxtOptions } from '@shared/types/index.js';
+import type { Project, Axiom, Character, ImportTxtOptions, WizardOutput } from '@shared/types/index.js';
+import type { WizardSelection } from '@shared/manuscript-rules';
 import { useAgentStore } from './agent.store.js';
 import { useOutlineStore } from './outline.store.js';
 import { useWorkspaceStore } from './workspace.store.js';
+import { useLocationStore } from './location.store.js';
+
 
 interface ProjectState {
   projects: Project[];
@@ -29,10 +32,14 @@ interface ProjectState {
   destroyProject: (id: string) => Promise<void>;
   clearTrashProjects: () => Promise<void>;
   fetchTrashProjects: () => Promise<Project[]>;
-  createProjectWithWizard: (
+  previewStoryDraft: (
     prompt: string,
     provider?: string,
-    modelId?: string,
+    modelId?: string
+  ) => Promise<WizardOutput>;
+  commitStoryDraft: (
+    draft: WizardOutput,
+    selection: WizardSelection,
     workspaceId?: string
   ) => Promise<{ projectId: string; projectName: string }>;
   createBlankProject: (
@@ -64,6 +71,13 @@ interface ProjectState {
   setIsRecycleBinModalOpen: (open: boolean) => void;
   setIsImportModalOpen: (open: boolean, initialFilePath?: string | null) => void;
   importTxtProject: (options: ImportTxtOptions) => Promise<Project>;
+  isCharacterModalOpen: boolean;
+  editingCharacter: Character | null;
+  isEntityExtractorOpen: boolean;
+  openCreateCharacterModal: (initialData?: Partial<Character>) => void;
+  openEditCharacterModal: (character: Character) => void;
+  closeCharacterModal: () => void;
+  setIsEntityExtractorOpen: (open: boolean) => void;
 }
 
 export const useProjectStore = create<ProjectState>((set, get) => ({
@@ -78,6 +92,57 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   isRecycleBinModalOpen: false,
   isImportModalOpen: false,
   importInitialFilePath: null,
+  isCharacterModalOpen: false,
+  editingCharacter: null,
+  isEntityExtractorOpen: false,
+
+  openCreateCharacterModal: (initialData?: Partial<Character>) => {
+    const dummy: Character = {
+      id: '',
+      projectId: get().currentProject?.id || '',
+      workspaceId: get().currentProject?.workspaceId || 'default',
+      scope: 'project',
+      name: initialData?.name || '',
+      aliases: initialData?.aliases || [],
+      role: initialData?.role || 'supporting',
+      summary: initialData?.summary || '',
+      appearance: initialData?.appearance || '',
+      visualAnchorPrompt: initialData?.visualAnchorPrompt || '',
+      personality: initialData?.personality || [],
+      backstory: initialData?.backstory || '',
+      motivation: initialData?.motivation || '',
+      weaknesses: initialData?.weaknesses || [],
+      abilities: initialData?.abilities || [],
+      constraints: initialData?.constraints || [],
+      relationships: [],
+      portraits: [],
+      currentState: { alive: true, tags: [] },
+      createdAt: '',
+      updatedAt: '',
+    };
+    set({
+      isCharacterModalOpen: true,
+      editingCharacter: dummy,
+    });
+  },
+
+  openEditCharacterModal: (character: Character) => {
+    set({
+      isCharacterModalOpen: true,
+      editingCharacter: character,
+    });
+  },
+
+  closeCharacterModal: () => {
+    set({
+      isCharacterModalOpen: false,
+      editingCharacter: null,
+    });
+  },
+
+  setIsEntityExtractorOpen: (open: boolean) => {
+    set({ isEntityExtractorOpen: open });
+  },
 
   fetchProjects: async (workspaceId?: string) => {
     set({ isLoading: true });
@@ -99,6 +164,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       if (currentProject) {
         set({ currentProject });
         await get().fetchCharacters(id);
+        await useLocationStore.getState().fetchLocations(id);
 
         // 同步项目绑定的 Provider 与 ModelId
         if (currentProject.settings) {
@@ -201,27 +267,29 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
   },
 
-  createProjectWithWizard: async (
-    prompt: string,
-    provider?: string,
-    modelId?: string,
-    workspaceId?: string
-  ) => {
+  previewStoryDraft: async (prompt, provider, modelId) => {
+    const res = await window.api.agent.wizard({ prompt, provider, modelId });
+    if (!res.draft) throw new Error('没有得到待确认的草稿');
+    return res.draft;
+  },
+
+  commitStoryDraft: async (draft, selection, workspaceId) => {
     set({ isLoading: true });
     try {
       const targetWs = workspaceId || useWorkspaceStore.getState().activeWorkspaceId || 'default';
       const res = await window.api.agent.wizard({
-        prompt,
-        provider,
-        modelId,
+        draft,
+        selection,
         workspaceId: targetWs,
+        template: 'novel',
       });
+      if (!res.projectId || !res.projectName) throw new Error('草稿没有写入');
       await get().openProject(res.projectId);
       await get().fetchProjects(targetWs);
       set({ isWizardOpen: false });
-      return res;
+      return { projectId: res.projectId, projectName: res.projectName };
     } catch (err) {
-      console.error('Wizard project creation failed:', err);
+      console.error('Wizard draft commit failed:', err);
       throw err;
     } finally {
       set({ isLoading: false });

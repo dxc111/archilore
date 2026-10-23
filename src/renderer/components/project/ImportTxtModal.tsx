@@ -57,6 +57,7 @@ export const ImportTxtModal: React.FC = () => {
   } | null>(null);
 
   const [isDragOver, setIsDragOver] = useState(false);
+  const [selectedCandidateIds, setSelectedCandidateIds] = useState<string[]>([]);
 
   // 分析指定文件
   const handleAnalyzeFile = async (targetPath: string) => {
@@ -67,6 +68,7 @@ export const ImportTxtModal: React.FC = () => {
       setAnalysis(result);
       setProjectName(result.suggestedTitle);
       setProjectDescription(result.preamble.slice(0, 300));
+      setSelectedCandidateIds([]);
       setTargetWorkspaceId(activeWorkspaceId || 'default');
 
       // 默认选中第一个章节预览
@@ -157,6 +159,9 @@ export const ImportTxtModal: React.FC = () => {
     const name = projectName.trim() || analysis.suggestedTitle;
     setIsImporting(true);
     try {
+      const chosen = (analysis.candidates || []).filter((item) =>
+        selectedCandidateIds.includes(item.id)
+      );
       await importTxtProject({
         filePath,
         projectName: name,
@@ -164,6 +169,15 @@ export const ImportTxtModal: React.FC = () => {
         description: projectDescription.trim(),
         template: 'novel',
         volumes: analysis.volumes,
+        characters: chosen
+          .filter((item) => item.kind === 'character')
+          .map((item) => ({ name: item.name, summary: item.detail })),
+        locations: chosen
+          .filter((item) => item.kind === 'location')
+          .map((item) => ({ name: item.name, summary: item.detail })),
+        hooks: chosen
+          .filter((item) => item.kind === 'hook')
+          .map((item) => ({ title: item.name, content: item.detail })),
       });
 
       showToast(`作品《${name}》导入成功，已加载到创作工作台！`, 'success');
@@ -333,9 +347,10 @@ export const ImportTxtModal: React.FC = () => {
                     />
                   </div>
 
+                  {workspaces.length > 1 && (
                   <div className="space-y-1.5">
                     <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                      归属宇宙空间 (Workspace)
+                      放进哪一系列
                     </label>
                     <select
                       value={targetWorkspaceId}
@@ -349,6 +364,7 @@ export const ImportTxtModal: React.FC = () => {
                       ))}
                     </select>
                   </div>
+                  )}
 
                   {analysis.preamble && (
                     <div className="sm:col-span-2 space-y-1">
@@ -363,6 +379,40 @@ export const ImportTxtModal: React.FC = () => {
                       />
                     </div>
                   )}
+                </div>
+
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    从书稿里看到的人物、地点和伏笔
+                  </div>
+                  <p className="text-[11px] text-zinc-400">
+                    全部不选再确认，作品里不会新增这些档案。
+                  </p>
+                  <div className="max-h-40 overflow-y-auto space-y-1">
+                    {(analysis.candidates || []).length === 0 && (
+                      <div className="text-xs text-zinc-400">这次没有抽出可登记的条目。</div>
+                    )}
+                    {(analysis.candidates || []).map((item) => (
+                      <label key={item.id} className="flex items-start gap-2 text-xs text-zinc-700 dark:text-zinc-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={selectedCandidateIds.includes(item.id)}
+                          onChange={(e) => {
+                            setSelectedCandidateIds((current) =>
+                              e.target.checked
+                                ? [...current, item.id]
+                                : current.filter((id) => id !== item.id)
+                            );
+                          }}
+                        />
+                        <span>
+                          {item.kind === 'character' ? '人物' : item.kind === 'location' ? '地点' : '伏笔'}
+                          {' · '}
+                          {item.name}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
                 </div>
 
                 {/* 左右分栏：左侧目录树，右侧正文预览 */}

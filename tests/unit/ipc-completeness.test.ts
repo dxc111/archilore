@@ -43,12 +43,15 @@ describe('IPC 通道与数据接口完备性验证 (IPC Channel & Interface Comp
     expect(IPC_CHANNELS.CHAT_SESSION_LIST).toBe('chat:session-list');
     expect(IPC_CHANNELS.CHAT_SESSION_CREATE).toBe('chat:session-create');
     expect(IPC_CHANNELS.CHAT_SESSION_GET).toBe('chat:session-get');
+    expect(IPC_CHANNELS.CHAT_SESSION_UPDATE).toBe('chat:session-update');
     expect(IPC_CHANNELS.CHAT_SESSION_DELETE).toBe('chat:session-delete');
     expect(IPC_CHANNELS.CHAT_ACTIVE_PATH).toBe('chat:active-path');
     expect(IPC_CHANNELS.CHAT_ALL_MESSAGES).toBe('chat:all-messages');
     expect(IPC_CHANNELS.CHAT_SWITCH_BRANCH).toBe('chat:switch-branch');
     expect(IPC_CHANNELS.CHAT_PRUNE_TOOLS).toBe('chat:prune-tools');
     expect(IPC_CHANNELS.CHAT_STREAM).toBe('chat:stream');
+    expect(IPC_CHANNELS.CHAT_ABORT).toBe('chat:abort');
+    expect(IPC_CHANNELS.CHAT_RESUME).toBe('chat:resume');
     expect(IPC_CHANNELS.CHAT_ACCEPT_CHARACTER_PROPOSAL).toBe('chat:accept-character-proposal');
     expect(IPC_CHANNELS.CHAT_METABOLIZE_SESSION).toBe('chat:metabolize-session');
 

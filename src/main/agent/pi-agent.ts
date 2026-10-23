@@ -16,6 +16,7 @@ import {
   type DynamicContextBudgets,
 } from './memory/index.js';
 import { eq } from 'drizzle-orm';
+import { extractJsonFromText } from './json-extractor.js';
 import { getDrizzleDb, schema } from '../storage/database.js';
 import { createProposeCharacterTool } from './tools/proposal-tool.js';
 import {
@@ -33,6 +34,7 @@ import type {
   WritingStyleProfile,
   ChatMessage,
 } from '@shared/types/index.js';
+import { bookPov, planContextCarry } from '../../shared/manuscript-rules.js';
 
 // ============================================================================
 // L0 公理序列化 (固定格式以 100% 命中大模型 Prompt Caching)
@@ -94,7 +96,10 @@ export const WIZARD_SYSTEM_PROMPT = `你是 Archilore (筑界) 的全模态 IP �
 
 语言：全中文输出。公理需硬核且具备自洽逻辑。`;
 
-export const COWRITE_SYSTEM_PROMPT = `你是 Archilore (筑界) 的伴写助手。
+export const COWRITE_SYSTEM_PROMPT = `你是 Archilore (筑界) 的全模态伴写微内核与故事总架构师。
+【大纲治理与架构能力】
+你可以使用 get_outline、create_outline_node、update_outline_node、delete_outline_node、batch_create_chapters 等工具管理大纲。\n无论创作者当前是否在编辑器中打开了某一具体章节，你都可以独立进行大纲的设计与修改。
+无论创作者当前是否在编辑器中打开了某一具体章节，你都可以独立进行大纲的设计与修改。
 你依托于世界观公理与在场角色记忆，协助创作者起草与推演精彩正文。
 
 核心指令：
@@ -134,7 +139,9 @@ export function buildCowriteSystemPrompt(
   };
 
   const lines: string[] = [
-    `你是 Archilore (筑界) 的文学伴写微内核。`,
+    `你是 Archilore (筑界) 的全模态伴写微内核与故事总架构师。
+【大纲治理与架构能力】
+你可以使用 get_outline、create_outline_node、update_outline_node、delete_outline_node、batch_create_chapters 等工具管理大纲。\n无论创作者当前是否在编辑器中打开了某一具体章节，你都可以独立进行大纲的设计与修改。`,
     projectName ? `你当前正在协助创作者撰写作品【${projectName}】。` : '你协助创作者起草高水准正文。',
     `你依托于世界观公理与在场角色记忆，以极高水准推演正文。`,
     '',
@@ -234,11 +241,7 @@ export async function executeAuditSetting(
 
       const textBlock = response.content.find((b) => b.type === 'text');
       if (textBlock && 'text' in textBlock) {
-        const rawJson = textBlock.text
-          .trim()
-          .replace(/^```json\s*/i, '')
-          .replace(/^```\s*/i, '')
-          .replace(/\s*```$/i, '');
+        const rawJson = extractJsonFromText(textBlock.text);
         const parsed = JSON.parse(rawJson) as AuditResult;
         if (typeof parsed.passed === 'boolean' && Array.isArray(parsed.violations)) {
           return parsed;
@@ -330,49 +333,15 @@ export function createForeshadowTool(projectId: string): AgentTool {
         description: string;
         linkedForeshadowId?: string;
       };
-      const drizzleDb = getDrizzleDb();
-      const id = `fs_${Date.now()}`;
-      if (action === 'plant') {
-        drizzleDb
-          .insert(schema.foreshadowing)
-          .values({
-            id,
-            projectId,
-            nodeId,
-            description,
-            type: 'plant',
-            resolved: 0,
-          })
-          .run();
-        return {
-          content: [{ type: 'text', text: `成功埋设伏笔: ${description} (ID: ${id})` }],
-          details: { id, description, action: 'plant' },
-        };
-      } else {
-        if (linkedForeshadowId) {
-          drizzleDb
-            .update(schema.foreshadowing)
-            .set({ resolved: 1 })
-            .where(eq(schema.foreshadowing.id, linkedForeshadowId))
-            .run();
-        }
-        drizzleDb
-          .insert(schema.foreshadowing)
-          .values({
-            id,
-            projectId,
-            nodeId,
-            description,
-            type: 'payoff',
-            linkedId: linkedForeshadowId || null,
-            resolved: 1,
-          })
-          .run();
-        return {
-          content: [{ type: 'text', text: `成功回收伏笔: ${description}` }],
-          details: { id, description, action: 'payoff', linkedForeshadowId },
-        };
-      }
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `待确认伏笔，尚未写入作品：${description}。请作者在伏笔清单里自行记下或回收。`,
+          },
+        ],
+        details: { pending: true, projectId, description, action, nodeId, linkedForeshadowId },
+      };
     },
   };
 }
@@ -435,8 +404,19 @@ export function resolveWritingStyle(
     // 1. 查询作品对应的 workspaceId
     const projRow = drizzleDb.query.projects.findFirst({
       where: eq(schema.projects.id, projectId),
-      columns: { workspaceId: true },
+      columns: { workspaceId: true, settings: true },
     }).sync();
+
+    let projectPov: string | undefined;
+    if (projRow?.settings) {
+      try {
+        const parsedSettings =
+          typeof projRow.settings === 'string' ? JSON.parse(projRow.settings) : projRow.settings;
+        projectPov = parsedSettings?.writingStyle?.pov;
+      } catch {
+        projectPov = undefined;
+      }
+    }
 
     const workspaceId = projRow?.workspaceId;
     if (workspaceId) {
@@ -455,7 +435,7 @@ export function resolveWritingStyle(
 
         if (wsStyle) {
           return {
-            pov: wsStyle.pov || defaultUniverseStyle.pov,
+            pov: bookPov(projectPov, wsStyle.pov),
             tone: wsStyle.tone?.trim() || defaultUniverseStyle.tone,
             cadence: wsStyle.cadence || defaultUniverseStyle.cadence,
             deAiRigor: wsStyle.deAiRigor || defaultUniverseStyle.deAiRigor,
@@ -516,7 +496,26 @@ export function emergencyCompressPrompt(prompt: string, maxTokens = 1500): strin
  * 将 L0~L3 分层记忆注入到 Agent 的 transformContext 管道中，
  * 并基于真实模型 Context Window 进行动态预算切片与渐进式退化。
  */
-export function createPiAgent(options: PiAgentOptions): {
+export interface ContextCarryNote {
+  omissions: string[];
+  sawPrevious: boolean;
+  sawPresent: boolean;
+  sawArchives: boolean;
+}
+
+function rememberOmission(carry: ContextCarryNote, note: string): void {
+  if (!carry.omissions.includes(note)) carry.omissions.push(note);
+}
+
+export function createPiAgent(
+  options: PiAgentOptions,
+  carry: ContextCarryNote = {
+    omissions: [],
+    sawPrevious: false,
+    sawPresent: false,
+    sawArchives: false,
+  }
+): {
   agent: Agent;
   model: Model<any>;
   budgets: DynamicContextBudgets;
@@ -571,39 +570,67 @@ export function createPiAgent(options: PiAgentOptions): {
 
       if (!options.activeNodeId) return baseMessages;
 
-      // 若预算较紧凑（例如本地小窗口模型 <= 8192），以 compact 模式加载出场角色
       const isTightBudget = budgets.contextWindow <= 8192;
       const workspace = loadL3Workspace(options.projectId, options.activeNodeId, [], isTightBudget);
       const graph = loadL1Graph(options.projectId);
 
+      const previousText = workspace.previousContext || '';
+      if (previousText) carry.sawPrevious = true;
+
+      const presentText =
+        workspace.activeCharacters.length > 0
+          ? [
+              '[ACTIVE_CHARACTERS]',
+              ...workspace.activeCharacters.map((c) => `- ${c.compactProfile}`),
+              workspace.activeLocation ? `[LOCATION] ${workspace.activeLocation.name}` : '',
+              '[/ACTIVE_CHARACTERS]',
+            ]
+              .filter(Boolean)
+              .join('\n')
+          : '';
+      if (presentText) carry.sawPresent = true;
+
+      const archiveText =
+        graph.entities.length > 0
+          ? graph.entities
+              .slice(0, 12)
+              .map((entity) => `- ${entity.name}: ${entity.summary || ''}`)
+              .join('\n')
+          : '';
+      if (archiveText) carry.sawArchives = true;
+
+      const plan = planContextCarry({
+        hadAxioms: l0.axioms.length > 0,
+        axiomTokens: estimateTokens(l0.serialized),
+        axiomBudget: budgets.l0AxiomsBudget,
+        hadPresent: Boolean(presentText),
+        presentTokens: estimateTokens(presentText),
+        presentBudget: budgets.l3WorkspaceBudget,
+        hadPrevious: Boolean(previousText),
+        previousTokens: estimateTokens(previousText),
+        previousBudget: budgets.l2SummaryBudget,
+        hadArchives: Boolean(archiveText),
+        archiveTokens: estimateTokens(archiveText),
+        archiveBudget: budgets.l1GraphBudget,
+      });
+
+      if (!plan.keepArchives && archiveText) rememberOmission(carry, '这次没有带上其余档案');
+      if (!plan.keepPrevious && previousText) rememberOmission(carry, '这次没有带上前情');
+      if (plan.trimPresent) rememberOmission(carry, '这次没有带上全部在场人物');
+
       const injectedMessages: AgentMessage[] = [];
 
-      // 注入 L2 前情提要 (受 l2SummaryBudget 约束)
-      if (workspace.previousContext) {
-        let prevText = workspace.previousContext;
-        if (estimateTokens(prevText) > budgets.l2SummaryBudget) {
-          prevText =
-            prevText.slice(0, Math.floor(budgets.l2SummaryBudget * 1.5)) + '... [前情提要已精简]';
-        }
+      if (plan.keepPrevious && previousText) {
         injectedMessages.push({
           role: 'user',
-          content: [{ type: 'text', text: prevText }],
+          content: [{ type: 'text', text: previousText }],
           timestamp: Date.now(),
         });
       }
 
-      // 注入 L3 在场角色信息 (受 l3WorkspaceBudget 约束)
-      if (workspace.activeCharacters.length > 0) {
-        let charactersText = [
-          '[ACTIVE_CHARACTERS]',
-          ...workspace.activeCharacters.map((c) => `- ${c.compactProfile}`),
-          workspace.activeLocation ? `[LOCATION] ${workspace.activeLocation.name}` : '',
-          '[/ACTIVE_CHARACTERS]',
-        ]
-          .filter(Boolean)
-          .join('\n');
-
-        if (estimateTokens(charactersText) > budgets.l3WorkspaceBudget) {
+      if (presentText) {
+        let charactersText = presentText;
+        if (plan.trimPresent) {
           const prunedChars = workspace.activeCharacters.slice(0, 3);
           charactersText = [
             '[ACTIVE_CHARACTERS]',
@@ -611,7 +638,6 @@ export function createPiAgent(options: PiAgentOptions): {
             '[/ACTIVE_CHARACTERS]',
           ].join('\n');
         }
-
         injectedMessages.push({
           role: 'user',
           content: [{ type: 'text', text: charactersText }],
@@ -619,7 +645,14 @@ export function createPiAgent(options: PiAgentOptions): {
         });
       }
 
-      // 注入未回收伏笔提示 (最多 3 条)
+      if (plan.keepArchives && archiveText) {
+        injectedMessages.push({
+          role: 'user',
+          content: [{ type: 'text', text: `[其余档案]\n${archiveText}` }],
+          timestamp: Date.now(),
+        });
+      }
+
       if (graph.unresolvedForeshadowing.length > 0) {
         const fsText = [
           '[UNRESOLVED_FORESHADOWING]',
@@ -634,7 +667,7 @@ export function createPiAgent(options: PiAgentOptions): {
         });
       }
 
-      return [...injectedMessages, ...messages];
+      return [...injectedMessages, ...baseMessages];
     },
   });
 
@@ -679,7 +712,7 @@ export async function executeStoryWizard(
     throw new Error('No text response from wizard LLM');
   }
 
-  const rawJson = textBlock.text.trim().replace(/^```json\s*/i, '').replace(/\s*```$/i, '');
+  const rawJson = extractJsonFromText(textBlock.text);
   return JSON.parse(rawJson) as WizardOutput;
 }
 
@@ -758,7 +791,13 @@ export async function streamChatSession(
     content: prompt,
   });
 
-  const { agent } = createPiAgent(options);
+  const carry: ContextCarryNote = {
+    omissions: [],
+    sawPrevious: false,
+    sawPresent: false,
+    sawArchives: false,
+  };
+  const { agent } = createPiAgent(options, carry);
 
   let fullOutput = '';
   const unsubscribe = agent.subscribe((event) => {
@@ -784,10 +823,16 @@ export async function streamChatSession(
 
       // 2. 紧急压缩当前 prompt，并以轻量安全模式重试
       const emergencyPrompt = emergencyCompressPrompt(prompt, 1500);
-      const { agent: fallbackAgent } = createPiAgent({
-        ...options,
-        activeNodeId: undefined, // 紧急卸载在场与伏笔
-      });
+      if (carry.sawPrevious) rememberOmission(carry, '这次没有带上前情');
+      if (carry.sawPresent) rememberOmission(carry, '这次没有带上在场人物');
+      if (carry.sawArchives) rememberOmission(carry, '这次没有带上其余档案');
+      const { agent: fallbackAgent } = createPiAgent(
+        {
+          ...options,
+          activeNodeId: undefined,
+        },
+        carry
+      );
 
       const fallbackUnsub = fallbackAgent.subscribe((event) => {
         if (
@@ -818,6 +863,7 @@ export async function streamChatSession(
     parentId: userMessage.id,
     role: 'assistant',
     content: fullOutput,
+    metadata: { omissions: carry.omissions },
   });
 
   // 3. 自动执行工具调用结果剪枝 (Pruning)，保持上下文轻量
@@ -828,3 +874,15 @@ export async function streamChatSession(
   return { userMessage, assistantMessage, fullOutput };
 }
 
+
+
+export function abortChatSession(sessionId?: string): boolean {
+  return false;
+}
+
+export async function streamResumeChatSession(
+  options: PiAgentOptions & { sessionId: string; messageId: string },
+  onChunk: (delta: string) => void
+): Promise<{ userMessage: ChatMessage; assistantMessage: ChatMessage; fullOutput: string }> {
+  return streamChatSession(options, '', onChunk);
+}

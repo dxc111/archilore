@@ -131,6 +131,26 @@ export function deleteChatSession(sessionId: string): boolean {
   return info.changes > 0;
 }
 
+export function updateChatSession(
+  sessionId: string,
+  data: { title?: string; contextSummary?: string; nodeId?: string | null }
+): ChatSession | null {
+  const drizzleDb = getDrizzleDb();
+  const now = new Date().toISOString();
+  const updateData: Record<string, any> = { updatedAt: now };
+  if (data.title !== undefined) updateData.title = data.title;
+  if (data.contextSummary !== undefined) updateData.contextSummary = data.contextSummary;
+  if (data.nodeId !== undefined) updateData.nodeId = data.nodeId;
+
+  drizzleDb
+    .update(schema.chatSessions)
+    .set(updateData)
+    .where(eq(schema.chatSessions.id, sessionId))
+    .run();
+
+  return getChatSession(sessionId);
+}
+
 // ============================================================================
 // 2. DAG 消息追加与分支管理
 // ============================================================================
@@ -191,6 +211,67 @@ export function appendChatMessage(options: AppendMessageOptions): ChatMessage {
     metadata: metaStr,
     createdAt: now,
   };
+}
+
+/**
+ * 获取单条消息详情
+ */
+export function getChatMessage(messageId: string): ChatMessage | null {
+  const drizzleDb = getDrizzleDb();
+  const row = drizzleDb.query.chatMessages.findFirst({
+    where: eq(schema.chatMessages.id, messageId),
+  }).sync();
+  if (!row) return null;
+
+  return {
+    id: row.id,
+    sessionId: row.sessionId,
+    parentId: row.parentId,
+    role: row.role as ChatRole,
+    content: row.content,
+    toolCalls: row.toolCalls,
+    toolCallId: row.toolCallId,
+    tokensCount: row.tokensCount,
+    isPruned: row.isPruned,
+    metadata: row.metadata,
+    createdAt: row.createdAt,
+  };
+}
+
+/**
+ * 原位更新消息内容与元数据（用于断点恢复续写、流式回写等）
+ */
+export function updateChatMessage(
+  messageId: string,
+  updates: {
+    content?: string;
+    tokensCount?: number;
+    metadata?: Record<string, any> | string;
+  }
+): boolean {
+  const drizzleDb = getDrizzleDb();
+  const updateValues: Record<string, any> = {};
+
+  if (updates.content !== undefined) {
+    updateValues.content = updates.content;
+    updateValues.tokensCount = updates.tokensCount ?? estimateTokens(updates.content);
+  }
+  if (updates.metadata !== undefined) {
+    updateValues.metadata =
+      typeof updates.metadata === 'object'
+        ? JSON.stringify(updates.metadata)
+        : updates.metadata;
+  }
+
+  if (Object.keys(updateValues).length === 0) return false;
+
+  const res = drizzleDb
+    .update(schema.chatMessages)
+    .set(updateValues)
+    .where(eq(schema.chatMessages.id, messageId))
+    .run();
+
+  return res.changes > 0;
 }
 
 /**

@@ -8,11 +8,9 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   X,
   BookOpen,
-  Clapperboard,
   FileText,
   Sparkles,
   ChevronDown,
-  Layers,
   ArrowRight,
   Upload,
 } from 'lucide-react';
@@ -33,27 +31,19 @@ interface GenreOption {
 const GENRE_OPTIONS: GenreOption[] = [
   {
     id: 'novel',
-    name: '长篇小说',
-    badge: '多卷长篇',
+    name: '长篇',
+    badge: '有卷有章',
     icon: BookOpen,
-    description: '标准卷章宏大架构，包含卷、章两级大纲，适合网文与传统长篇创作',
-    defaultPlaceholder: '例如：太初剑仙传、星渊行者...',
-  },
-  {
-    id: 'screenplay',
-    name: '影视剧本',
-    badge: '戏剧分场',
-    icon: Clapperboard,
-    description: '标准戏剧三幕式分场结构，优化场面提示与角色对白创作',
-    defaultPlaceholder: '例如：雾夜钟楼失踪案、黑客侦探...',
+    description: '先有卷，再有章。适合连载和长篇。',
+    defaultPlaceholder: '例如：城南旧事',
   },
   {
     id: 'short-story',
-    name: '短篇故事',
-    badge: '轻量创作',
+    name: '短篇',
+    badge: '只有章',
     icon: FileText,
-    description: '扁平章节结构，无须繁琐分卷，适合短篇故事与微小说',
-    defaultPlaceholder: '例如：暴雨将至、咖啡馆的陌生人...',
+    description: '不需要先建卷，直接写章节。',
+    defaultPlaceholder: '例如：暴雨将至',
   },
 ];
 
@@ -62,6 +52,7 @@ export const NewProjectModal: React.FC = () => {
     isNewProjectModalOpen,
     setIsNewProjectModalOpen,
     createBlankProject,
+    setIsWizardOpen,
   } = useProjectStore();
   const { workspaces, activeWorkspaceId, getActiveWorkspace } = useWorkspaceStore();
 
@@ -140,7 +131,7 @@ export const NewProjectModal: React.FC = () => {
                     新建创作作品
                   </h3>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    选择作品体裁与归属世界观宇宙，即刻开启大纲与正文
+                    新建一本长篇或短篇。从一句话起草收在下面，生成的是待确认草稿。
                   </p>
                 </div>
               </div>
@@ -173,7 +164,7 @@ export const NewProjectModal: React.FC = () => {
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-2">
                   选择创作体裁
                 </label>
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-2 gap-2.5">
                   {GENRE_OPTIONS.map((genre) => {
                     const Icon = genre.icon;
                     const isSelected = template === genre.id;
@@ -225,7 +216,7 @@ export const NewProjectModal: React.FC = () => {
                 </p>
               </div>
 
-              {/* 3. 所属 IP 宇宙 */}
+              {workspaces.length > 1 && (
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
                   归属世界观宇宙 (Workspace)
@@ -245,9 +236,20 @@ export const NewProjectModal: React.FC = () => {
                   <ChevronDown className="w-4 h-4 text-zinc-400 absolute right-3 top-3 pointer-events-none" />
                 </div>
                 <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-1.5">
-                  该作品将继承该宇宙的 L0 世界观公理与该宇宙设置的行文法则。
+                  系列里的书共用法则和禁忌词。这本书的人称单独保存。
                 </p>
               </div>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsNewProjectModalOpen(false);
+                  setIsWizardOpen(true);
+                }}
+                className="text-xs text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+              >
+                生成待确认的草稿
+              </button>
 
               {/* 底部按钮栏 */}
               <div className="flex items-center justify-between gap-2.5 pt-3 border-t border-zinc-100 dark:border-zinc-800">
@@ -276,7 +278,7 @@ export const NewProjectModal: React.FC = () => {
                     disabled={isSubmitting}
                     className="btn-primary px-5 py-2 text-xs font-semibold rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
                   >
-                    <span>{isSubmitting ? '创建中...' : '立即创建作品'}</span>
+                    <span>{isSubmitting ? '创建中...' : '创建空白作品'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>

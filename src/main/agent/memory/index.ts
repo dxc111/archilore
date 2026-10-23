@@ -6,6 +6,7 @@ import { eq, and, or, inArray, notInArray, asc, desc, lt, like, sql } from 'driz
 import { getDrizzleDb, schema } from '../../storage/database.js';
 import { serializeAxioms } from '../pi-agent.js';
 import { estimateTokens } from '../chat-session.js';
+import { planContextCarry } from '../../../shared/manuscript-rules.js';
 import type {
   Axiom,
   L0AxiomContext,
@@ -16,6 +17,7 @@ import type {
   L2RollingSummary,
   L3WorkspaceMemory,
   ActiveCharacterContext,
+  LocationContext,
   AssembledPrompt,
   PromptMessage,
   Character,
@@ -398,12 +400,39 @@ export function loadL3Workspace(
     columns: { location: true },
   }).sync();
 
+  let activeLocation: LocationContext | undefined = undefined;
+  if (node?.location) {
+    const locName = node.location.trim();
+    try {
+      const locRow = drizzleDb.query.locations.findFirst({
+        where: and(
+          eq(schema.locations.projectId, projectId),
+          eq(schema.locations.name, locName)
+        ),
+      }).sync();
+
+      if (locRow) {
+        let rules: string[] = [];
+        try {
+          rules = JSON.parse(locRow.rules || '[]');
+        } catch {}
+        activeLocation = {
+          name: locRow.name,
+          description: [locRow.summary, locRow.description].filter(Boolean).join(' | '),
+          geographicConstraints: rules,
+        };
+      } else {
+        activeLocation = { name: locName, description: '' };
+      }
+    } catch {
+      activeLocation = { name: locName, description: '' };
+    }
+  }
+
   return {
     activeNodeId,
     activeCharacters,
-    activeLocation: node?.location
-      ? { name: node.location, description: '' }
-      : undefined,
+    activeLocation,
     previousContext,
     manuallyReferencedEntities: mentionedCharacterIds,
   };
@@ -440,41 +469,53 @@ export function assemblePrompt(
   const systemWithAxioms = `${systemPrompt}\n\n${l0.serialized}`;
   messages.push({ role: 'system', content: systemWithAxioms, layer: 'L0' });
 
-  // L1: 知识图谱实体
-  if (l1Entities.length > 0) {
-    const l1Text = [
-      '[ACTIVE_LORE]',
-      ...l1Entities.map((e) => `- ${e.name}(${e.type}): ${e.summary}`),
-      '[/ACTIVE_LORE]',
-    ].join('\n');
+  const l1Text =
+    l1Entities.length > 0
+      ? [
+          '[ACTIVE_LORE]',
+          ...l1Entities.map((e) => `- ${e.name}(${e.type}): ${e.summary}`),
+          '[/ACTIVE_LORE]',
+        ].join('\n')
+      : '';
 
-    const l1Tokens = estimateTokens(l1Text);
-    if (l1Tokens <= effectiveBudgets.l1Graph) {
-      messages.push({ role: 'user', content: l1Text, layer: 'L1' });
-    }
+  const l3Text =
+    l3Workspace.activeCharacters.length > 0
+      ? [
+          '[ACTIVE_CHARACTERS]',
+          ...l3Workspace.activeCharacters.map((c) => `- ${c.compactProfile}`),
+          l3Workspace.activeLocation
+            ? `[LOCATION] ${l3Workspace.activeLocation.name}`
+            : '',
+          '[/ACTIVE_CHARACTERS]',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : '';
+
+  const carry = planContextCarry({
+    hadAxioms: Boolean(l0.serialized),
+    axiomTokens: estimateTokens(l0.serialized),
+    axiomBudget: effectiveBudgets.l0Axioms,
+    hadPresent: Boolean(l3Text),
+    presentTokens: estimateTokens(l3Text),
+    presentBudget: effectiveBudgets.l3Workspace,
+    hadPrevious: Boolean(l2PreviousContext),
+    previousTokens: estimateTokens(l2PreviousContext),
+    previousBudget: effectiveBudgets.l2Summary,
+    hadArchives: Boolean(l1Text),
+    archiveTokens: estimateTokens(l1Text),
+    archiveBudget: effectiveBudgets.l1Graph,
+  });
+
+  if (carry.keepArchives && l1Text) {
+    messages.push({ role: 'user', content: l1Text, layer: 'L1' });
   }
 
-  // L2: 前情提要
-  if (l2PreviousContext) {
-    const l2Tokens = estimateTokens(l2PreviousContext);
-    if (l2Tokens <= effectiveBudgets.l2Summary) {
-      messages.push({ role: 'user', content: l2PreviousContext, layer: 'L2' });
-    }
+  if (carry.keepPrevious && l2PreviousContext) {
+    messages.push({ role: 'user', content: l2PreviousContext, layer: 'L2' });
   }
 
-  // L3: 在场角色
-  if (l3Workspace.activeCharacters.length > 0) {
-    const l3Text = [
-      '[ACTIVE_CHARACTERS]',
-      ...l3Workspace.activeCharacters.map((c) => `- ${c.compactProfile}`),
-      l3Workspace.activeLocation
-        ? `[LOCATION] ${l3Workspace.activeLocation.name}`
-        : '',
-      '[/ACTIVE_CHARACTERS]',
-    ]
-      .filter(Boolean)
-      .join('\n');
-
+  if (l3Text) {
     messages.push({ role: 'user', content: l3Text, layer: 'L3' });
   }
 
@@ -490,6 +531,10 @@ export function assemblePrompt(
     contextMessages: messages,
     userMessage,
     estimatedTokens,
+    omissions: [
+      ...(!carry.keepArchives && l1Text ? ['这次没有带上其余档案'] : []),
+      ...(!carry.keepPrevious && l2PreviousContext ? ['这次没有带上前情'] : []),
+    ],
   };
 }
 

@@ -8,6 +8,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { eq, asc, and, isNull } from 'drizzle-orm';
 import { getDrizzleDb, schema } from '../storage/database.js';
 import { loadBlocks } from '../storage/block-store.js';
+import { chaptersForExport } from '../../shared/manuscript-rules.js';
 
 export interface EpubExportOptions {
   projectId: string;
@@ -121,7 +122,7 @@ p {
   let totalWords = 0;
   let chapIndex = 1;
 
-  for (const node of nodes) {
+  for (const node of chaptersForExport(nodes)) {
     const blocks = loadBlocks(projectId, node.id);
     let bodyHtml = '';
 

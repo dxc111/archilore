@@ -1,3 +1,4 @@
+import { extractJsonFromText } from './json-extractor.js';
 // ============================================================================
 // Archilore — 内置网文专属工具箱：「去 AI 味道」规则库与白描动作化润色引擎
 // 治理 AI 机械套话、段末作文式升华、抽象形容词堆叠与均称长难句
@@ -248,7 +249,7 @@ export async function deAiRewrite(options: DeAiRewriteOptions): Promise<DeAiRewr
       throw new Error('No text response from De-AI LLM');
     }
 
-    const rawJson = textBlock.text.trim().replace(/^```json\s*/i, '').replace(/\s*```$/i, '');
+    const rawJson = extractJsonFromText(textBlock.text);
     const parsed = JSON.parse(rawJson);
 
     return {

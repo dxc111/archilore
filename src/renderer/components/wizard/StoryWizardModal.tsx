@@ -28,9 +28,11 @@ import {
   findModelMeta,
   type ModelMeta,
 } from '@shared/models';
+import type { WizardOutput } from '@shared/types/index.js';
+import type { WizardSelection } from '@shared/manuscript-rules';
 
 export const StoryWizardModal: React.FC = () => {
-  const { isWizardOpen, setIsWizardOpen, createProjectWithWizard, isSettingsOpen, setIsSettingsOpen } =
+  const { isWizardOpen, setIsWizardOpen, previewStoryDraft, commitStoryDraft, isSettingsOpen, setIsSettingsOpen } =
     useProjectStore();
   const { loadOutline } = useOutlineStore();
   const { getActiveWorkspace } = useWorkspaceStore();
@@ -43,6 +45,12 @@ export const StoryWizardModal: React.FC = () => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [isCustomModel, setIsCustomModel] = useState(false);
   const [customModelId, setCustomModelId] = useState('');
+  const [draft, setDraft] = useState<WizardOutput | null>(null);
+  const [selection, setSelection] = useState<WizardSelection>({
+    axioms: true,
+    protagonist: true,
+    outline: true,
+  });
   const [loading, setLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -108,6 +116,7 @@ export const StoryWizardModal: React.FC = () => {
     if (isWizardOpen) {
       refreshProviders();
       setErrorMessage('');
+      setDraft(null);
     }
   }, [isWizardOpen, isSettingsOpen]);
 
@@ -170,25 +179,25 @@ export const StoryWizardModal: React.FC = () => {
 
     setLoading(true);
     setErrorMessage('');
-    setLoadingStep('Pi Agent 微内核正在解析脑洞意图...');
+    setLoadingStep('筑界创作助手正在解析故事灵感...');
 
     const timer1 = setTimeout(() => {
-      setLoadingStep('正在构建 L0 绝对法则公理与力量体系...');
+      setLoadingStep('正在构建设定法则与故事背景体系...');
     }, 3000);
 
     const timer2 = setTimeout(() => {
-      setLoadingStep('正在雕琢主角人物卡片与生图视觉锚点...');
+      setLoadingStep('正在雕琢出场人物档案与形象视觉提示...');
     }, 7000);
 
     const timer3 = setTimeout(() => {
-      setLoadingStep('正在级联规划第一卷与前三章主线大纲...');
+      setLoadingStep('正在规划第一卷与初始章节主线大纲...');
     }, 12000);
 
     try {
-      const res = await createProjectWithWizard(prompt, provider, targetModelId, activeWorkspace?.id);
-      await loadOutline(res.projectId);
-      showToast('作品创建成功！已生成背景设定、角色卡片与大纲', 'success');
-      setIsWizardOpen(false);
+      const nextDraft = await previewStoryDraft(prompt, provider, targetModelId);
+      setDraft(nextDraft);
+      setSelection({ axioms: true, protagonist: true, outline: true });
+      setLoadingStep('');
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setErrorMessage(msg);
@@ -198,6 +207,24 @@ export const StoryWizardModal: React.FC = () => {
       clearTimeout(timer3);
       setLoading(false);
       setLoadingStep('');
+    }
+  };
+
+  const handleCommit = async () => {
+    if (!draft) return;
+    setLoading(true);
+    setErrorMessage('');
+    try {
+      const res = await commitStoryDraft(draft, selection, activeWorkspace?.id);
+      await loadOutline(res.projectId);
+      showToast('已写入勾选的草稿。没勾选的不会进入作品。', 'success');
+      setDraft(null);
+      setIsWizardOpen(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setErrorMessage(msg);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -218,39 +245,73 @@ export const StoryWizardModal: React.FC = () => {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
             transition={{ type: 'spring', duration: 0.22, bounce: 0.15 }}
-            className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col"
+            className="bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col"
           >
-            <div className="p-6 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-zinc-50/80 dark:bg-zinc-800/40">
+            <div className="p-6 border-b border-zinc-100 dark:border-zinc-800 flex justify-between items-center bg-zinc-50/80 dark:bg-zinc-800/40">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-[#5671CB]/10 text-[#5671CB]">
                   <Sparkles className="w-5 h-5" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h2 className="text-xl font-bold">灵感故事向导 (Story Wizard)</h2>
+                    <h2 className="text-xl font-bold">生成待确认的草稿</h2>
                     <span className="text-[11px] px-2 py-0.5 rounded-full font-normal border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 flex items-center gap-1">
                       <Globe className="w-3 h-3" />
                       {activeWorkspace?.name || '默认宇宙'}
                     </span>
                   </div>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    输入核心故事脑洞，AI 伴写助手将为你生成背景设定、登场角色与多幕大纲
+                  <p className="text-xs text-zinc-500 mt-0.5">
+                    先生成草稿。勾选并确认后，才会写入这本书。
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => !loading && setIsWizardOpen(false)}
                 disabled={loading}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 rounded-lg transition hover:bg-gray-100 dark:hover:bg-gray-800"
+                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg transition hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-6 space-y-4">
+              {draft && (
+                <div className="space-y-3 text-sm">
+                  <div className="font-semibold text-zinc-900 dark:text-zinc-100">《{draft.projectName}》</div>
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={selection.axioms}
+                      onChange={(e) => setSelection({ ...selection, axioms: e.target.checked })}
+                    />
+                    <span>法则 {draft.axioms.map((axiom) => axiom.title).join('、') || '无'}</span>
+                  </label>
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={selection.protagonist}
+                      onChange={(e) => setSelection({ ...selection, protagonist: e.target.checked })}
+                    />
+                    <span>人物 {draft.protagonist?.name}：{draft.protagonist?.summary}</span>
+                  </label>
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={selection.outline}
+                      onChange={(e) => setSelection({ ...selection, outline: e.target.checked })}
+                    />
+                    <span>
+                      大纲 {draft.outline.chapters.map((chapter) => chapter.title).join('、')}
+                      。确认后只记标题和梗概，正文留空。
+                    </span>
+                  </label>
+                </div>
+              )}
+              {!draft && (
+              <>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
-                  故事核心脑洞 / 创作梗概
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  故事核心灵感 / 创作梗概
                 </label>
                 <textarea
                   rows={3}
@@ -264,14 +325,14 @@ export const StoryWizardModal: React.FC = () => {
                   }}
                   disabled={loading}
                   placeholder="例如：赛博朋克九龙城寨，一名能听见电路低语的仿生人针灸医师..."
-                  className="w-full px-3.5 py-2.5 text-sm bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-sky-500 focus:outline-none transition resize-none"
+                  className="w-full px-3.5 py-2.5 text-sm bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 rounded-xl focus:ring-2 focus:ring-[#5671CB] focus:outline-none transition resize-none"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
                       模型服务商 (Provider)
                     </label>
                     <span className={`text-[10px] flex items-center gap-1 ${hasKey ? 'text-emerald-500 font-medium' : 'text-amber-500 font-medium'}`}>
@@ -283,7 +344,7 @@ export const StoryWizardModal: React.FC = () => {
                     value={provider}
                     onChange={(e) => handleProviderChange(e.target.value)}
                     disabled={loading}
-                    className="w-full px-3 py-2 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none font-medium text-gray-800 dark:text-gray-200"
+                    className="w-full px-3 py-2 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none font-medium text-zinc-800 dark:text-zinc-200"
                   >
                     <option value="zai-coding-cn">智谱 GLM Coding Plan (专享端点)</option>
                     <option value="deepseek">DeepSeek (官方端点)</option>
@@ -295,12 +356,12 @@ export const StoryWizardModal: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">
                     作品体裁模版
                   </label>
                   <select
                     disabled
-                    className="w-full px-3 py-2 text-xs bg-gray-100 dark:bg-gray-800 text-gray-500 border border-gray-200 dark:border-gray-700 rounded-lg"
+                    className="w-full px-3 py-2 text-xs bg-zinc-100 dark:bg-zinc-800 text-zinc-500 border border-zinc-200 dark:border-zinc-700 rounded-lg"
                   >
                     <option>长篇小说 (Epic Novel)</option>
                   </select>
@@ -311,14 +372,14 @@ export const StoryWizardModal: React.FC = () => {
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <div className="flex items-center gap-2">
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
                       选择具体创作模型 (Model)
                     </label>
                     <button
                       type="button"
                       onClick={handleSyncModels}
                       disabled={isSyncing || loading}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-sky-600 dark:text-sky-400 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/40 dark:hover:bg-sky-900/60 rounded border border-sky-200/60 dark:border-sky-800/60 transition disabled:opacity-50"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-[#5671CB] dark:text-[#9cb1f7] bg-[#5671CB]/10 hover:bg-[#5671CB]/15 rounded border border-[#5671CB]/20 transition disabled:opacity-50 cursor-pointer"
                       title="从服务商官方端点同步最新模型列表"
                     >
                       <RefreshCw className={`w-2.5 h-2.5 ${isSyncing ? 'animate-spin' : ''}`} />
@@ -326,7 +387,7 @@ export const StoryWizardModal: React.FC = () => {
                     </button>
                   </div>
                   {activeMeta?.contextWindow && (
-                    <span className="text-[10px] text-gray-400">
+                    <span className="text-[10px] text-zinc-400">
                       上下文容量: {(activeMeta.contextWindow / 1000).toFixed(0)}K Tokens
                     </span>
                   )}
@@ -337,7 +398,7 @@ export const StoryWizardModal: React.FC = () => {
                     value={isCustomModel ? '__custom__' : modelId}
                     onChange={(e) => handleModelSelectChange(e.target.value)}
                     disabled={loading}
-                    className="w-full px-3 py-2 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none font-medium text-gray-800 dark:text-gray-200"
+                    className="w-full px-3 py-2 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none font-medium text-zinc-800 dark:text-zinc-200"
                   >
                     {models.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -364,7 +425,7 @@ export const StoryWizardModal: React.FC = () => {
                         value={customModelId}
                         onChange={(e) => setCustomModelId(e.target.value)}
                         placeholder="输入厂商合规模型名称，如 deepseek-chat 或 gpt-4o-2024-11-20"
-                        className="w-full px-3 py-2 text-xs bg-white dark:bg-gray-900 border border-sky-300 dark:border-sky-600 rounded-lg focus:outline-none focus:ring-1 focus:ring-sky-500 font-mono"
+                        className="w-full px-3 py-2 text-xs bg-white dark:bg-[#18181B] border border-[#5671CB]/40 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#5671CB] font-mono"
                       />
                     </motion.div>
                   )}
@@ -372,9 +433,9 @@ export const StoryWizardModal: React.FC = () => {
 
                 {/* 当前模型特性卡片 */}
                 {!isCustomModel && activeMeta && (
-                  <div className="mt-2 p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200/70 dark:border-gray-700/70 flex items-center justify-between text-[11px] text-gray-600 dark:text-gray-300">
+                  <div className="mt-2 p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/70 dark:border-zinc-700/70 flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-300">
                     <div className="flex items-center gap-2 truncate pr-2">
-                      <Cpu className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                      <Cpu className="w-3.5 h-3.5 text-[#5671CB] shrink-0" />
                       <span className="truncate">{activeMeta.description || activeMeta.name}</span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -393,6 +454,8 @@ export const StoryWizardModal: React.FC = () => {
                   </div>
                 )}
               </div>
+              </>
+              )}
 
               {!hasKey && (
                 <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 rounded-xl flex items-center justify-between text-xs text-amber-800 dark:text-amber-300">
@@ -403,7 +466,7 @@ export const StoryWizardModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setIsSettingsOpen(true)}
-                    className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-lg shadow-xs transition"
+                    className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-lg shadow-xs transition cursor-pointer"
                   >
                     前往配置
                   </button>
@@ -420,7 +483,7 @@ export const StoryWizardModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setIsSettingsOpen(true)}
-                    className="px-2 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded text-[11px]"
+                    className="px-2 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded text-[11px] cursor-pointer"
                   >
                     检查配置
                   </button>
@@ -428,29 +491,35 @@ export const StoryWizardModal: React.FC = () => {
               )}
 
               {loading && (
-                <div className="p-3.5 bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 rounded-xl flex items-center gap-3">
-                  <Loader2 className="w-4 h-4 text-sky-600 animate-spin shrink-0" />
-                  <span className="text-xs text-sky-700 dark:text-sky-300 font-medium animate-pulse">
+                <div className="p-3.5 bg-[#5671CB]/5 dark:bg-[#5671CB]/10 border border-[#5671CB]/20 rounded-xl flex items-center gap-3">
+                  <Loader2 className="w-4 h-4 text-[#5671CB] animate-spin shrink-0" />
+                  <span className="text-xs text-[#5671CB] dark:text-[#9cb1f7] font-medium animate-pulse">
                     {loadingStep}
                   </span>
                 </div>
               )}
             </div>
 
-            <div className="p-4 bg-gray-50 dark:bg-gray-800/40 border-t border-gray-100 dark:border-gray-800 flex justify-end gap-2.5">
+            <div className="p-4 bg-zinc-50 dark:bg-zinc-800/40 border-t border-zinc-100 dark:border-zinc-800 flex justify-end gap-2.5">
               <button
                 type="button"
-                onClick={() => setIsWizardOpen(false)}
+                onClick={() => {
+                  if (draft) {
+                    setDraft(null);
+                    return;
+                  }
+                  setIsWizardOpen(false);
+                }}
                 disabled={loading}
-                className="px-4 py-2 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-200/60 dark:hover:bg-gray-700 rounded-lg transition"
+                className="px-4 py-2 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-700 rounded-lg transition cursor-pointer"
               >
-                取消
+                {draft ? '放弃' : '取消'}
               </button>
               <button
                 type="button"
-                onClick={handleCreate}
-                disabled={loading || !prompt.trim()}
-                className="btn-studio-primary px-5 py-2 text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+                onClick={draft ? handleCommit : handleCreate}
+                disabled={loading || (!draft && !prompt.trim())}
+                className="btn-primary px-5 py-2 text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-xs transition flex items-center gap-1.5 cursor-pointer"
               >
                 {loading ? (
                   <>
@@ -460,7 +529,7 @@ export const StoryWizardModal: React.FC = () => {
                 ) : (
                   <>
                     <Zap className="w-3.5 h-3.5" />
-                    <span>开始生成 (⌘+Enter)</span>
+                    <span>{draft ? '写入勾选的草稿' : '生成待确认的草稿'}</span>
                   </>
                 )}
               </button>

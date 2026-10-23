@@ -85,14 +85,19 @@
   border-color: #d1ded1 !important;
 }
 
-/* 墨黑夜读模式 (Night / Ink Theme) */
+/* 墨黑夜读模式 (Night / Ink Theme - 沉浸墨砚暗夜) */
 .theme-night {
-  background-color: #121316 !important;
-  color: #e2e4e9 !important;
+  background-color: #121214 !important;
+  color: #f4f4f5 !important;
+}
+
+.dark body {
+  background-color: #121214;
+  color: #f4f4f5;
 }
 
 .theme-night .bg-white {
-  background-color: #18191d !important;
+  background-color: #18181b !important;
 }
 
 /* 胶囊 Mention 标签样式 (Editorial Studio Mention Pill) */

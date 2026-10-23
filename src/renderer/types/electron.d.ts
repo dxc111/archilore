@@ -2,7 +2,13 @@ import type {
   Workspace,
   Project,
   Axiom,
+  AxiomCategory,
   Character,
+  Location,
+  CharacterProposalResult,
+  LocationProposalResult,
+  AxiomProposalResult,
+  ExtractedEntitiesResult,
   OutlineNode,
   ContentBlock,
   AuditResult,
@@ -20,6 +26,11 @@ import type {
   GenerateChapterTitlesOutput,
   TxtAnalysisResult,
   ImportTxtOptions,
+  ChatSession,
+  ChatMessage,
+  NamingRequestPayload,
+  NamingResult,
+  WizardOutput,
 } from '@shared/types/index.js';
 import type { ModelMeta } from '@shared/models.js';
 
@@ -50,6 +61,23 @@ export interface WindowApi {
     importTxtAnalyze: (filePath: string) => Promise<TxtAnalysisResult>;
     importTxtExecute: (options: ImportTxtOptions) => Promise<Project>;
   };
+  mention: {
+    list: (projectId: string) => Promise<
+      Array<{
+        id: string;
+        projectId: string;
+        nodeId: string | null;
+        name: string;
+        note: string;
+        status: string;
+      }>
+    >;
+    dismiss: (id: string) => Promise<{ success: boolean }>;
+    note: (data: { projectId: string; nodeId?: string | null; name: string }) => Promise<{
+      success: boolean;
+      mention: { id: string; name: string } | null;
+    }>;
+  };
   outline: {
     load: (projectId: string) => Promise<{ roots: OutlineNode[]; projectId: string }>;
     createNode: (data: Partial<OutlineNode>) => Promise<OutlineNode>;
@@ -71,6 +99,13 @@ export interface WindowApi {
     delete: (id: string) => Promise<{ success: boolean }>;
     search: (query: string) => Promise<Character[]>;
     toggleScope: (id: string) => Promise<Character>;
+  };
+  location: {
+    list: (projectId: string) => Promise<Location[]>;
+    create: (data: Partial<Location> & { workspaceId?: string; scope?: string }) => Promise<Location>;
+    update: (data: Partial<Location> & { id: string }) => Promise<Location>;
+    delete: (id: string) => Promise<{ success: boolean }>;
+    toggleScope: (id: string) => Promise<Location>;
   };
   relationship: {
     list: (projectId: string) => Promise<
@@ -144,19 +179,97 @@ export interface WindowApi {
       modelId?: string;
     }) => Promise<AuditResult>;
     wizard: (data: {
-      prompt: string;
+      prompt?: string;
       provider?: string;
       modelId?: string;
       workspaceId?: string;
-    }) => Promise<{ projectId: string; projectName: string; protagonistName: string }>;
+      template?: string;
+      draft?: WizardOutput;
+      selection?: { axioms: boolean; protagonist: boolean; outline: boolean };
+    }) => Promise<{ projectId?: string; projectName?: string; draft?: WizardOutput }>;
     generateBranding: (
       data: GenerateBrandingInput
     ) => Promise<GenerateBrandingOutput>;
     generateChapterTitles: (
       data: GenerateChapterTitlesInput
     ) => Promise<GenerateChapterTitlesOutput>;
+    generateCharacter: (data: {
+      projectId: string;
+      prompt?: string;
+      provider?: string;
+      modelId?: string;
+    }) => Promise<CharacterProposalResult>;
+    generateLocation: (data: {
+      projectId: string;
+      prompt?: string;
+      provider?: string;
+      modelId?: string;
+    }) => Promise<LocationProposalResult>;
+    generateAxiom: (data: {
+      projectId: string;
+      prompt?: string;
+      category?: AxiomCategory;
+      scope?: 'universe' | 'project';
+      provider?: string;
+      modelId?: string;
+    }) => Promise<AxiomProposalResult>;
+    extractEntities: (data: {
+      projectId: string;
+      text: string;
+      provider?: string;
+      modelId?: string;
+    }) => Promise<ExtractedEntitiesResult>;
+    generateNames: (payload: NamingRequestPayload) => Promise<NamingResult>;
     cancel: () => Promise<void>;
     onStream: (callback: (chunk: string) => void) => () => void;
+  };
+  chat: {
+    listSessions: (projectId: string, nodeId?: string | null) => Promise<ChatSession[]>;
+    createSession: (options: {
+      projectId: string;
+      nodeId?: string | null;
+      title?: string;
+      sessionType?: string;
+    }) => Promise<ChatSession>;
+    getSession: (sessionId: string) => Promise<ChatSession | null>;
+    updateSession: (
+      sessionId: string,
+      data: { title?: string; contextSummary?: string; nodeId?: string | null }
+    ) => Promise<ChatSession | null>;
+    deleteSession: (sessionId: string) => Promise<boolean>;
+    getActivePath: (sessionId: string) => Promise<ChatMessage[]>;
+    getAllMessages: (sessionId: string) => Promise<ChatMessage[]>;
+    switchBranch: (sessionId: string, messageId: string) => Promise<boolean>;
+    pruneTools: (sessionId: string, keepRecentTurns?: number) => Promise<{ prunedCount: number; tokensSaved: number }>;
+    sendMessage: (data: {
+      sessionId: string;
+      projectId: string;
+      activeNodeId?: string;
+      prompt: string;
+      provider?: string;
+      modelId?: string;
+    }) => Promise<{ userMessage: ChatMessage; assistantMessage: ChatMessage; fullOutput: string }>;
+    onStream: (callback: (data: { sessionId: string; chunk: string }) => void) => () => void;
+    abortMessage: (sessionId?: string) => Promise<{ success: boolean }>;
+    resumeMessage: (data: {
+      sessionId: string;
+      messageId: string;
+      projectId: string;
+      activeNodeId?: string;
+      provider?: string;
+      modelId?: string;
+    }) => Promise<{ fullOutput: string; totalContent: string }>;
+    acceptCharacterProposal: (data: {
+      projectId: string;
+      proposal: unknown;
+      workspaceId?: string;
+    }) => Promise<Character>;
+    acceptLocationProposal: (data: {
+      projectId: string;
+      proposal: unknown;
+      workspaceId?: string;
+    }) => Promise<Location>;
+    metabolizeSession: (sessionId: string) => Promise<{ success: boolean; digest: unknown }>;
   };
   byok: {
     saveKey: (provider: string, key: string) => Promise<{ success: boolean }>;

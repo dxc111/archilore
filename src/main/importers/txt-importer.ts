@@ -103,6 +103,57 @@ export async function importTxtProject(options: ImportTxtOptions): Promise<Proje
     }
   }
 
+  const workspaceId = options.workspaceId || 'default';
+  for (const person of options.characters || []) {
+    const name = person.name?.trim();
+    if (!name) continue;
+    drizzleDb
+      .insert(schema.characters)
+      .values({
+        id: uuidv4(),
+        projectId,
+        workspaceId,
+        name,
+        role: 'supporting',
+        summary: person.summary?.trim() || '从书稿中确认',
+        appearance: '',
+        visualAnchorPrompt: '',
+      })
+      .run();
+  }
+
+  for (const place of options.locations || []) {
+    const name = place.name?.trim();
+    if (!name) continue;
+    drizzleDb
+      .insert(schema.locations)
+      .values({
+        id: uuidv4(),
+        projectId,
+        workspaceId,
+        name,
+        type: 'landmark',
+        summary: place.summary?.trim() || '从书稿中确认',
+        description: '',
+      })
+      .run();
+  }
+
+  for (const hook of options.hooks || []) {
+    const title = hook.title?.trim();
+    if (!title) continue;
+    drizzleDb
+      .insert(schema.plotHooks)
+      .values({
+        id: uuidv4(),
+        projectId,
+        title,
+        content: hook.content?.trim() || '',
+        status: 'planted',
+      })
+      .run();
+  }
+
   // 3. 读取并返回新创建的项目
   const row = (await drizzleDb.query.projects.findFirst({
     where: eq(schema.projects.id, projectId),

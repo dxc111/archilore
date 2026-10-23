@@ -1,3 +1,4 @@
+import { extractJsonFromText } from './json-extractor.js';
 // ============================================================================
 // Archilore — 书名、简介文案与章节标题智能生成引擎
 // 提供商业网文与文学多流派（爆款爽文、正剧史诗、悬疑新潮、诗意白描）命名与黄金钩子提炼
@@ -216,10 +217,7 @@ export async function executeGenerateBranding(
       return generateFallbackBranding(input);
     }
 
-    const rawJson = textBlock.text
-      .trim()
-      .replace(/^```json\s*/i, '')
-      .replace(/\s*```$/i, '');
+    const rawJson = extractJsonFromText(textBlock.text);
 
     const parsed = JSON.parse(rawJson) as GenerateBrandingOutput;
     if (parsed.candidates && Array.isArray(parsed.candidates) && parsed.candidates.length > 0) {
@@ -287,10 +285,7 @@ export async function executeGenerateChapterTitles(
       return generateFallbackChapterTitles(input);
     }
 
-    const rawJson = textBlock.text
-      .trim()
-      .replace(/^```json\s*/i, '')
-      .replace(/\s*```$/i, '');
+    const rawJson = extractJsonFromText(textBlock.text);
 
     const parsed = JSON.parse(rawJson) as GenerateChapterTitlesOutput;
     if (parsed.candidates && Array.isArray(parsed.candidates) && parsed.candidates.length > 0) {

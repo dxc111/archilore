@@ -53,6 +53,13 @@ export const IPC_CHANNELS = {
   CHARACTER_TOGGLE_SCOPE: 'character:toggle-scope',
   RELATIONSHIP_LIST: 'relationship:list',
 
+  // ---- 场景与地点 (Locations) ----
+  LOCATION_LIST: 'location:list',
+  LOCATION_CREATE: 'location:create',
+  LOCATION_UPDATE: 'location:update',
+  LOCATION_DELETE: 'location:delete',
+  LOCATION_TOGGLE_SCOPE: 'location:toggle-scope',
+
   // ---- 公理管理 ----
   AXIOM_LIST: 'axiom:list',
   AXIOM_CREATE: 'axiom:create',
@@ -71,20 +78,30 @@ export const IPC_CHANNELS = {
   AGENT_WIZARD: 'agent:wizard',
   AGENT_GENERATE_BRANDING: 'agent:generate-branding',
   AGENT_GENERATE_TITLES: 'agent:generate-titles',
+  AGENT_GENERATE_CHARACTER: 'agent:generate-character',
+  AGENT_GENERATE_LOCATION: 'agent:generate-location',
+  AGENT_GENERATE_AXIOM: 'agent:generate-axiom',
+  AGENT_EXTRACT_ENTITIES: 'agent:extract-entities',
+  AGENT_GENERATE_NAMES: 'agent:generate-names',
   AGENT_CANCEL: 'agent:cancel',
 
   // ---- AI 会话与 DAG 历史治理 ----
   CHAT_SESSION_LIST: 'chat:session-list',
   CHAT_SESSION_CREATE: 'chat:session-create',
   CHAT_SESSION_GET: 'chat:session-get',
+  CHAT_SESSION_UPDATE: 'chat:session-update',
   CHAT_SESSION_DELETE: 'chat:session-delete',
   CHAT_ACTIVE_PATH: 'chat:active-path',
   CHAT_ALL_MESSAGES: 'chat:all-messages',
   CHAT_SWITCH_BRANCH: 'chat:switch-branch',
   CHAT_PRUNE_TOOLS: 'chat:prune-tools',
   CHAT_STREAM: 'chat:stream',
+  CHAT_ABORT: 'chat:abort',
+  CHAT_RESUME: 'chat:resume',
   CHAT_ACCEPT_CHARACTER_PROPOSAL: 'chat:accept-character-proposal',
+  CHAT_ACCEPT_LOCATION_PROPOSAL: 'chat:accept-location-proposal',
   CHAT_METABOLIZE_SESSION: 'chat:metabolize-session',
+
 
   // ---- 记忆系统 ----
   MEMORY_ASSEMBLE: 'memory:assemble',
@@ -98,6 +115,11 @@ export const IPC_CHANNELS = {
   HOOK_DELETE: 'hook:delete',
   HOOK_ADD_BREADCRUMB: 'hook:add-breadcrumb',
   HOOK_RESOLVE: 'hook:resolve',
+
+  // ---- 章内待确认称呼 ----
+  MENTION_LIST: 'mention:list',
+  MENTION_DISMISS: 'mention:dismiss',
+  MENTION_NOTE: 'mention:note',
 
   // ---- 爽点心流与节奏评估 (Pacing Curve) ----
   PACING_ANALYZE_PROJECT: 'pacing:analyze-project',

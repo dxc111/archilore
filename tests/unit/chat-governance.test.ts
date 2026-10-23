@@ -660,6 +660,8 @@ vi.mock('../../src/main/storage/database.js', () => ({
                   if (val.content !== undefined) msg.content = val.content;
                   if (val.tokensCount !== undefined) msg.tokens_count = val.tokensCount;
                   if (val.isPruned !== undefined) msg.is_pruned = val.isPruned;
+                  if (val.metadata !== undefined)
+                    msg.metadata = typeof val.metadata === 'object' ? JSON.stringify(val.metadata) : val.metadata;
                 }
                 if (mockDbState.outlineNodes.has(p)) {
                   const node = mockDbState.outlineNodes.get(p)!;
@@ -710,6 +712,8 @@ import {
   listChatSessions,
   deleteChatSession,
   appendChatMessage,
+  getChatMessage,
+  updateChatMessage,
   getActivePathMessages,
   getAllSessionMessages,
   switchActiveBranch,
@@ -1044,4 +1048,30 @@ describe('AI 会话历史治理、DAG分支与实体提议系统 (Chat Governanc
     const summary = mockDbState.rollingSummaries.get(nodeId);
     expect(summary?.summary).toBe(metabolism.summary);
   });
+
+  it('原位断点消息更新：支持查询单条消息并原位更新其内容与暂停状态元数据', () => {
+    const session = createChatSession({ projectId, nodeId, title: '断点恢复测试' });
+    const msg = appendChatMessage({
+      sessionId: session.id,
+      role: 'assistant',
+      content: '林澈拔出光刃，正要冲上前去……（创作者已暂停推演）',
+      metadata: { isPaused: true },
+    });
+
+    const retrieved = getChatMessage(msg.id);
+    expect(retrieved).not.toBeNull();
+    expect(retrieved?.content).toContain('创作者已暂停推演');
+
+    // 原位断点恢复更新
+    const updated = updateChatMessage(msg.id, {
+      content: '林澈拔出光刃，正要冲上前去，却见黑雾中浮现出一双猩红的眼眸。',
+      metadata: { isPaused: false },
+    });
+    expect(updated).toBe(true);
+
+    const recheck = getChatMessage(msg.id);
+    expect(recheck?.content).toBe('林澈拔出光刃，正要冲上前去，却见黑雾中浮现出一双猩红的眼眸。');
+    expect(JSON.parse(recheck?.metadata || '{}').isPaused).toBe(false);
+  });
 });
+

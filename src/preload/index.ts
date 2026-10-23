@@ -43,6 +43,13 @@ contextBridge.exposeInMainWorld('api', {
       ipcRenderer.invoke('project:import-txt-execute', options),
   },
 
+  mention: {
+    list: (projectId: string) => ipcRenderer.invoke('mention:list', projectId),
+    dismiss: (id: string) => ipcRenderer.invoke('mention:dismiss', id),
+    note: (data: { projectId: string; nodeId?: string | null; name: string }) =>
+      ipcRenderer.invoke('mention:note', data),
+  },
+
   // ---- 大纲树 ----
   outline: {
     load: (projectId: string) => ipcRenderer.invoke('outline:load', projectId),
@@ -65,6 +72,15 @@ contextBridge.exposeInMainWorld('api', {
     delete: (id: string) => ipcRenderer.invoke('character:delete', id),
     search: (query: string) => ipcRenderer.invoke('character:search', query),
     toggleScope: (id: string) => ipcRenderer.invoke('character:toggle-scope', id),
+  },
+
+  // ---- 场景与地点 ----
+  location: {
+    list: (projectId: string) => ipcRenderer.invoke('location:list', projectId),
+    create: (data: unknown) => ipcRenderer.invoke('location:create', data),
+    update: (data: unknown) => ipcRenderer.invoke('location:update', data),
+    delete: (id: string) => ipcRenderer.invoke('location:delete', id),
+    toggleScope: (id: string) => ipcRenderer.invoke('location:toggle-scope', id),
   },
 
   // ---- 角色关系与知识图谱关系 ----
@@ -142,21 +158,100 @@ contextBridge.exposeInMainWorld('api', {
       modelId?: string;
     }) => ipcRenderer.invoke('agent:audit', data),
     wizard: (data: {
-      prompt: string;
+      prompt?: string;
       provider?: string;
       modelId?: string;
       workspaceId?: string;
+      template?: string;
+      draft?: unknown;
+      selection?: unknown;
     }) => ipcRenderer.invoke('agent:wizard', data),
     generateBranding: (data: unknown) =>
       ipcRenderer.invoke('agent:generate-branding', data),
     generateChapterTitles: (data: unknown) =>
       ipcRenderer.invoke('agent:generate-titles', data),
+    generateCharacter: (data: { projectId: string; prompt?: string; provider?: string; modelId?: string }) =>
+      ipcRenderer.invoke('agent:generate-character', data),
+    generateLocation: (data: { projectId: string; prompt?: string; provider?: string; modelId?: string }) =>
+      ipcRenderer.invoke('agent:generate-location', data),
+    generateAxiom: (data: { projectId: string; prompt?: string; category?: string; scope?: string; provider?: string; modelId?: string }) =>
+      ipcRenderer.invoke('agent:generate-axiom', data),
+    extractEntities: (data: { projectId: string; text: string; provider?: string; modelId?: string }) =>
+      ipcRenderer.invoke('agent:extract-entities', data),
+    generateNames: (data: unknown) =>
+      ipcRenderer.invoke('agent:generate-names', data),
     cancel: () => ipcRenderer.invoke('agent:cancel'),
     onStream: (callback: (chunk: string) => void) => {
       const listener = (_event: unknown, chunk: string) => callback(chunk);
       ipcRenderer.on('agent:stream', listener);
       return () => ipcRenderer.removeListener('agent:stream', listener);
     },
+  },
+
+  // ---- AI 会话与历史治理 (Chat & DAG Sessions) ----
+  chat: {
+    listSessions: (projectId: string, nodeId?: string | null) =>
+      ipcRenderer.invoke('chat:session-list', { projectId, nodeId }),
+    createSession: (options: {
+      projectId: string;
+      nodeId?: string | null;
+      title?: string;
+      sessionType?: string;
+    }) => ipcRenderer.invoke('chat:session-create', options),
+    getSession: (sessionId: string) =>
+      ipcRenderer.invoke('chat:session-get', sessionId),
+    updateSession: (
+      sessionId: string,
+      data: { title?: string; contextSummary?: string; nodeId?: string | null }
+    ) => ipcRenderer.invoke('chat:session-update', { sessionId, data }),
+    deleteSession: (sessionId: string) =>
+      ipcRenderer.invoke('chat:session-delete', sessionId),
+    getActivePath: (sessionId: string) =>
+      ipcRenderer.invoke('chat:active-path', sessionId),
+    getAllMessages: (sessionId: string) =>
+      ipcRenderer.invoke('chat:all-messages', sessionId),
+    switchBranch: (sessionId: string, messageId: string) =>
+      ipcRenderer.invoke('chat:switch-branch', { sessionId, messageId }),
+    pruneTools: (sessionId: string, keepRecentTurns?: number) =>
+      ipcRenderer.invoke('chat:prune-tools', { sessionId, keepRecentTurns }),
+    sendMessage: (data: {
+      sessionId: string;
+      projectId: string;
+      activeNodeId?: string;
+      prompt: string;
+      provider?: string;
+      modelId?: string;
+    }) => ipcRenderer.invoke('chat:stream', data),
+    onStream: (callback: (data: { sessionId: string; chunk: string }) => void) => {
+      const listener = (
+        _event: unknown,
+        data: { sessionId: string; chunk: string }
+      ) => callback(data);
+      ipcRenderer.on('chat:stream', listener);
+      return () => ipcRenderer.removeListener('chat:stream', listener);
+    },
+    abortMessage: (sessionId?: string) =>
+      ipcRenderer.invoke('chat:abort', sessionId),
+    resumeMessage: (data: {
+      sessionId: string;
+      messageId: string;
+      projectId: string;
+      activeNodeId?: string;
+      provider?: string;
+      modelId?: string;
+    }) => ipcRenderer.invoke('chat:resume', data),
+    acceptCharacterProposal: (data: {
+      projectId: string;
+      proposal: unknown;
+      workspaceId?: string;
+    }) => ipcRenderer.invoke('chat:accept-character-proposal', data),
+    acceptLocationProposal: (data: {
+      projectId: string;
+      proposal: unknown;
+      workspaceId?: string;
+    }) => ipcRenderer.invoke('chat:accept-location-proposal', data),
+    metabolizeSession: (sessionId: string) =>
+      ipcRenderer.invoke('chat:metabolize-session', sessionId),
   },
 
   // ---- 安全与模型配置 ----

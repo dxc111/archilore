@@ -94,21 +94,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
             transition={{ type: 'spring', duration: 0.22, bounce: 0.15 }}
-            className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+            className="bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden text-xs"
           >
-            <div className="p-5 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center">
+            <div className="p-5 border-b border-zinc-100 dark:border-zinc-800 flex justify-between items-center">
               <div>
-                <h2 className="text-base font-bold flex items-center gap-2">
-                  <BookOpen className="w-5 h-5 text-sky-600 dark:text-sky-400" />
+                <h2 className="text-base font-bold flex items-center gap-2 text-zinc-900 dark:text-zinc-100">
+                  <BookOpen className="w-5 h-5 text-[#5671CB] dark:text-[#9cb1f7]" />
                   <span>出版物与成品导出</span>
                 </h2>
-                <p className="text-[11px] text-gray-500 mt-0.5">
+                <p className="text-[11px] text-zinc-500 mt-0.5">
                   将【{currentProject.name}】按工业级标准导出为成品文件
                 </p>
               </div>
               <button
                 onClick={onClose}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 rounded-lg transition"
+                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -117,24 +117,24 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
             <div className="p-5 space-y-4">
               {/* 格式选择 */}
               <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
                   导出格式
                 </label>
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     onClick={() => setFormat('epub')}
-                    className={`p-3 rounded-xl border text-left transition ${
+                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
                       format === 'epub'
-                        ? 'border-sky-500 bg-sky-50/50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 ring-2 ring-sky-500/20'
-                        : 'border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50'
+                        ? 'border-[#5671CB] bg-[#5671CB]/5 dark:bg-[#5671CB]/10 text-zinc-900 dark:text-zinc-100 ring-2 ring-[#5671CB]/20'
+                        : 'border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/50'
                     }`}
                   >
-                    <div className="font-bold text-sm flex items-center gap-1.5">
-                      <BookOpen className="w-4 h-4 text-sky-500" />
+                    <div className="font-bold text-sm flex items-center gap-1.5 text-zinc-900 dark:text-zinc-100">
+                      <BookOpen className="w-4 h-4 text-[#5671CB]" />
                       <span>EPUB 电子书</span>
                     </div>
-                    <div className="text-[10px] text-gray-400 mt-1 leading-relaxed">
+                    <div className="text-[10px] text-zinc-400 mt-1 leading-relaxed">
                       EPUB 3.0 标准、移动端阅读器 & 微信读书兼容
                     </div>
                   </button>
@@ -142,17 +142,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
                   <button
                     type="button"
                     onClick={() => setFormat('txt')}
-                    className={`p-3 rounded-xl border text-left transition ${
+                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
                       format === 'txt'
-                        ? 'border-sky-500 bg-sky-50/50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 ring-2 ring-sky-500/20'
-                        : 'border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50'
+                        ? 'border-[#5671CB] bg-[#5671CB]/5 dark:bg-[#5671CB]/10 text-zinc-900 dark:text-zinc-100 ring-2 ring-[#5671CB]/20'
+                        : 'border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/50'
                     }`}
                   >
-                    <div className="font-bold text-sm flex items-center gap-1.5">
+                    <div className="font-bold text-sm flex items-center gap-1.5 text-zinc-900 dark:text-zinc-100">
                       <FileText className="w-4 h-4 text-emerald-500" />
                       <span>TXT 纯文本</span>
                     </div>
-                    <div className="text-[10px] text-gray-400 mt-1 leading-relaxed">
+                    <div className="text-[10px] text-zinc-400 mt-1 leading-relaxed">
                       UTF-8 纯文本、包含目录与世界观法则附录
                     </div>
                   </button>
@@ -161,14 +161,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
 
               {/* 作者设定 */}
               <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
                   署名作者
                 </label>
                 <input
                   type="text"
                   value={author}
                   onChange={(e) => setAuthor(e.target.value)}
-                  className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-1 focus:ring-sky-500"
+                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl outline-none focus:ring-1 focus:ring-[#5671CB] text-zinc-900 dark:text-zinc-100"
                 />
               </div>
 
@@ -195,24 +195,24 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
                       <span>复制路径</span>
                     </button>
                   </div>
-                  <div className="text-[10px] text-gray-500 dark:text-gray-400 break-all font-mono select-all">
+                  <div className="text-[10px] text-zinc-500 dark:text-zinc-400 break-all font-mono select-all">
                     路径: {exportResult.path}
                   </div>
                 </motion.div>
               )}
             </div>
 
-            <div className="p-4 bg-gray-50 dark:bg-gray-800/40 border-t border-gray-100 dark:border-gray-800 flex justify-end gap-2">
+            <div className="p-4 bg-zinc-50 dark:bg-zinc-800/40 border-t border-zinc-100 dark:border-zinc-800 flex justify-end gap-2">
               <button
                 onClick={onClose}
-                className="px-4 py-1.5 text-gray-600 dark:text-gray-300 hover:bg-gray-200/60 dark:hover:bg-gray-700 rounded-lg transition"
+                className="px-4 py-1.5 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-700 rounded-lg transition"
               >
                 关闭
               </button>
               <button
                 onClick={handleExport}
                 disabled={isExporting}
-                className="btn-studio-primary px-5 py-2 font-semibold disabled:opacity-50 rounded-lg shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+                className="btn-primary px-5 py-2 font-semibold disabled:opacity-50 rounded-lg shadow-sm transition flex items-center gap-1.5 cursor-pointer"
               >
                 {isExporting ? (
                   <>

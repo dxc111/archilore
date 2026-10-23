@@ -26,7 +26,7 @@ import { DailyGoalPopover } from './DailyGoalPopover';
 export const StatusBar: React.FC = () => {
   const { currentProject, setIsSettingsOpen } = useProjectStore();
   const { activeNode, roots } = useOutlineStore();
-  const { isSaving, todayWordCount, dailyTarget } = useEditorStore();
+  const { isSaving, saveError, todayWordCount, dailyTarget } = useEditorStore();
   const {
     isZenMode,
     toggleZenMode,
@@ -126,7 +126,11 @@ export const StatusBar: React.FC = () => {
       <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
         {/* 存盘状态指示 */}
         <div className="flex items-center gap-1 text-[10px] shrink-0 font-mono pr-1">
-          {isSaving ? (
+          {saveError ? (
+            <span className="text-amber-600 flex items-center gap-1 font-medium shrink-0">
+              <span>尚未写入磁盘</span>
+            </span>
+          ) : isSaving ? (
             <span className="text-amber-500 flex items-center gap-1 font-medium animate-pulse shrink-0">
               <Loader2 className="w-3 h-3 animate-spin text-amber-500 shrink-0" />
               <span className="hidden sm:inline">正在保存</span>

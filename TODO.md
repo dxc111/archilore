@@ -13,37 +13,47 @@ Estimated: 4 weeks
 - [x] Workspace / Project 双层隔离架构
 - [x] Drizzle ORM 全量持久层与 initializeSchema 增量迁移
 - [x] BYOK 多厂商 API Key 管理与真实连接测试
-- [x] Pi Agent 伴写微内核集成
-- [x] L0~L3 分层记忆治理框架
-- [x] Attention Sinks 上下文组装
-- [x] 伴写面板与 DAG 会话树
+- [x] Pi Agent 伴写微内核集成与长篇 Attention Sinks
+- [x] L0~L3 分层记忆治理框架（公理、图谱、滚动摘要、在场网络）
+- [x] 伴写面板（PiAgentPanel）全新 5-Tab 空间资产治理（助手、设定、角色、场景、排查）
+- [x] 角色卡片系统完善与人物档案工坊（CharacterModal，支持多维人设、生图锚点、就近编辑与提及）
+- [x] 场景与地理空间工坊（LocationModal，支持地标据点/室内空间/旷野险境/秘境位面、环境感官细节与铁律规则）
+- [x] 实体提议卡模式（Proposal Pattern）与创作者终审制（CharacterProposalCard, LocationProposalCard，实体禁止静默落盘）
+- [x] 正文实体智能提取工坊（EntityExtractorModal，双层消歧比对与一键批量勾选入库）
+- [x] AI 智能人物/场景构想生成器（启发式与大模型双轨生成，一键唤起工坊微调）
+- [x] 世界观实体与空间拓扑图谱画布（WorldGraphModal，基于 ReactFlow 的人物-场景-公理-关系全景呈现与直通编辑）
+- [x] 宇宙万物灵感名录工坊（NamingForgeModal，涵盖角色/场景/功法/神兵/势力 5 大维度，自动消歧防撞名）
+- [x] 行内灵感起名微组件（InPlaceNameHelper，在人物工坊与场景工坊中就近唤出推荐）
 - [x] 命令面板 (Cmd+K)
 - [x] 欢迎中心与故事向导
 - [x] EPUB 导出
 - [x] 底部状态栏与每日目标
-- [x] 回收站与软删除
-- [x] Vitest 单元测试框架
+- [x] 世界观核心设定（Axioms）AI 智能构想、辅助扩写、行内编辑与就近安全删除
+- [x] 伴写面板（PiAgentPanel）设定/角色/场景栏头自适应与无折行快捷工具条重构
+- [x] 伴写推演全链路暂停与取消（Abort/Cancel Flow，主进程与多视图联动、保留已生成内容）
+- [x] 伴写推演断点一键恢复与无缝原位续写（Resume Flow，语义锚点续接、杜绝对话碎片化）
+- [x] 暗色主题（墨砚暗黑 / night）全栈深度贯通与首屏无闪烁治理
+- [x] Vitest 单元测试框架（18 套件 110 用例全量通过）
 
 ### 🚧 进行中
-- [ ] 角色卡片系统完善（@ 唤出在场角色）
-- [ ] L0 世界观公理编辑器界面
-- [ ] L2 滚动摘要自动代谢
-- [ ] 导出引擎完善（格式校验与元数据）
+- [ ] L0 世界观公理高级编辑器与公理导入导出
+- [ ] L2 滚动摘要自动代谢深度打通
+- [ ] 导出引擎完善（格式校验与元数据自定义）
 
 ### 📋 待启动
 - [ ] E2EE 零知识加密同步基础架构
-- [ ] 文风档案与 L0.5 风格公理装配
+- [ ] 文风档案与 L0.5 风格公理装配深化
 - [ ] Playwright 端到端测试套件
 
 ## V1.5 跨模工坊 (The Genesis Forge)
 Estimated: 4 weeks
 
-- [ ] 角色提议卡模式（Proposal Pattern）前端交互
-- [ ] 实体消歧引擎（双层同名/别名比对）
+- [x] 角色与场景提议卡模式（Proposal Pattern）前端交互
+- [x] 实体消歧引擎（双层同名/别名比对）
 - [ ] DAG 分支时间旅行（平行世界线切换回溯）
 - [ ] 去 AI 味润色工具（clean_de_ai）增强
 - [ ] 节奏爽点雷达（evaluate_pacing）
-- [ ] 角色立绘 Visual Anchor 生图提示词
+- [x] 角色与场景立绘 Visual Anchor 生图提示词锁定
 - [ ] FDX 电影剧本导出
 - [ ] E2EE 加密同步（XChaCha20-Poly1305 + WebDAV/S3）
 

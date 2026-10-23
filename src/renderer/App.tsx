@@ -5,7 +5,6 @@
 
 import React, { useEffect } from 'react';
 import { useProjectStore } from './stores/project.store';
-import { useOutlineStore } from './stores/outline.store';
 import { useWorkspaceStore } from './stores/workspace.store';
 import { useUIStore } from './stores/ui.store';
 import { OutlineSidebar } from './components/outline/OutlineSidebar';
@@ -22,15 +21,17 @@ import { BookBrandingModal } from './components/project/BookBrandingModal';
 import { NewProjectModal } from './components/project/NewProjectModal';
 import { RecycleBinModal } from './components/project/RecycleBinModal';
 import { ImportTxtModal } from './components/project/ImportTxtModal';
+import { CharacterModal } from './components/character/CharacterModal';
+import { LocationModal } from './components/location/LocationModal';
+import { EntityExtractorModal } from './components/agent/EntityExtractorModal';
+import { NamingForgeModal } from './components/naming/NamingForgeModal';
 import { StatusBar } from './components/common/StatusBar';
 import { WelcomeHub } from './components/welcome/WelcomeHub';
 import { PanelResizer } from './components/common/PanelResizer';
 import { Toaster } from 'sonner';
 
 export default function App(): React.JSX.Element {
-  const { currentProject, projects, fetchProjects, openProject } =
-    useProjectStore();
-  const { loadOutline } = useOutlineStore();
+  const { currentProject, fetchProjects } = useProjectStore();
   const {
     isLeftSidebarOpen,
     isRightSidebarOpen,
@@ -39,6 +40,7 @@ export default function App(): React.JSX.Element {
     setLeftSidebarWidth,
     setRightSidebarWidth,
     isZenMode,
+    paperTheme,
     paperMode,
     toggleLeftSidebar,
     toggleRightSidebar,
@@ -46,21 +48,27 @@ export default function App(): React.JSX.Element {
     handleWindowResize,
   } = useUIStore();
 
+  const rootThemeClass = {
+    default: 'bg-[#FAFAFA] dark:bg-[#121214] text-zinc-900 dark:text-zinc-100',
+    paper: 'theme-paper bg-[#fbf8f1] text-[#2b2823]',
+    eyecare: 'theme-eyecare bg-[#eef5ee] text-[#203322]',
+    night: 'theme-night dark bg-[#121214] text-[#e2e4e9]',
+  }[paperTheme] || (paperMode ? 'theme-paper bg-[#fbf8f1] text-[#2b2823]' : 'bg-[#FAFAFA] dark:bg-[#121214] text-zinc-900 dark:text-zinc-100');
+
+  // 同步暗色模式类至 document.documentElement 与 body，激活 Tailwind 全局 dark: 样式
+  useEffect(() => {
+    const isDark = paperTheme === 'night';
+    document.documentElement.classList.toggle('dark', isDark);
+    document.body.classList.toggle('dark', isDark);
+  }, [paperTheme]);
+
   useEffect(() => {
     useWorkspaceStore
       .getState()
       .fetchWorkspaces()
       .then(() => {
         const activeWs = useWorkspaceStore.getState().activeWorkspaceId;
-        fetchProjects(activeWs).then(() => {
-          const state = useProjectStore.getState();
-          if (state.projects.length > 0) {
-            const first = state.projects[0];
-            openProject(first.id).then(() => {
-              loadOutline(first.id);
-            });
-          }
-        });
+        fetchProjects(activeWs);
       });
   }, []);
 
@@ -98,11 +106,7 @@ export default function App(): React.JSX.Element {
 
   return (
     <div
-      className={`flex flex-col h-screen w-screen overflow-hidden font-sans transition-colors duration-200 ${
-        paperMode
-          ? 'theme-paper bg-[#fbf8f1] text-[#2b2823]'
-          : 'bg-[#FAFAFA] dark:bg-[#121214] text-zinc-900 dark:text-zinc-100'
-      }`}
+      className={`flex flex-col h-screen w-screen overflow-hidden font-sans transition-colors duration-200 ${rootThemeClass}`}
     >
       {/* 顶部主工作台三栏布局 */}
       <div className="flex-1 flex overflow-hidden relative">
@@ -203,6 +207,18 @@ export default function App(): React.JSX.Element {
 
       {/* 7.10. 浮层弹窗：导入已有作品 (TXT) */}
       <ImportTxtModal />
+
+      {/* 7.11. 浮层弹窗：人物档案与设定工坊 */}
+      <CharacterModal />
+
+      {/* 7.12. 浮层弹窗：场景与地理空间工坊 */}
+      <LocationModal />
+
+      {/* 7.13. 浮层弹窗：正文实体智能提取工坊 */}
+      <EntityExtractorModal />
+
+      {/* 7.14. 浮层弹窗：宇宙万物灵感名录工坊 */}
+      <NamingForgeModal />
 
       {/* 8. 顶级手势交互 Toast 系统 (置于右下角避免遮挡编辑视线) */}
       <Toaster position="bottom-right" richColors closeButton />

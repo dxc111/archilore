@@ -17,6 +17,7 @@ import {
   Crosshair,
   ShieldAlert,
   Sparkles,
+  Square,
   Download,
   Maximize2,
   Minimize2,
@@ -38,6 +39,8 @@ import {
   Eraser,
   Pencil,
   ChevronDown,
+  Plus,
+  MapPin,
 } from 'lucide-react';
 import { useEditorStore } from '../../stores/editor.store';
 import { useProjectStore } from '../../stores/project.store';
@@ -45,6 +48,7 @@ import { useOutlineStore } from '../../stores/outline.store';
 import { useAgentStore } from '../../stores/agent.store';
 import { useUIStore } from '../../stores/ui.store';
 import { useDeAiStore } from '../../stores/de-ai.store';
+import { useLocationStore } from '../../stores/location.store';
 import { ExportModal } from '../export/ExportModal';
 import { DeAiModal } from './DeAiModal';
 import { ChapterTitleModal } from './ChapterTitleModal';
@@ -52,19 +56,40 @@ import { TypographyPopover } from './TypographyPopover';
 import { useToastStore } from '../../stores/toast.store';
 import { Tooltip } from '../common/Tooltip';
 import type { ContentBlock, Character } from '@shared/types/index.js';
+import { recentCharacterStatus } from '@shared/manuscript-rules';
+import { rememberLastChapter } from '../../session-resume';
 
 interface MentionCoords {
   top: number;
   left: number;
 }
 
+const OUTLINE_PLAN_PRESETS = [
+  {
+    title: '规划后续 3 章大纲',
+    desc: '基于现有故事脉络，规划 3 个核心剧情转折章节并加入大纲树',
+    prompt: '请基于当前已有大纲，写出接下来 3 章的标题和梗概。这只是待确认的草案，不要直接改大纲。',
+  },
+  {
+    title: '设计全新核心分卷',
+    desc: '构思故事下一宏大篇章的分卷主题与开篇 3 章大纲架构',
+    prompt: '请设计下一个分卷的标题和开篇章节。这只是待确认的草案，不要直接改大纲。',
+  },
+  {
+    title: '梳理主线节奏与伏笔',
+    desc: '深度纵览全书剧情走向，全面分析高潮曲线与伏笔合理性',
+    prompt: '请全面梳理当前大纲的主线冲突与节奏发展，分析高潮曲线与伏笔回收的合理性，指出节奏拖沓或战力隐患。',
+  },
+];
+
 export const TipTapEditor: React.FC = () => {
   const { currentProject, characters } = useProjectStore();
-  const { activeNode, updateNode } = useOutlineStore();
-  const { isSaving, lastSavedAt, loadBlocks, saveBlocks, registerInsertHandler } = useEditorStore();
-  const { isGenerating, isAuditing, generateCowrite, auditContent } = useAgentStore();
+  const { activeNode, updateNode, createNode } = useOutlineStore();
+  const { isSaving, lastSavedAt, saveError, focusSnippet, loadBlocks, saveBlocks, registerInsertHandler } = useEditorStore();
+  const { isGenerating, generateCowrite, abortCowrite } = useAgentStore();
   const { showToast } = useToastStore();
   const { openModal: openDeAiModal } = useDeAiStore();
+  const { locations, openEditLocationModal, openCreateLocationModal } = useLocationStore();
 
   // 章节标题原位修改与智能起名状态
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -101,6 +126,7 @@ export const TipTapEditor: React.FC = () => {
     toggleRightSidebar,
     toggleZenMode,
     toggleChapterOutline,
+    openAgentWithTab,
   } = useUIStore();
 
   const [mentionQuery, setMentionQuery] = useState('');
@@ -110,6 +136,50 @@ export const TipTapEditor: React.FC = () => {
   const [saveIndicator, setSaveIndicator] = useState(false);
   const [isStarterDismissed, setIsStarterDismissed] = useState(false);
   const [isAssistMenuOpen, setIsAssistMenuOpen] = useState(false);
+
+  // 大纲空态下的 AI 规划气泡状态与外部点击自闭
+  const [isOutlineMenuOpen, setIsOutlineMenuOpen] = useState(false);
+  const [outlineCustomPrompt, setOutlineCustomPrompt] = useState('');
+  const outlineMenuRef = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOutlineMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (outlineMenuRef.current && !outlineMenuRef.current.contains(e.target as Node)) {
+        setIsOutlineMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsOutlineMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOutlineMenuOpen]);
+
+  const handleStartAiOutline = async (customPrompt?: string) => {
+    if (!currentProject) {
+      showToast('请先选择或创建一个作品', 'info');
+      return;
+    }
+    setIsOutlineMenuOpen(false);
+    openAgentWithTab('chat');
+
+    if (isGenerating) {
+      showToast('AI 助手正在推演中，请在右侧查看...', 'info');
+      return;
+    }
+
+    const prompt =
+      customPrompt?.trim() ||
+      '请基于当前已有大纲，写出接下来 3 章的标题和梗概。这只是待确认的草案，不要直接改大纲。';
+
+    showToast('已唤起 AI 伴写助手，正在为你规划大纲...', 'info');
+    await generateCowrite(currentProject.id, '', prompt);
+  };
 
   // 选中文本悬浮工具栏 (Selection Bubble Toolbar)
   const [selectedText, setSelectedText] = useState('');
@@ -338,20 +408,17 @@ export const TipTapEditor: React.FC = () => {
     setSelectionCoords(null);
   };
 
-  const handleAuditSelection = async () => {
-    if (!currentProject || !selectedText) return;
-    showToast('正在排查选中文本的世界观公理冲突...', 'info');
-    await auditContent(currentProject.id, selectedText);
-    setSelectionCoords(null);
-  };
-
   const handleDeAiSelection = () => {
-    if (!currentProject || !selectedText) return;
+    if (!currentProject || !editor || !selectedText) return;
+    const { from, to } = editor.state.selection;
     openDeAiModal(currentProject.id, selectedText, (newText: string) => {
-      if (editor) {
-        editor.chain().focus().insertContent(newText).run();
-        showToast('已采纳去 AI 味动作化白描片段！', 'success');
-      }
+      editor
+        .chain()
+        .focus()
+        .setTextSelection({ from, to })
+        .insertContent(newText)
+        .run();
+      showToast('修订已插入这一段', 'success');
     });
     setSelectionCoords(null);
   };
@@ -364,15 +431,16 @@ export const TipTapEditor: React.FC = () => {
       return;
     }
     const textToProcess = selectedText.trim() ? selectedText : fullText;
+    const range = selectedText.trim()
+      ? { from: editor.state.selection.from, to: editor.state.selection.to }
+      : null;
     openDeAiModal(currentProject.id, textToProcess, (newText: string) => {
-      if (editor) {
-        if (selectedText.trim()) {
-          editor.chain().focus().insertContent(newText).run();
-        } else {
-          editor.commands.setContent(newText);
-        }
-        showToast('已采纳去 AI 味动作化白描并更新正文！', 'success');
+      if (range) {
+        editor.chain().focus().setTextSelection(range).insertContent(newText).run();
+      } else {
+        editor.commands.setContent(newText);
       }
+      showToast('修订已插入正文', 'success');
     });
   };
 
@@ -385,14 +453,34 @@ export const TipTapEditor: React.FC = () => {
     });
   }, [editor, registerInsertHandler]);
 
-  // 全局快捷键支持：Cmd+S (强制保存), Cmd+J (AI 续写)
+  // 全局快捷键支持：Cmd+S (强制保存), Cmd+J (伴写)
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
+    const handleKeyDown = async (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         e.preventDefault();
-        setSaveIndicator(true);
-        showToast('章节已实时存盘到本地 SQLite', 'success');
-        setTimeout(() => setSaveIndicator(false), 1500);
+        if (!editor || !currentProject || !activeNode) return;
+        const html = editor.getHTML();
+        const text = editor.getText();
+        const saved = await saveBlocks(currentProject.id, activeNode.id, [
+          {
+            id: `blk_${activeNode.id}`,
+            nodeId: activeNode.id,
+            type: 'paragraph',
+            content: html,
+            order: 0,
+            wordCount: text.length,
+            hash: '',
+            mentionedCharacterIds: [],
+            updatedAt: new Date().toISOString(),
+          },
+        ]);
+        if (saved) {
+          setSaveIndicator(true);
+          showToast('这一章已写入本机', 'success');
+          setTimeout(() => setSaveIndicator(false), 1500);
+        } else {
+          showToast('尚未写入磁盘，稿纸上的文字还在', 'error');
+        }
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 'j') {
         e.preventDefault();
@@ -415,33 +503,55 @@ export const TipTapEditor: React.FC = () => {
           typeof first.content === 'string'
             ? first.content
             : JSON.stringify(first.content);
-        editor.commands.setContent(contentHtml);
+        editor.commands.setContent(contentHtml, false);
       } else {
-        editor.commands.setContent(
-          `<p>【${activeNode.title}】草稿创建完毕。键入 @ 唤出在场角色卡片，或使用快捷键 Cmd+J 进行 AI 续写。</p>`
-        );
+        editor.commands.setContent('<p></p>', false);
       }
     });
   }, [currentProject?.id, activeNode?.id, editor]);
 
+  useEffect(() => {
+    if (!currentProject || !activeNode) return;
+    rememberLastChapter({
+      projectId: currentProject.id,
+      projectName: currentProject.name,
+      nodeId: activeNode.id,
+      nodeTitle: activeNode.title,
+      savedAt: lastSavedAt || new Date().toISOString(),
+    });
+  }, [currentProject?.id, currentProject?.name, activeNode?.id, activeNode?.title, lastSavedAt]);
+
+  useEffect(() => {
+    if (!editor || !focusSnippet) return;
+    let found = -1;
+    editor.state.doc.descendants((node, pos) => {
+      if (found >= 0 || !node.isText || !node.text) return;
+      const local = node.text.indexOf(focusSnippet);
+      if (local >= 0) found = pos + local;
+    });
+    if (found >= 0) {
+      editor
+        .chain()
+        .focus()
+        .setTextSelection({ from: found, to: found + focusSnippet.length })
+        .scrollIntoView()
+        .run();
+    }
+    useEditorStore.setState({ focusSnippet: null });
+  }, [editor, focusSnippet]);
+
   // AI 续写指令响应
   const handleCowrite = async () => {
     if (!currentProject || !activeNode || !editor) return;
-    showToast('Pi Agent 正在基于分层记忆续写正文...', 'info');
+    openAgentWithTab('chat');
     const currentText = editor.getText();
-    const prompt = `请基于前文剧情，继续往下描写紧随其后的冲突与动作展开。当前上下文末尾：\n"${currentText.slice(-300)}"`;
-
-    await generateCowrite(currentProject.id, activeNode.id, prompt, (chunk) => {
-      editor.commands.insertContent(chunk);
-    });
+    const prompt = `请基于前文，在伴写面板里继续写下去。草稿先留在面板，等作者插入。当前上下文末尾：\n"${currentText.slice(-300)}"`;
+    await generateCowrite(currentProject.id, activeNode.id, prompt);
   };
 
-  // 设定一致性审计
-  const handleAudit = async () => {
+  const handleAudit = () => {
     if (!currentProject || !editor) return;
-    showToast('正在排查世界观公理与人设一致性...', 'info');
-    const currentText = editor.getText();
-    await auditContent(currentProject.id, currentText);
+    openAgentWithTab('audit');
   };
 
   // 角色卡片微交互鼠标悬浮跟踪
@@ -503,10 +613,156 @@ export const TipTapEditor: React.FC = () => {
 
   if (!activeNode) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center text-gray-400 p-8 space-y-2">
-        <BookOpen className="w-12 h-12 text-gray-300 dark:text-gray-700 stroke-[1.2]" />
-        <p className="text-sm font-medium text-gray-600 dark:text-gray-300">请在左侧大纲树中选择或新增章节开始创作</p>
-        <p className="text-xs text-gray-400">快捷键: Cmd+J (AI 伴写) · Cmd+S (保存)</p>
+      <div className="flex-1 flex flex-col items-center justify-center text-zinc-400 p-8 space-y-4 max-w-md mx-auto text-center select-none">
+        <div className="w-14 h-14 rounded-2xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/60 flex items-center justify-center text-zinc-600 dark:text-zinc-300 shadow-2xs">
+          <ListTree className="w-7 h-7 text-[#5671CB] stroke-[1.5]" />
+        </div>
+        <div className="space-y-1.5">
+          <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+            全书故事大纲与宏观架构模式
+          </h3>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+            当前未打开具体章节。你可以在左侧选择已有章节进入正文写作，或直接使用右侧 Pi Agent 助手进行大纲梳理、新卷规划与批量章节构思。
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 pt-1 relative">
+          {currentProject && (
+            <>
+              <button
+                type="button"
+                onClick={async () => {
+                  const node = await createNode(currentProject.id, '新章节', null, 'chapter');
+                  if (node) showToast('已创建新章节', 'success');
+                }}
+                className="btn-secondary px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer transition hover:bg-zinc-200 dark:hover:bg-zinc-700"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>新建章节</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const node = await createNode(currentProject.id, '新分卷', null, 'volume');
+                  if (node) showToast('已创建新分卷', 'success');
+                }}
+                className="btn-secondary px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer transition hover:bg-zinc-200 dark:hover:bg-zinc-700"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>新建分卷</span>
+              </button>
+            </>
+          )}
+
+          {/* AI 大纲规划 Split Button 与自适应浮层 */}
+          <div ref={outlineMenuRef} className="relative inline-flex items-center shadow-xs rounded-lg">
+            <button
+              type="button"
+              disabled={isGenerating}
+              onClick={() => handleStartAiOutline()}
+              className="btn-primary px-3 py-1.5 rounded-l-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-60 transition"
+              title="一键规划后续 3 章大纲并加入大纲树"
+            >
+              <Sparkles className={`w-3.5 h-3.5 ${isGenerating ? 'animate-spin' : ''}`} />
+              <span>{isGenerating ? '正在规划大纲...' : 'AI 大纲规划'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={isGenerating}
+              onClick={() => setIsOutlineMenuOpen((prev) => !prev)}
+              className="btn-primary px-1.5 py-1.5 rounded-r-lg border-l border-white/20 text-xs font-medium flex items-center justify-center cursor-pointer disabled:opacity-60 transition hover:bg-[#4860b3]"
+              title="展开更多大纲规划方式与个性化设定"
+            >
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                  isOutlineMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {/* 大纲规划个性化 Popover */}
+            <AnimatePresence>
+              {isOutlineMenuOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                  transition={{ duration: 0.15, ease: 'easeOut' }}
+                  className="absolute top-full left-1/2 -translate-x-1/2 mt-2 z-50 w-80 bg-white dark:bg-[#16171b] border border-zinc-200/90 dark:border-zinc-800 rounded-xl p-3.5 space-y-3 text-left shadow-xl"
+                >
+                  <div className="flex items-center justify-between pb-1 border-b border-zinc-100 dark:border-zinc-800/80">
+                    <div className="flex items-center gap-1.5 font-semibold text-zinc-800 dark:text-zinc-200 text-xs">
+                      <Sparkles className="w-3.5 h-3.5 text-[#5671CB]" />
+                      <span>AI 故事大纲架构推演</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsOutlineMenuOpen(false)}
+                      className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-0.5 rounded cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                      快速模式选择
+                    </div>
+                    {OUTLINE_PLAN_PRESETS.map((preset) => (
+                      <button
+                        key={preset.title}
+                        type="button"
+                        onClick={() => handleStartAiOutline(preset.prompt)}
+                        className="w-full p-2 rounded-lg bg-zinc-50 dark:bg-zinc-900/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200/60 dark:border-zinc-800 text-left transition group cursor-pointer"
+                      >
+                        <div className="font-medium text-xs text-zinc-800 dark:text-zinc-200 group-hover:text-[#5671CB] dark:group-hover:text-[#8fa2eb] flex items-center justify-between">
+                          <span>{preset.title}</span>
+                          <ArrowRight className="w-3 h-3 text-zinc-400 group-hover:translate-x-0.5 transition-transform" />
+                        </div>
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 line-clamp-1">
+                          {preset.desc}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="pt-1 border-t border-zinc-100 dark:border-zinc-800/80 space-y-1.5">
+                    <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                      或输入剧情构想与方向
+                    </div>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={outlineCustomPrompt}
+                        onChange={(e) => setOutlineCustomPrompt(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && outlineCustomPrompt.trim()) {
+                            handleStartAiOutline(outlineCustomPrompt);
+                          }
+                        }}
+                        placeholder="例如：主角在试炼中破局并结识宿敌..."
+                        className="flex-1 px-2.5 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#5671CB] text-zinc-800 dark:text-zinc-200 placeholder:text-zinc-400"
+                      />
+                      <button
+                        type="button"
+                        disabled={!outlineCustomPrompt.trim() || isGenerating}
+                        onClick={() => handleStartAiOutline(outlineCustomPrompt)}
+                        className="btn-primary px-3 py-1.5 rounded-lg text-xs font-medium shrink-0 cursor-pointer disabled:opacity-40"
+                      >
+                        推演
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
+
+        <p className="text-[11px] text-zinc-400 dark:text-zinc-500 pt-2 flex items-center justify-center gap-1">
+          <Sparkles className="w-3 h-3 text-[#5671CB] shrink-0" />
+          <span>点击「AI 大纲规划」可直接生成章节架构，或在右侧助手对话中随时自由下达指令</span>
+        </p>
       </div>
     );
   }
@@ -617,22 +873,48 @@ export const TipTapEditor: React.FC = () => {
             </div>
           )}
 
-          {/* 存盘状态微指示器（仅在保存时轻柔闪烁） */}
-          {(saveIndicator || isSaving) && (
-            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 animate-pulse font-medium flex items-center gap-1 shrink-0 select-none ml-1">
-              <Check className="w-3 h-3" /> 已存盘
-            </span>
+          {/* 章节发生场景徽章 (Location Badge) */}
+          {activeNode.location && (
+            <Tooltip content={`当前章节场景：${activeNode.location}（点击查看或编辑）`} side="bottom">
+              <button
+                type="button"
+                onClick={() => {
+                  const match = locations.find((l) => l.name === activeNode.location);
+                  if (match) {
+                    openEditLocationModal(match);
+                  } else {
+                    openCreateLocationModal({ name: activeNode.location });
+                  }
+                }}
+                className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] text-[#5671CB] bg-[#5671CB]/8 hover:bg-[#5671CB]/15 border border-[#5671CB]/20 transition cursor-pointer select-none font-medium truncate max-w-[120px] shrink-0"
+              >
+                <MapPin className="w-3 h-3 shrink-0" />
+                <span className="truncate">{activeNode.location}</span>
+              </button>
+            </Tooltip>
           )}
+
+          {saveError ? (
+            <span className="text-[10px] text-amber-600 dark:text-amber-400 font-medium shrink-0 select-none ml-1">
+              尚未写入磁盘
+            </span>
+          ) : (saveIndicator || isSaving) ? (
+            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 animate-pulse font-medium flex items-center gap-1 shrink-0 select-none ml-1">
+              <Check className="w-3 h-3" /> {isSaving ? '正在保存' : '已存盘'}
+            </span>
+          ) : null}
         </div>
 
-        {/* 超宽屏幕中间排版格式栏 (2xl:flex 优雅展示，窄屏自适应折叠) */}
+        {/* 中间排版格式栏 (自适应平滑收纳，保障主流笔记本体验) */}
         {editor && (
-          <div className="hidden 2xl:flex items-center gap-1 shrink-0 border-x border-gray-200 dark:border-gray-800 px-2 mx-1 app-no-drag">
+          <div className="hidden md:flex items-center gap-1 shrink-0 border-x border-zinc-200 dark:border-zinc-800 px-2 mx-1 app-no-drag">
             <Tooltip content="粗体" shortcut="⌘B" side="bottom">
               <button
                 onClick={() => editor.chain().focus().toggleBold().run()}
-                className={`p-1 rounded text-xs w-6 h-6 flex items-center justify-center transition shrink-0 ${
-                  editor.isActive('bold') ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
+                className={`p-1 rounded text-xs w-6 h-6 flex items-center justify-center transition shrink-0 cursor-pointer ${
+                  editor.isActive('bold')
+                    ? 'bg-[#5671CB]/15 text-[#5671CB] dark:text-[#9cb1f7] font-semibold'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
                 }`}
               >
                 <BoldIcon className="w-3.5 h-3.5" />
@@ -641,8 +923,10 @@ export const TipTapEditor: React.FC = () => {
             <Tooltip content="斜体" shortcut="⌘I" side="bottom">
               <button
                 onClick={() => editor.chain().focus().toggleItalic().run()}
-                className={`p-1 rounded text-xs w-6 h-6 flex items-center justify-center transition shrink-0 ${
-                  editor.isActive('italic') ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
+                className={`p-1 rounded text-xs w-6 h-6 flex items-center justify-center transition shrink-0 cursor-pointer ${
+                  editor.isActive('italic')
+                    ? 'bg-[#5671CB]/15 text-[#5671CB] dark:text-[#9cb1f7] font-semibold'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
                 }`}
               >
                 <ItalicIcon className="w-3.5 h-3.5" />
@@ -651,8 +935,10 @@ export const TipTapEditor: React.FC = () => {
             <Tooltip content="二级标题" side="bottom">
               <button
                 onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-                className={`p-1 rounded text-xs font-bold px-1.5 h-6 flex items-center justify-center transition shrink-0 ${
-                  editor.isActive('heading', { level: 2 }) ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
+                className={`p-1 rounded text-xs font-bold px-1.5 h-6 flex items-center justify-center transition shrink-0 cursor-pointer ${
+                  editor.isActive('heading', { level: 2 })
+                    ? 'bg-[#5671CB]/15 text-[#5671CB] dark:text-[#9cb1f7] font-semibold'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
                 }`}
               >
                 <Heading2 className="w-3.5 h-3.5" />
@@ -661,8 +947,10 @@ export const TipTapEditor: React.FC = () => {
             <Tooltip content="引用/对白块" side="bottom">
               <button
                 onClick={() => editor.chain().focus().toggleBlockquote().run()}
-                className={`p-1 rounded text-xs px-1.5 h-6 flex items-center justify-center transition shrink-0 ${
-                  editor.isActive('blockquote') ? 'bg-gray-200 dark:bg-gray-700 text-sky-600' : 'text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'
+                className={`p-1 rounded text-xs px-1.5 h-6 flex items-center justify-center transition shrink-0 cursor-pointer ${
+                  editor.isActive('blockquote')
+                    ? 'bg-[#5671CB]/15 text-[#5671CB] dark:text-[#9cb1f7] font-semibold'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
                 }`}
               >
                 <Quote className="w-3.5 h-3.5" />
@@ -684,8 +972,8 @@ export const TipTapEditor: React.FC = () => {
               onClick={toggleChapterOutline}
               className={`p-1 rounded transition shrink-0 cursor-pointer ${
                 isChapterOutlineOpen
-                  ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/80 dark:text-sky-300 border border-sky-300'
-                  : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
+                  ? 'bg-[#5671CB]/15 text-[#5671CB] dark:text-[#9cb1f7] border border-[#5671CB]/30'
+                  : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800'
               }`}
             >
               <ListTree className="w-3.5 h-3.5" />
@@ -694,17 +982,39 @@ export const TipTapEditor: React.FC = () => {
 
           <div className="h-3.5 w-px bg-zinc-200 dark:bg-zinc-700/80 shrink-0 mx-0.5" />
 
-          {/* AI 伴写续写按钮 (Primary Action) */}
-          <Tooltip content="基于当前上下文续写情节 (快捷键 ⌘J)" shortcut="⌘J" side="bottom">
+          <Tooltip
+            content={isGenerating ? '伴写进行中，点击可停止。已写出的草稿留在面板' : '在伴写面板起草，插入后才进入正文'}
+            shortcut={isGenerating ? undefined : '⌘J'}
+            side="bottom"
+          >
             <button
-              onClick={handleCowrite}
-              disabled={isGenerating}
-              className="btn-primary h-7 px-3 text-xs disabled:opacity-50 rounded-lg flex items-center gap-1.5 font-medium shrink-0 whitespace-nowrap cursor-pointer shadow-xs"
+              onClick={isGenerating ? abortCowrite : handleCowrite}
+              className={`h-7 px-3 text-xs rounded-lg flex items-center gap-1.5 font-medium shrink-0 whitespace-nowrap cursor-pointer transition ${
+                isGenerating
+                  ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                  : 'btn-secondary'
+              }`}
             >
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span>{isGenerating ? '伴写中...' : 'AI 续写'}</span>
+              {isGenerating ? (
+                <>
+                  <Square className="w-3 h-3 fill-current" />
+                  <span>停止</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>伴写</span>
+                </>
+              )}
             </button>
           </Tooltip>
+          <button
+            type="button"
+            onClick={handleAudit}
+            className="h-7 px-3 text-xs rounded-lg btn-secondary font-medium shrink-0 whitespace-nowrap cursor-pointer"
+          >
+            核对
+          </button>
 
           {/* 润色与辅助工具下拉菜单 (Progressive Disclosure) */}
           <div className="relative">
@@ -746,8 +1056,8 @@ export const TipTapEditor: React.FC = () => {
                   >
                     <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0" />
                     <div>
-                      <div className="font-medium text-xs">设定与人设排查</div>
-                      <div className="text-[10px] text-zinc-400">检测人物言行与背景公理冲突</div>
+                      <div className="font-medium text-xs">打开章末核对</div>
+                      <div className="text-[10px] text-zinc-400">只列出疑点，不改正文</div>
                     </div>
                   </button>
                 </div>
@@ -888,12 +1198,12 @@ export const TipTapEditor: React.FC = () => {
               left: Math.max(140, Math.min(window.innerWidth - 180, selectionCoords.left)),
               transform: 'translateX(-50%)',
             }}
-            className="z-50 bg-gray-900/95 text-white dark:bg-gray-800/95 border border-gray-700 shadow-2xl rounded-full px-2.5 py-1.5 flex items-center gap-1.5 backdrop-blur-md text-xs select-none"
+            className="z-50 bg-zinc-900/95 text-white dark:bg-zinc-800/95 border border-zinc-700 shadow-2xl rounded-full px-2.5 py-1.5 flex items-center gap-1.5 backdrop-blur-md text-xs select-none"
           >
             <button
               onClick={() => editor?.chain().focus().toggleBold().run()}
-              className={`p-1 rounded hover:bg-gray-700 transition ${
-                editor?.isActive('bold') ? 'text-sky-400' : ''
+              className={`p-1 rounded hover:bg-zinc-700 transition ${
+                editor?.isActive('bold') ? 'text-[#9cb1f7]' : ''
               }`}
               title="粗体"
             >
@@ -901,8 +1211,8 @@ export const TipTapEditor: React.FC = () => {
             </button>
             <button
               onClick={() => editor?.chain().focus().toggleItalic().run()}
-              className={`p-1 rounded hover:bg-gray-700 transition ${
-                editor?.isActive('italic') ? 'text-sky-400' : ''
+              className={`p-1 rounded hover:bg-zinc-700 transition ${
+                editor?.isActive('italic') ? 'text-[#9cb1f7]' : ''
               }`}
               title="斜体"
             >
@@ -910,15 +1220,15 @@ export const TipTapEditor: React.FC = () => {
             </button>
             <button
               onClick={() => editor?.chain().focus().toggleBlockquote().run()}
-              className="p-1 rounded hover:bg-gray-700 transition"
+              className="p-1 rounded hover:bg-zinc-700 transition"
               title="转为引用/对白"
             >
               <Quote className="w-3 h-3" />
             </button>
-            <span className="w-px h-3.5 bg-gray-700 mx-0.5" />
+            <span className="w-px h-3.5 bg-zinc-700 mx-0.5" />
             <button
               onClick={handlePolishSelection}
-              className="px-2.5 py-0.5 rounded btn-lively-primary font-medium text-[11px] flex items-center gap-1 shadow-xs transition cursor-pointer"
+              className="px-2.5 py-0.5 rounded btn-primary font-medium text-[11px] flex items-center gap-1 shadow-xs transition cursor-pointer"
               title="AI 对所选文字进行文学润色"
             >
               <Sparkles className="w-3 h-3" />
@@ -933,12 +1243,34 @@ export const TipTapEditor: React.FC = () => {
               <span>去 AI 味</span>
             </button>
             <button
-              onClick={handleAuditSelection}
-              className="px-2.5 py-0.5 rounded bg-amber-600 hover:bg-amber-500 font-medium text-[11px] flex items-center gap-1 shadow-xs transition"
-              title="检查选中文句的世界观公理冲突"
+              onClick={handleAudit}
+              className="px-2.5 py-0.5 rounded bg-zinc-700 hover:bg-zinc-600 font-medium text-[11px] flex items-center gap-1 shadow-xs transition"
+              title="打开核对清单，不改正文"
             >
               <ShieldAlert className="w-3 h-3" />
-              <span>排查冲突</span>
+              <span>核对</span>
+            </button>
+            <button
+              onClick={() => {
+                const name = selectedText.trim();
+                if (!currentProject || name.length < 2 || name.length > 12) {
+                  showToast('先选中一个两到十二字的称呼', 'info');
+                  return;
+                }
+                void window.api.mention
+                  .note({
+                    projectId: currentProject.id,
+                    nodeId: activeNode?.id,
+                    name,
+                  })
+                  .then((res) => {
+                    showToast(res.success ? `「${name}」记入待确认` : '这个称呼已经在档案里', 'info');
+                  });
+                setSelectionCoords(null);
+              }}
+              className="px-2.5 py-0.5 rounded bg-zinc-700 hover:bg-zinc-600 font-medium text-[11px] transition"
+            >
+              记一行
             </button>
             <button
               onClick={() => setSelectionCoords(null)}
@@ -997,16 +1329,22 @@ export const TipTapEditor: React.FC = () => {
                 }}
                 className={`px-2.5 py-1.5 rounded-lg text-xs cursor-pointer flex items-center justify-between transition ${
                   index === selectedIndex
-                    ? 'bg-sky-500 text-white font-medium'
-                    : 'hover:bg-gray-100 dark:hover:bg-gray-700/60 text-gray-800 dark:text-gray-200'
+                    ? 'bg-[#5671CB] text-white font-medium'
+                    : 'hover:bg-zinc-100 dark:hover:bg-zinc-750 text-zinc-800 dark:text-zinc-200'
                 }`}
               >
                 <div className="flex items-center gap-1.5">
                   <User className="w-3.5 h-3.5" />
                   <span className="font-semibold">{char.name}</span>
                 </div>
-                <span className={`text-[10px] ${index === selectedIndex ? 'text-sky-100' : 'text-gray-400'}`}>
-                  {char.role === 'protagonist' ? '主角' : '配角'}
+                <span className={`text-[10px] truncate max-w-[120px] ${index === selectedIndex ? 'text-white/80' : 'text-zinc-400'}`}>
+                  {recentCharacterStatus({
+                    summary: char.summary,
+                    location: char.currentState?.location,
+                    mood: char.currentState?.mood,
+                    alive: char.currentState?.alive,
+                    tags: char.currentState?.tags,
+                  })}
                 </span>
               </div>
             ))}
@@ -1030,12 +1368,12 @@ export const TipTapEditor: React.FC = () => {
                   : hoveredCharacter.rect.top,
               left: Math.max(16, Math.min(window.innerWidth - 300, hoveredCharacter.rect.left)),
             }}
-            className="z-50 bg-white/95 dark:bg-gray-800/95 border border-gray-200 dark:border-gray-700 shadow-2xl rounded-xl p-3.5 w-72 backdrop-blur-md pointer-events-none select-none text-xs"
+            className="z-50 bg-white/95 dark:bg-zinc-800/95 border border-zinc-200 dark:border-zinc-700 shadow-2xl rounded-xl p-3.5 w-72 backdrop-blur-md pointer-events-none select-none text-xs"
           >
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
-                <User className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                <span className="font-bold text-gray-900 dark:text-gray-100 text-sm">
+                <User className="w-4 h-4 text-[#5671CB] dark:text-[#9cb1f7]" />
+                <span className="font-bold text-zinc-900 dark:text-zinc-100 text-sm">
                   {hoveredCharacter.character.name}
                 </span>
               </div>
@@ -1043,19 +1381,19 @@ export const TipTapEditor: React.FC = () => {
                 className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
                   hoveredCharacter.character.role === 'protagonist'
                     ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                    : 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'
+                    : 'bg-[#5671CB]/10 text-[#5671CB] dark:bg-[#5671CB]/20 dark:text-[#9cb1f7]'
                 }`}
               >
                 {hoveredCharacter.character.role === 'protagonist' ? '主角' : '配角'}
               </span>
             </div>
 
-            <p className="text-gray-600 dark:text-gray-300 leading-relaxed line-clamp-3 text-[11px] mb-2">
+            <p className="text-zinc-600 dark:text-zinc-300 leading-relaxed line-clamp-3 text-[11px] mb-2">
               {hoveredCharacter.character.summary || hoveredCharacter.character.appearance || '暂无人物小传'}
             </p>
 
             {hoveredCharacter.character.visualAnchorPrompt && (
-              <div className="pt-2 border-t border-gray-100 dark:border-gray-700/60 text-[10px] text-gray-500 dark:text-gray-400">
+              <div className="pt-2 border-t border-zinc-100 dark:border-zinc-700/60 text-[10px] text-zinc-500 dark:text-zinc-400">
                 <span className="font-semibold text-purple-600 dark:text-purple-400 flex items-center gap-1 mb-0.5">
                   <Sparkles className="w-3 h-3 text-purple-500" />
                   <span>视觉锚点:</span>
@@ -1068,17 +1406,17 @@ export const TipTapEditor: React.FC = () => {
       </AnimatePresence>
 
       {/* 实时阅读度量胶囊 (Reading Stats Pill) */}
-      <div className="absolute bottom-3 right-4 z-20 flex items-center gap-2 bg-white/90 dark:bg-gray-900/90 backdrop-blur border border-gray-200/80 dark:border-gray-800 shadow-sm rounded-full px-3 py-1 text-[11px] text-gray-500 dark:text-gray-400 select-none pointer-events-auto">
-        <span className="flex items-center gap-1 font-mono font-medium text-gray-700 dark:text-gray-200">
-          <AlignLeft className="w-3 h-3 text-sky-500" />
+      <div className="absolute bottom-3 right-4 z-20 flex items-center gap-2 bg-white/90 dark:bg-zinc-900/90 backdrop-blur border border-zinc-200/80 dark:border-zinc-800 shadow-sm rounded-full px-3 py-1 text-[11px] text-zinc-500 dark:text-zinc-400 select-none pointer-events-auto">
+        <span className="flex items-center gap-1 font-mono font-medium text-zinc-700 dark:text-zinc-200">
+          <AlignLeft className="w-3 h-3 text-[#5671CB]" />
           {readingStats.words.toLocaleString()} 字
         </span>
-        <span className="w-px h-2.5 bg-gray-200 dark:bg-gray-700" />
+        <span className="w-px h-2.5 bg-zinc-200 dark:bg-zinc-700" />
         <span className="flex items-center gap-1 font-mono hidden sm:inline-flex">
           <Clock className="w-3 h-3 text-amber-500" />
           读 ~{readingStats.readingMin} 分 / 朗 ~{readingStats.speechMin} 分
         </span>
-        <span className="w-px h-2.5 bg-gray-200 dark:bg-gray-700 hidden sm:inline-block" />
+        <span className="w-px h-2.5 bg-zinc-200 dark:bg-zinc-700 hidden sm:inline-block" />
         <span className="font-mono">{readingStats.paragraphs} 段</span>
       </div>
 
@@ -1090,32 +1428,32 @@ export const TipTapEditor: React.FC = () => {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 24 }}
             transition={{ type: 'spring', stiffness: 450, damping: 30 }}
-            className="absolute top-14 right-4 z-30 w-64 max-h-[calc(100vh-160px)] flex flex-col bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border border-gray-200 dark:border-gray-800 shadow-2xl rounded-2xl p-3 select-none"
+            className="absolute top-14 right-4 z-30 w-64 max-h-[calc(100vh-160px)] flex flex-col bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border border-zinc-200 dark:border-zinc-800 shadow-2xl rounded-2xl p-3 select-none"
           >
-            <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-gray-800 dark:text-gray-200">
-                <ListTree className="w-3.5 h-3.5 text-sky-500" />
+            <div className="flex items-center justify-between pb-2 border-b border-zinc-100 dark:border-zinc-800">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-200">
+                <ListTree className="w-3.5 h-3.5 text-[#5671CB]" />
                 <span>章节小节目录</span>
               </div>
               <button
                 onClick={toggleChapterOutline}
-                className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+                className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto mt-2 space-y-1 pr-1 text-xs">
               {chapterHeadings.length === 0 ? (
-                <div className="py-8 text-center text-gray-400 text-[11px] leading-relaxed">
+                <div className="py-8 text-center text-zinc-400 text-[11px] leading-relaxed">
                   暂无小节标题<br />
-                  <span className="text-[10px] text-gray-400/80">在正文中使用「二级标题」即可生成</span>
+                  <span className="text-[10px] text-zinc-400/80">在正文中使用「二级标题」即可生成</span>
                 </div>
               ) : (
                 chapterHeadings.map((h) => (
                   <button
                     key={h.id}
                     onClick={() => scrollToPos(h.pos)}
-                    className={`w-full text-left px-2 py-1.5 rounded-lg hover:bg-sky-50 dark:hover:bg-sky-950/50 hover:text-sky-600 dark:hover:text-sky-400 text-gray-600 dark:text-gray-300 transition truncate ${
+                    className={`w-full text-left px-2 py-1.5 rounded-lg hover:bg-[#5671CB]/10 dark:hover:bg-[#5671CB]/20 hover:text-[#5671CB] dark:hover:text-[#9cb1f7] text-zinc-600 dark:text-zinc-300 transition truncate ${
                       h.level === 3 ? 'pl-5 text-[11px]' : 'font-medium'
                     }`}
                     title={h.title}

@@ -18,6 +18,7 @@ export interface ConfirmPopoverProps {
   isDanger?: boolean;
   width?: string;
   placement?: 'bottom-end' | 'bottom-start' | 'top-end' | 'top-start';
+  anchorCoords?: { x: number; y: number } | null;
 }
 
 export const ConfirmPopover: React.FC<ConfirmPopoverProps> = ({
@@ -31,6 +32,7 @@ export const ConfirmPopover: React.FC<ConfirmPopoverProps> = ({
   isDanger = true,
   width = 'w-[252px]',
   placement = 'bottom-end',
+  anchorCoords,
 }) => {
   const popoverRef = useRef<HTMLDivElement>(null);
 
@@ -76,7 +78,16 @@ export const ConfirmPopover: React.FC<ConfirmPopoverProps> = ({
             exit={{ opacity: 0, y: placement.startsWith('top') ? -3 : 3, scale: 0.97 }}
             transition={{ duration: 0.14, ease: 'easeOut' }}
             onClick={(e) => e.stopPropagation()}
-            className={`absolute ${placementClass} z-50 ${width} bg-white/98 dark:bg-[#18181b]/98 backdrop-blur-md border border-zinc-200/90 dark:border-zinc-800 rounded-xl shadow-xl p-3.5 text-left select-none text-xs cursor-default`}
+            style={
+              anchorCoords
+                ? {
+                    position: 'fixed',
+                    top: Math.min(anchorCoords.y, window.innerHeight - 200),
+                    left: Math.max(12, Math.min(anchorCoords.x, window.innerWidth - 280)),
+                  }
+                : undefined
+            }
+            className={`${anchorCoords ? '' : `absolute ${placementClass}`} z-50 ${width} bg-white/98 dark:bg-[#18181b]/98 backdrop-blur-md border border-zinc-200/90 dark:border-zinc-800 rounded-xl shadow-xl p-3.5 text-left select-none text-xs cursor-default`}
           >
             {/* 顶栏图标与标题 */}
             <div className="flex items-center gap-2 mb-2">

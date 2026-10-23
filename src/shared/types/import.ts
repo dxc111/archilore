@@ -2,6 +2,8 @@
 // Archilore — 共享类型：作品导入 (TXT / Markdown 等)
 // ============================================================================
 
+import type { ArchiveCandidate } from '../manuscript-rules.js';
+
 export interface ParsedChapterPreview {
   title: string;
   content: string;
@@ -26,6 +28,8 @@ export interface TxtAnalysisResult {
   totalChapters: number;
   totalVolumes: number;
   volumes: ParsedVolumePreview[];
+  /** 从正文抽出的人物、地点和伏笔，未勾选则不入库 */
+  candidates?: ArchiveCandidate[];
 }
 
 export interface ImportTxtOptions {
@@ -35,4 +39,7 @@ export interface ImportTxtOptions {
   description?: string;
   template?: 'novel' | 'screenplay' | 'short-story';
   volumes: ParsedVolumePreview[];
+  characters?: Array<{ name: string; summary?: string }>;
+  locations?: Array<{ name: string; summary?: string }>;
+  hooks?: Array<{ title: string; content: string }>;
 }

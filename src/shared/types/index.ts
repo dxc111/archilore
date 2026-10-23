@@ -108,10 +108,30 @@ export type {
   ChatMessage,
   CharacterProposalPayload,
   CharacterProposalResult,
+  AxiomProposalPayload,
+  AxiomProposalResult,
   MetabolismResult,
-} from './chat.js';export type {
+} from './chat.js';
+
+export type {
+  Location,
+  LocationType,
+  LocationProposalPayload,
+  LocationProposalResult,
+  ExtractedEntitiesResult,
+} from './location.js';
+
+export type {
   ParsedChapterPreview,
   ParsedVolumePreview,
   TxtAnalysisResult,
   ImportTxtOptions,
 } from './import.js';
+
+export type {
+  NamingCategory,
+  NamingRequestPayload,
+  NamingCandidate,
+  NamingResult,
+} from './naming.js';
+

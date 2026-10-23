@@ -361,22 +361,23 @@ export const SettingsModal: React.FC = () => {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
             transition={{ type: 'spring', duration: 0.22, bounce: 0.15 }}
-            className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col h-[650px]"
+            className="bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col h-[650px]"
           >
             {/* 顶栏与 Tab 切换器 */}
-            <div className="px-6 py-3.5 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center shrink-0 bg-gray-50/50 dark:bg-gray-800/30">
+            <div className="px-6 py-3.5 border-b border-zinc-100 dark:border-zinc-800 flex justify-between items-center shrink-0 bg-zinc-50/50 dark:bg-zinc-800/30">
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 shadow-xs">
                   {activeTab === 'models' && <Key className="w-4 h-4" />}
                   {activeTab === 'typography' && <Type className="w-4 h-4" />}
                 </div>
                 <div>
-                  <h2 className="text-sm font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
                     {activeTab === 'models' && <span>模型与 API 密钥设置</span>}
                     {activeTab === 'typography' && <span>文本排版与阅读偏好</span>}
                   </h2>
-                  <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                    {activeTab === 'models' && '自备 API Key 直连官方端点，密钥仅保存在系统钥匙串中'}
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {activeTab === 'models' &&
+                      '稿件文件在本机。使用云端模型时，这次发送的正文和设定会离开电脑；只有本地模型不离开这台电脑。密钥保存在系统钥匙串里。'}
                     {activeTab === 'typography' && '定制字号、行距、中文字体与护眼纸张底色'}
                   </p>
                 </div>
@@ -412,7 +413,7 @@ export const SettingsModal: React.FC = () => {
 
               <button
                 onClick={() => setIsSettingsOpen(false)}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1.5 rounded-xl transition hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
+                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1.5 rounded-xl transition hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -423,11 +424,11 @@ export const SettingsModal: React.FC = () => {
             ================================================================ */}
             {activeTab === 'models' && (
               <>
-                <div className="flex-1 min-h-0 flex divide-x divide-gray-100 dark:divide-gray-800">
+                <div className="flex-1 min-h-0 flex divide-x divide-zinc-100 dark:divide-zinc-800">
                   {/* 左侧服务商导航 */}
-                  <div className="w-64 shrink-0 p-3.5 bg-gray-50/70 dark:bg-gray-900/50 overflow-y-auto space-y-4 text-xs">
+                  <div className="w-64 shrink-0 p-3.5 bg-zinc-50/70 dark:bg-zinc-900/50 overflow-y-auto space-y-4 text-xs">
                     <div>
-                      <div className="px-2 pb-1.5 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                      <div className="px-2 pb-1.5 text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
                         主流官方直连
                       </div>
                       <div className="space-y-1">
@@ -442,12 +443,12 @@ export const SettingsModal: React.FC = () => {
                               onClick={() => handleProviderSelect(key)}
                               className={`w-full px-3 py-2.5 rounded-2xl text-left transition flex items-center justify-between group cursor-pointer ${
                                 isSelected
-                                  ? 'bg-white dark:bg-gray-800 text-sky-600 dark:text-sky-400 font-bold shadow-xs border border-sky-200 dark:border-sky-800/80 ring-1 ring-sky-500/20'
-                                  : 'text-gray-700 dark:text-gray-300 hover:bg-white/60 dark:hover:bg-gray-800/50'
+                                  ? 'bg-white dark:bg-zinc-800 text-[#5671CB] dark:text-[#9cb1f7] font-bold shadow-xs border border-[#5671CB]/30 dark:border-[#5671CB]/40 ring-1 ring-[#5671CB]/20'
+                                  : 'text-zinc-700 dark:text-zinc-300 hover:bg-white/60 dark:hover:bg-zinc-800/50'
                               }`}
                             >
                               <div className="flex items-center gap-2 truncate">
-                                <Cpu className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-sky-500' : 'text-gray-400'}`} />
+                                <Cpu className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[#5671CB]' : 'text-zinc-400'}`} />
                                 <span className="truncate">{meta.label}</span>
                               </div>
                               {has ? (
@@ -456,7 +457,7 @@ export const SettingsModal: React.FC = () => {
                                   <span>就绪</span>
                                 </span>
                               ) : (
-                                <span className="text-[10px] text-gray-400 shrink-0">未配置</span>
+                                <span className="text-[10px] text-zinc-400 shrink-0">未配置</span>
                               )}
                             </button>
                           );
@@ -465,7 +466,7 @@ export const SettingsModal: React.FC = () => {
                     </div>
 
                     <div>
-                      <div className="px-2 pb-1.5 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                      <div className="px-2 pb-1.5 text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
                         中继与自定义网关
                       </div>
                       <div className="space-y-1">
@@ -480,12 +481,12 @@ export const SettingsModal: React.FC = () => {
                               onClick={() => handleProviderSelect(key)}
                               className={`w-full px-3 py-2.5 rounded-2xl text-left transition flex items-center justify-between group cursor-pointer ${
                                 isSelected
-                                  ? 'bg-white dark:bg-gray-800 text-sky-600 dark:text-sky-400 font-bold shadow-xs border border-sky-200 dark:border-sky-800/80 ring-1 ring-sky-500/20'
-                                  : 'text-gray-700 dark:text-gray-300 hover:bg-white/60 dark:hover:bg-gray-800/50'
+                                  ? 'bg-white dark:bg-zinc-800 text-[#5671CB] dark:text-[#9cb1f7] font-bold shadow-xs border border-[#5671CB]/30 dark:border-[#5671CB]/40 ring-1 ring-[#5671CB]/20'
+                                  : 'text-zinc-700 dark:text-zinc-300 hover:bg-white/60 dark:hover:bg-zinc-800/50'
                               }`}
                             >
                               <div className="flex items-center gap-2 truncate">
-                                <Server className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-sky-500' : 'text-gray-400'}`} />
+                                <Server className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[#5671CB]' : 'text-zinc-400'}`} />
                                 <span className="truncate">{meta.label}</span>
                               </div>
                               {has ? (
@@ -494,7 +495,7 @@ export const SettingsModal: React.FC = () => {
                                   <span>就绪</span>
                                 </span>
                               ) : (
-                                <span className="text-[10px] text-gray-400 shrink-0">未配置</span>
+                                <span className="text-[10px] text-zinc-400 shrink-0">未配置</span>
                               )}
                             </button>
                           );
@@ -504,18 +505,18 @@ export const SettingsModal: React.FC = () => {
                   </div>
 
                   {/* 右侧核心参数表单 */}
-                  <div className="flex-1 p-6 overflow-y-auto space-y-5 bg-white dark:bg-gray-900">
+                  <div className="flex-1 p-6 overflow-y-auto space-y-5 bg-white dark:bg-[#18181B]">
                     <div className="flex items-start justify-between">
                       <div>
                         <div className="flex items-center gap-2">
-                          <h3 className="text-base font-bold text-gray-900 dark:text-gray-100">
+                          <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
                             {currentMeta.label}
                           </h3>
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 font-medium border border-sky-200 dark:border-sky-800">
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#5671CB]/10 dark:bg-[#5671CB]/20 text-[#5671CB] dark:text-[#9cb1f7] font-medium border border-[#5671CB]/30 dark:border-[#5671CB]/40">
                             {currentMeta.badge}
                           </span>
                         </div>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
                           {currentMeta.desc}
                         </p>
                       </div>
@@ -523,7 +524,7 @@ export const SettingsModal: React.FC = () => {
 
                     {/* API Key 输入框 */}
                     <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 flex items-center justify-between">
+                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 flex items-center justify-between">
                         <span>API 访问凭据 (Key)</span>
                         {providers.find((item) => item.provider === selectedProvider)?.hasKey && (
                           <span className="text-[10px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
@@ -541,12 +542,12 @@ export const SettingsModal: React.FC = () => {
                               ? '•••••••••••••••••••••••• (已配置，填写将覆盖)'
                               : 'sk-...'
                           }
-                          className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl outline-none focus:ring-2 focus:ring-sky-500 text-xs font-mono pr-10"
+                          className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-2xl outline-none focus:ring-2 focus:ring-[#5671CB] text-xs font-mono pr-10"
                         />
                         <button
                           type="button"
                           onClick={() => setShowKeyPassword(!showKeyPassword)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
                         >
                           {showKeyPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
@@ -556,25 +557,25 @@ export const SettingsModal: React.FC = () => {
                     {/* 默认模型选择 */}
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                           默认使用模型 (Model ID)
                         </label>
                         <div className="flex items-center gap-2 text-xs">
                           <button
                             type="button"
                             onClick={() => setIsCustomModel(!isCustomModel)}
-                            className="text-sky-600 dark:text-sky-400 hover:underline text-[11px] font-medium"
+                            className="text-[#5671CB] dark:text-[#9cb1f7] hover:underline text-[11px] font-medium cursor-pointer"
                           >
                             {isCustomModel ? '选择官方预设' : '手动输入模型名'}
                           </button>
-                          <span className="text-gray-300 dark:text-gray-600">|</span>
+                          <span className="text-zinc-300 dark:text-zinc-600">|</span>
                           <button
                             type="button"
                             onClick={handleSyncRemoteModels}
                             disabled={isSyncing}
-                            className="text-gray-500 hover:text-sky-600 dark:hover:text-sky-400 text-[11px] flex items-center gap-1 font-medium disabled:opacity-50"
+                            className="text-zinc-500 hover:text-[#5671CB] dark:hover:text-[#9cb1f7] text-[11px] flex items-center gap-1 font-medium disabled:opacity-50 cursor-pointer"
                           >
-                            <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin text-sky-500' : ''}`} />
+                            <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin text-[#5671CB]' : ''}`} />
                             <span>同步最新</span>
                           </button>
                         </div>
@@ -586,13 +587,13 @@ export const SettingsModal: React.FC = () => {
                           value={customModelText}
                           onChange={(e) => setCustomModelText(e.target.value)}
                           placeholder="例如 deepseek-ai/DeepSeek-V3"
-                          className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl outline-none focus:ring-2 focus:ring-sky-500 text-xs font-mono"
+                          className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-2xl outline-none focus:ring-2 focus:ring-[#5671CB] text-xs font-mono"
                         />
                       ) : (
                         <select
                           value={selectedModel}
                           onChange={(e) => setSelectedModel(e.target.value)}
-                          className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl outline-none focus:ring-2 focus:ring-sky-500 text-xs font-medium cursor-pointer"
+                          className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-2xl outline-none focus:ring-2 focus:ring-[#5671CB] text-xs font-medium cursor-pointer"
                         >
                           {models.map((m) => (
                             <option key={m.id} value={m.id}>
@@ -604,11 +605,11 @@ export const SettingsModal: React.FC = () => {
                     </div>
 
                     {/* 高级端点设置 */}
-                    <div className="border-t border-gray-100 dark:border-gray-800 pt-3">
+                    <div className="border-t border-zinc-100 dark:border-zinc-800 pt-3">
                       <button
                         type="button"
                         onClick={() => setIsAdvancedExpanded(!isAdvancedExpanded)}
-                        className="flex items-center gap-1 text-xs font-semibold text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 cursor-pointer"
+                        className="flex items-center gap-1 text-xs font-semibold text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
                       >
                         <ChevronRight className={`w-3.5 h-3.5 transition-transform ${isAdvancedExpanded ? 'rotate-90' : ''}`} />
                         <span>高级网络端点 (Base URL)</span>
@@ -624,7 +625,7 @@ export const SettingsModal: React.FC = () => {
                               setTestResult(null);
                             }}
                             placeholder={currentMeta.defaultUrlPlaceholder}
-                            className="w-full px-3 py-1.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-1 focus:ring-sky-500 font-mono text-[11px]"
+                            className="w-full px-3 py-1.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl outline-none focus:ring-1 focus:ring-[#5671CB] font-mono text-[11px]"
                           />
                         </div>
                       )}
@@ -646,7 +647,7 @@ export const SettingsModal: React.FC = () => {
                           )}
                           <span>{isTesting ? '正在探测连通性...' : '⚡ 测试连接'}</span>
                         </button>
-                        <span className="text-[10.5px] text-gray-400">
+                        <span className="text-[10.5px] text-zinc-400">
                           即时向端点发送轻量探针，无需先保存即可验证
                         </span>
                       </div>
@@ -686,15 +687,15 @@ export const SettingsModal: React.FC = () => {
                 </div>
 
                 {/* 底栏 */}
-                <div className="px-6 py-3 bg-gray-50/80 dark:bg-gray-800/40 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between shrink-0">
-                  <div className="text-[11px] text-gray-400 flex items-center gap-1.5">
+                <div className="px-6 py-3 bg-zinc-50/80 dark:bg-zinc-800/40 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between shrink-0">
+                  <div className="text-[11px] text-zinc-400 flex items-center gap-1.5">
                     <Shield className="w-3.5 h-3.5 text-emerald-500" />
                     <span>密钥受操作系统级安全硬件隔离，任何情况下绝不上载第三方</span>
                   </div>
                   <button
                     type="button"
                     onClick={handleSaveConfig}
-                    className="btn-studio-primary px-5 py-1.5 text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer"
+                    className="btn-primary px-5 py-1.5 text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer"
                   >
                     <Lock className="w-3.5 h-3.5" />
                     <span>保存当前服务商配置</span>
@@ -708,7 +709,7 @@ export const SettingsModal: React.FC = () => {
             ================================================================ */}
             {activeTab === 'typography' && (
               <>
-                <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-white dark:bg-gray-900 text-xs">
+                <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-white dark:bg-[#18181B] text-xs">
                   {/* 字体选择 */}
                   <div>
                     <label className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 mb-2 flex items-center gap-1.5">
@@ -832,7 +833,7 @@ export const SettingsModal: React.FC = () => {
                             onClick={() => setPaperTheme(t.id)}
                             className={`h-14 rounded-2xl flex flex-col items-center justify-center p-2 border transition cursor-pointer relative ${
                               isSelected
-                                ? 'ring-2 ring-[#5671CB] ring-offset-2 dark:ring-offset-gray-900 shadow-sm'
+                                ? 'ring-2 ring-[#5671CB] ring-offset-2 dark:ring-offset-zinc-900 shadow-sm'
                                 : 'hover:opacity-90'
                             }`}
                             style={{
@@ -881,15 +882,15 @@ export const SettingsModal: React.FC = () => {
                 </div>
 
                 {/* 排版常驻底栏 */}
-                <div className="px-6 py-3 bg-gray-50/80 dark:bg-gray-800/40 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between shrink-0">
-                  <div className="text-[11px] text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
+                <div className="px-6 py-3 bg-zinc-50/80 dark:bg-zinc-800/40 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between shrink-0">
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
                     <span>排版与阅读护眼偏好修改即时生效并持久化</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setIsSettingsOpen(false)}
-                    className="btn-studio-primary px-5 py-1.5 text-xs font-semibold rounded-xl cursor-pointer"
+                    className="btn-primary px-5 py-1.5 text-xs font-semibold rounded-xl cursor-pointer"
                   >
                     完成
                   </button>

@@ -10,6 +10,8 @@ interface EditorState {
   isSaving: boolean;
   isLoading: boolean;
   lastSavedAt: string | null;
+  saveError: string | null;
+  focusSnippet: string | null;
   totalWordCount: number;
   todayWordCount: number;
   dailyTarget: number;
@@ -19,7 +21,8 @@ interface EditorState {
   insertTextToEditor: (text: string) => void;
 
   loadBlocks: (projectId: string, nodeId: string) => Promise<void>;
-  saveBlocks: (projectId: string, nodeId: string, blocks: ContentBlock[]) => Promise<void>;
+  saveBlocks: (projectId: string, nodeId: string, blocks: ContentBlock[]) => Promise<boolean>;
+  requestFocusSnippet: (snippet: string) => void;
   setBlocks: (blocks: ContentBlock[]) => void;
   setDailyTarget: (target: number) => void;
 }
@@ -73,6 +76,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   isSaving: false,
   isLoading: false,
   lastSavedAt: null,
+  saveError: null,
+  focusSnippet: null,
   totalWordCount: 0,
   todayWordCount: getTodayWordCount(),
   dailyTarget: getInitialDailyTarget(),
@@ -85,6 +90,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       handler(text);
     }
   },
+  requestFocusSnippet: (snippet) => set({ focusSnippet: snippet }),
 
   loadBlocks: async (projectId: string, nodeId: string) => {
     set({ isLoading: true });
@@ -101,7 +107,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   saveBlocks: async (projectId: string, nodeId: string, blocks: ContentBlock[]) => {
-    set({ isSaving: true });
+    set({ isSaving: true, saveError: null });
     try {
       const res = await window.api.content.saveBlocks(projectId, nodeId, blocks);
       if (res.success) {
@@ -119,11 +125,17 @@ export const useEditorStore = create<EditorState>((set, get) => ({
           blocks,
           totalWordCount: res.totalWordCount,
           todayWordCount: updatedToday,
-          lastSavedAt: new Date().toLocaleTimeString(),
+          lastSavedAt: new Date().toISOString(),
+          saveError: null,
         });
+        return true;
       }
+      set({ saveError: '尚未写入磁盘' });
+      return false;
     } catch (err) {
       console.error('Failed to save blocks:', err);
+      set({ saveError: '尚未写入磁盘' });
+      return false;
     } finally {
       set({ isSaving: false });
     }

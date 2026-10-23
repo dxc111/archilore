@@ -147,6 +147,28 @@ export function initializeSchema(db: Database.Database): void {
     );
 
     -- ============================================
+    -- 场景与地理空间表 (Locations)
+    -- ============================================
+    CREATE TABLE IF NOT EXISTS locations (
+      id TEXT PRIMARY KEY,
+      project_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      scope TEXT NOT NULL DEFAULT 'project',
+      name TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'location',
+      summary TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      visual_anchor_prompt TEXT NOT NULL DEFAULT '',
+      factions TEXT NOT NULL DEFAULT '[]',
+      rules TEXT NOT NULL DEFAULT '[]',
+      first_appearance_node_id TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+      FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+    );
+
+    -- ============================================
     -- 角色关系表
     -- ============================================
     CREATE TABLE IF NOT EXISTS relationships (
@@ -237,6 +259,21 @@ export function initializeSchema(db: Database.Database): void {
       FOREIGN KEY (planted_node_id) REFERENCES outline_nodes(id) ON DELETE SET NULL,
       FOREIGN KEY (expected_node_id) REFERENCES outline_nodes(id) ON DELETE SET NULL,
       FOREIGN KEY (resolved_node_id) REFERENCES outline_nodes(id) ON DELETE SET NULL
+    );
+
+    -- ============================================
+    -- 章内待确认称呼（一行记录，升级后才成为人物档案）
+    -- ============================================
+    CREATE TABLE IF NOT EXISTS pending_mentions (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      node_id TEXT,
+      name TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
     );
 
     -- ============================================
@@ -415,6 +452,9 @@ export function initializeSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_characters_project ON characters(project_id);
     CREATE INDEX IF NOT EXISTS idx_characters_workspace ON characters(workspace_id);
     CREATE INDEX IF NOT EXISTS idx_characters_scope ON characters(scope);
+    CREATE INDEX IF NOT EXISTS idx_locations_project ON locations(project_id);
+    CREATE INDEX IF NOT EXISTS idx_locations_workspace ON locations(workspace_id);
+    CREATE INDEX IF NOT EXISTS idx_locations_scope ON locations(scope);
     CREATE INDEX IF NOT EXISTS idx_relationships_source ON relationships(source_id);
     CREATE INDEX IF NOT EXISTS idx_relationships_target ON relationships(target_id);
     CREATE INDEX IF NOT EXISTS idx_outline_project ON outline_nodes(project_id);

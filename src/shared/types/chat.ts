@@ -2,6 +2,8 @@
 // Archilore — 共享类型：会话历史、DAG 消息树与实体提议
 // ============================================================================
 
+import type { AxiomCategory } from './project.js';
+
 export type ChatRole = 'user' | 'assistant' | 'system' | 'tool';
 
 export type ChatSessionType = 'cowrite' | 'brainstorm' | 'audit' | 'chat';
@@ -70,6 +72,29 @@ export interface CharacterProposalResult {
     id: string;
     name: string;
     matchType: 'exact_name' | 'alias' | 'fuzzy';
+  };
+  isNew: boolean;
+}
+
+/**
+ * 世界观公理与法则草案结构
+ */
+export interface AxiomProposalPayload {
+  title: string;
+  content: string;
+  category: AxiomCategory;
+  scope?: 'universe' | 'project';
+}
+
+/**
+ * 公理消歧与草案结果
+ */
+export interface AxiomProposalResult {
+  proposal: AxiomProposalPayload;
+  existingMatch?: {
+    id: string;
+    title: string;
+    matchType: 'exact_title' | 'fuzzy';
   };
   isNew: boolean;
 }

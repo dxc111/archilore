@@ -5,6 +5,7 @@
 
 import { readFileSync, statSync } from 'fs';
 import { basename } from 'path';
+import { extractArchiveCandidates } from '../../shared/manuscript-rules.js';
 import type {
   TxtAnalysisResult,
   ParsedVolumePreview,
@@ -274,6 +275,10 @@ export function analyzeTxtFile(filePath: string): TxtAnalysisResult {
   const suggestedTitle = rawFileName.replace(/\.(txt|text|md|markdown)$/i, '').trim() || '未命名导入作品';
 
   const { preamble, volumes, totalWordCount, totalChapters } = parseTxtContent(text);
+  const sample = volumes
+    .flatMap((volume) => volume.chapters.map((chapter) => chapter.content))
+    .join('\n')
+    .slice(0, 80000);
 
   return {
     filePath,
@@ -286,5 +291,6 @@ export function analyzeTxtFile(filePath: string): TxtAnalysisResult {
     totalChapters,
     totalVolumes: volumes.length,
     volumes,
+    candidates: extractArchiveCandidates(sample),
   };
 }

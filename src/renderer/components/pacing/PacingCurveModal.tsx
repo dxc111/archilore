@@ -281,11 +281,11 @@ export const PacingCurveModal: React.FC = () => {
                   onClick={() => toggleCurve('hook')}
                   className={`px-2 py-0.5 rounded-full border transition flex items-center gap-1.5 ${
                     visibleCurves.hook
-                      ? 'border-sky-400 bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 font-semibold'
-                      : 'border-gray-200 dark:border-gray-700 text-gray-400 opacity-60'
+                      ? 'border-[#5671CB] bg-[#5671CB]/10 dark:bg-[#5671CB]/20 text-[#5671CB] dark:text-[#9cb1f7] font-semibold'
+                      : 'border-zinc-200 dark:border-zinc-700 text-zinc-400 opacity-60'
                   }`}
                 >
-                  <span className="w-2 h-2 rounded-full bg-sky-500" />
+                  <span className="w-2 h-2 rounded-full bg-[#5671CB]" />
                   <span>章末留钩 (Hook)</span>
                 </button>
               </div>
@@ -548,14 +548,14 @@ export const PacingCurveModal: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="p-2.5 rounded-xl bg-sky-50/50 dark:bg-sky-950/20 border border-sky-100 dark:border-sky-900/40">
-                  <div className="flex justify-between text-[11px] font-semibold text-sky-700 dark:text-sky-300 mb-1">
+                <div className="p-2.5 rounded-xl bg-[#5671CB]/5 dark:bg-[#5671CB]/15 border border-[#5671CB]/20 dark:border-[#5671CB]/30">
+                  <div className="flex justify-between text-[11px] font-semibold text-[#5671CB] dark:text-[#9cb1f7] mb-1">
                     <span>章末留钩 (Hook)</span>
                     <span>{selectedChapterMetric.hook}</span>
                   </div>
-                  <div className="h-1.5 w-full bg-sky-100 dark:bg-sky-900/60 rounded-full overflow-hidden">
+                  <div className="h-1.5 w-full bg-[#5671CB]/20 dark:bg-[#5671CB]/30 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-sky-500 rounded-full transition-all"
+                      className="h-full bg-[#5671CB] rounded-full transition-all"
                       style={{ width: `${selectedChapterMetric.hook}%` }}
                     />
                   </div>

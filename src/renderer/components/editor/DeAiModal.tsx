@@ -21,7 +21,10 @@ import {
 } from 'lucide-react';
 import { useDeAiStore } from '../../stores/de-ai.store';
 import { useToastStore } from '../../stores/toast.store';
+import { useProjectStore } from '../../stores/project.store';
+import { useWorkspaceStore } from '../../stores/workspace.store';
 import type { DeAiPolishStyle } from '@shared/types/index.js';
+import { bookPov, povMismatchNote } from '@shared/manuscript-rules';
 
 const STYLE_OPTIONS: Array<{
   id: DeAiPolishStyle;
@@ -67,6 +70,17 @@ export const DeAiModal: React.FC = () => {
   } = useDeAiStore();
 
   const { showToast } = useToastStore();
+  const currentProject = useProjectStore((state) => state.currentProject);
+  const workspaces = useWorkspaceStore((state) => state.workspaces);
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const workspace = workspaces.find(
+    (item) => item.id === (currentProject?.workspaceId || activeWorkspaceId)
+  );
+  const pov = bookPov(
+    currentProject?.settings?.writingStyle?.pov,
+    workspace?.settings?.writingStyle?.pov
+  );
+  const povNote = rewriteResult ? povMismatchNote(rewriteResult.polishedText, pov) : null;
   const [copied, setCopied] = useState(false);
 
   // 打开弹窗后自动触发一次快速润色
@@ -256,6 +270,11 @@ export const DeAiModal: React.FC = () => {
               )}
             </div>
 
+            {povNote && (
+              <div className="mt-3 text-[11px] text-amber-700 dark:text-amber-300">
+                {povNote}
+              </div>
+            )}
             {/* 修改要点总结 */}
             {rewriteResult && rewriteResult.changesSummary.length > 0 && (
               <div className="mt-3 p-2.5 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-900/40 text-[11px] space-y-1">
@@ -276,7 +295,7 @@ export const DeAiModal: React.FC = () => {
         {/* 底部操作工具栏 */}
         <div className="px-6 py-3.5 border-t border-zinc-200/80 dark:border-[#3F3F3F] bg-white dark:bg-[#141517] flex items-center justify-between">
           <div className="text-xs text-zinc-400 dark:text-zinc-500">
-            采纳后将自动替换编辑器中所选中的原文片段
+            放弃后原段落不变。插入后才会进入正文。
           </div>
 
           <div className="flex items-center gap-2">
@@ -284,7 +303,7 @@ export const DeAiModal: React.FC = () => {
               onClick={closeModal}
               className="px-4 py-2 text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-[#1c1d21] rounded-xl transition font-medium cursor-pointer"
             >
-              取消
+              放弃
             </button>
             <button
               onClick={applyAndClose}
@@ -292,7 +311,7 @@ export const DeAiModal: React.FC = () => {
               className="px-5 py-2 btn-primary text-xs rounded-xl font-bold flex items-center gap-1.5 shadow-xs transition disabled:opacity-50 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>采纳并替换正文</span>
+              <span>插入修订</span>
             </button>
           </div>
         </div>

@@ -12,6 +12,18 @@ import { exportToTxt } from '../export/txt.js';
 import { exportToEpub } from '../export/epub.js';
 import { analyzeTxtFile } from '../importers/txt-parser.js';
 import { importTxtProject } from '../importers/txt-importer.js';
+import { commitConfirmedDraft } from '../agent/wizard-commit.js';
+import {
+  dismissPendingMention,
+  listPendingMentions,
+  notePendingMention,
+  syncPendingMentions,
+} from '../manuscript/mentions.js';
+import {
+  describeHookRecovery,
+  type WizardDraftShape,
+  type WizardSelection,
+} from '../../shared/manuscript-rules.js';
 import {
   saveApiKey,
   getApiKey,
@@ -35,10 +47,13 @@ import {
   createAuditTool,
   executeAuditSetting,
   streamChatSession,
+  streamResumeChatSession,
+  abortChatSession,
 } from '../agent/pi-agent.js';
 import {
   createChatSession,
   getChatSession,
+  updateChatSession,
   listChatSessions,
   deleteChatSession,
   getActivePathMessages,
@@ -46,7 +61,14 @@ import {
   switchActiveBranch,
   pruneToolResults,
 } from '../agent/chat-session.js';
-import { acceptCharacterProposal } from '../agent/tools/proposal-tool.js';
+import { acceptCharacterProposal, acceptLocationProposal } from '../agent/tools/proposal-tool.js';
+import {
+  executeGenerateCharacter,
+  executeGenerateLocation,
+  executeGenerateAxiom,
+  executeExtractEntities,
+} from '../agent/tools/entity-generator.js';
+import { executeGenerateNames } from '../agent/tools/naming-engine.js';
 import { metabolizeChatSession } from '../agent/memory/metabolism.js';
 import {
   getVaultPath,
@@ -64,6 +86,8 @@ import type {
   Project,
   Axiom,
   Character,
+  Location,
+  LocationProposalPayload,
   OutlineNode,
   ContentBlock,
   CreateHookInput,
@@ -72,6 +96,7 @@ import type {
   GenerateChapterTitlesInput,
   CharacterProposalPayload,
   ImportTxtOptions,
+  NamingRequestPayload,
 } from '@shared/types/index.js';
 
 export function registerIpcHandlers(): void {
@@ -1000,6 +1025,187 @@ export function registerIpcHandlers(): void {
     }));
   });
 
+  // ==========================================================================
+  // 场景与地理空间 (Locations)
+  // ==========================================================================
+
+  ipcMain.handle(IPC_CHANNELS.LOCATION_LIST, async (_, projectId: string) => {
+    const project = await drizzleDb.query.projects.findFirst({
+      where: eq(schema.projects.id, projectId),
+      columns: { workspaceId: true },
+    });
+    const wsId = project?.workspaceId || 'default';
+
+    const rows = await drizzleDb
+      .select()
+      .from(schema.locations)
+      .where(
+        or(
+          eq(schema.locations.projectId, projectId),
+          and(eq(schema.locations.workspaceId, wsId), eq(schema.locations.scope, 'universe'))
+        )
+      )
+      .orderBy(
+        sql`CASE WHEN ${schema.locations.scope} = 'universe' THEN 0 ELSE 1 END`,
+        asc(schema.locations.createdAt)
+      );
+
+    return rows.map((r) => ({
+      ...r,
+      factions: JSON.parse(r.factions || '[]'),
+      rules: JSON.parse(r.rules || '[]'),
+    }));
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.LOCATION_CREATE,
+    async (_, data: Partial<Location> & { workspaceId?: string; scope?: string }) => {
+      const id = data.id || `loc_${uuidv4()}`;
+      const projectId = data.projectId || null;
+      let workspaceId = data.workspaceId;
+      if (!workspaceId && projectId) {
+        const p = await drizzleDb.query.projects.findFirst({
+          where: eq(schema.projects.id, projectId),
+        });
+        workspaceId = p?.workspaceId || 'default';
+      }
+      const scope = data.scope || (projectId ? 'project' : 'universe');
+      const name = data.name || '新场景地点';
+      const type = data.type || 'location';
+      const summary = data.summary || '';
+      const description = data.description || '';
+      const visualAnchorPrompt = data.visualAnchorPrompt || '';
+      const factions = JSON.stringify(data.factions || []);
+      const rules = JSON.stringify(data.rules || []);
+      const now = new Date().toISOString();
+
+      await drizzleDb.insert(schema.locations).values({
+        id,
+        projectId,
+        workspaceId: workspaceId || 'default',
+        scope,
+        name,
+        type,
+        summary,
+        description,
+        visualAnchorPrompt,
+        factions,
+        rules,
+        firstAppearanceNodeId: data.firstAppearanceNodeId || null,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      // 同步到 L1 知识图谱实体表
+      if (projectId) {
+        await drizzleDb
+          .insert(schema.knowledgeEntities)
+          .values({
+            id: `ke_${id}`,
+            projectId,
+            type: 'location',
+            name,
+            summary,
+            firstAppearanceNodeId: data.firstAppearanceNodeId || null,
+          })
+          .onConflictDoUpdate({
+            target: schema.knowledgeEntities.id,
+            set: { name, summary },
+          });
+      }
+
+      const row = await drizzleDb.query.locations.findFirst({
+        where: eq(schema.locations.id, id),
+      });
+
+      return row
+        ? {
+            ...row,
+            factions: JSON.parse(row.factions || '[]'),
+            rules: JSON.parse(row.rules || '[]'),
+          }
+        : null;
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.LOCATION_UPDATE,
+    async (_, data: Partial<Location> & { id: string }) => {
+      const { id, ...fields } = data;
+      const now = new Date().toISOString();
+      const updateValues: Record<string, any> = { updatedAt: now };
+
+      if (fields.name !== undefined) updateValues.name = fields.name;
+      if (fields.type !== undefined) updateValues.type = fields.type;
+      if (fields.summary !== undefined) updateValues.summary = fields.summary;
+      if (fields.description !== undefined) updateValues.description = fields.description;
+      if (fields.visualAnchorPrompt !== undefined)
+        updateValues.visualAnchorPrompt = fields.visualAnchorPrompt;
+      if (fields.factions !== undefined) updateValues.factions = JSON.stringify(fields.factions);
+      if (fields.rules !== undefined) updateValues.rules = JSON.stringify(fields.rules);
+      if (fields.scope !== undefined) updateValues.scope = fields.scope;
+      if (fields.firstAppearanceNodeId !== undefined)
+        updateValues.firstAppearanceNodeId = fields.firstAppearanceNodeId;
+
+      await drizzleDb
+        .update(schema.locations)
+        .set(updateValues)
+        .where(eq(schema.locations.id, id));
+
+      if (fields.name !== undefined || fields.summary !== undefined) {
+        await drizzleDb
+          .update(schema.knowledgeEntities)
+          .set({
+            ...(fields.name !== undefined ? { name: fields.name } : {}),
+            ...(fields.summary !== undefined ? { summary: fields.summary } : {}),
+          })
+          .where(eq(schema.knowledgeEntities.id, `ke_${id}`));
+      }
+
+      const row = await drizzleDb.query.locations.findFirst({
+        where: eq(schema.locations.id, id),
+      });
+
+      return row
+        ? {
+            ...row,
+            factions: JSON.parse(row.factions || '[]'),
+            rules: JSON.parse(row.rules || '[]'),
+          }
+        : null;
+    }
+  );
+
+  ipcMain.handle(IPC_CHANNELS.LOCATION_DELETE, async (_, id: string) => {
+    await drizzleDb.delete(schema.locations).where(eq(schema.locations.id, id));
+    await drizzleDb.delete(schema.knowledgeEntities).where(eq(schema.knowledgeEntities.id, `ke_${id}`));
+    return { success: true };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.LOCATION_TOGGLE_SCOPE, async (_, id: string) => {
+    const item = await drizzleDb.query.locations.findFirst({
+      where: eq(schema.locations.id, id),
+    });
+    if (!item) throw new Error('场景地点未找到');
+    const newScope = item.scope === 'universe' ? 'project' : 'universe';
+    await drizzleDb
+      .update(schema.locations)
+      .set({ scope: newScope, updatedAt: new Date().toISOString() })
+      .where(eq(schema.locations.id, id));
+
+    const row = await drizzleDb.query.locations.findFirst({
+      where: eq(schema.locations.id, id),
+    });
+
+    return row
+      ? {
+          ...row,
+          factions: JSON.parse(row.factions || '[]'),
+          rules: JSON.parse(row.rules || '[]'),
+        }
+      : null;
+  });
+
   // ---- 角色关系与知识图谱关系查询 ----
   ipcMain.handle(IPC_CHANNELS.RELATIONSHIP_LIST, async (_, projectId: string) => {
     // 1. 查询角色关系表 (relationships)
@@ -1182,6 +1388,16 @@ export function registerIpcHandlers(): void {
     ) => {
       const res = saveBlocks(projectId, nodeId, blocks);
       if (res.success) {
+        const plain = blocks
+          .map((block) =>
+            typeof block.content === 'string' ? block.content.replace(/<[^>]+>/g, ' ') : ''
+          )
+          .join('\n');
+        try {
+          syncPendingMentions(projectId, nodeId, plain);
+        } catch (err) {
+          console.error('Failed to note pending mentions:', err);
+        }
         drizzleDb
           .update(schema.outlineNodes)
           .set({
@@ -1200,175 +1416,38 @@ export function registerIpcHandlers(): void {
   // ==========================================================================
 
   /**
-   * 创作向导：一句话脑洞 → 自动拆解并入库项目、公理、角色、大纲树
+   * 一句话起草只返回待确认草稿。作者勾选后才写入作品。
    */
   ipcMain.handle(
     IPC_CHANNELS.AGENT_WIZARD,
     async (
       _,
-      {
-        prompt,
-        provider,
-        modelId,
-        workspaceId,
-      }: { prompt: string; provider?: string; modelId?: string; workspaceId?: string }
+      payload: {
+        prompt?: string;
+        provider?: string;
+        modelId?: string;
+        workspaceId?: string;
+        template?: string;
+        draft?: WizardDraftShape;
+        selection?: WizardSelection;
+      }
     ) => {
-      const targetProvider = provider || 'zai-coding-cn';
-      const wizardData = await executeStoryWizard(prompt, targetProvider, modelId);
-      const projectId = uuidv4();
-      const targetWorkspaceId = workspaceId || 'default';
-      const now = new Date().toISOString();
+      if (payload.draft && payload.selection) {
+        return commitConfirmedDraft({
+          draft: payload.draft,
+          selection: payload.selection,
+          workspaceId: payload.workspaceId,
+          template: payload.template,
+        });
+      }
 
-      // 1. 创建项目（持久化绑定的默认服务商与模型）
-      const settings = JSON.stringify({
-        llmProvider: targetProvider,
-        llmModel: modelId || '',
-      });
-
-      drizzleDb
-        .insert(schema.projects)
-        .values({
-          id: projectId,
-          workspaceId: targetWorkspaceId,
-          name: wizardData.projectName,
-          description: prompt,
-          template: 'novel',
-          settings,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
-
-      // 2. 插入世界观公理
-      wizardData.axioms.forEach((ax, idx) => {
-        const axId = uuidv4();
-        drizzleDb
-          .insert(schema.axioms)
-          .values({
-            id: axId,
-            projectId,
-            title: ax.title,
-            content: ax.content,
-            category: ax.category,
-            enabled: 1,
-            sortOrder: idx,
-            createdAt: now,
-          })
-          .run();
-      });
-
-      // 3. 插入主角卡片
-      const charId = uuidv4();
-      const p = wizardData.protagonist;
-      drizzleDb
-        .insert(schema.characters)
-        .values({
-          id: charId,
-          projectId,
-          name: p.name,
-          aliases: JSON.stringify(p.aliases || []),
-          role: 'protagonist',
-          summary: p.summary || '',
-          appearance: p.appearance || '',
-          visualAnchorPrompt: p.visualAnchorPrompt || '',
-          personality: JSON.stringify(p.personality || []),
-          backstory: p.backstory || '',
-          motivation: p.motivation || '',
-          abilities: JSON.stringify(p.abilities || []),
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
-
-      // 4. 插入知识图谱实体
-      drizzleDb
-        .insert(schema.knowledgeEntities)
-        .values({
-          id: charId,
-          projectId,
-          type: 'character',
-          name: p.name,
-          summary: p.summary || '',
-        })
-        .run();
-
-      // 5. 插入卷与前三章
-      const volumeId = uuidv4();
-      drizzleDb
-        .insert(schema.outlineNodes)
-        .values({
-          id: volumeId,
-          projectId,
-          parentId: null,
-          title: wizardData.outline.volumeTitle,
-          level: 'volume',
-          sortOrder: 0,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
-
-      wizardData.outline.chapters.forEach((chap, idx) => {
-        const chapterId = uuidv4();
-        drizzleDb
-          .insert(schema.outlineNodes)
-          .values({
-            id: chapterId,
-            projectId,
-            parentId: volumeId,
-            title: chap.title,
-            level: 'chapter',
-            sortOrder: idx,
-            synopsis: chap.synopsis,
-            createdAt: now,
-            updatedAt: now,
-          })
-          .run();
-
-        // 默认关联主角到各章
-        drizzleDb
-          .insert(schema.nodeCharacters)
-          .values({
-            nodeId: chapterId,
-            characterId: charId,
-          })
-          .run();
-
-        // 初始化正文 Block
-        const initialBlocks: ContentBlock[] = [
-          {
-            id: uuidv4(),
-            nodeId: chapterId,
-            type: 'heading',
-            content: chap.title,
-            order: 0,
-            wordCount: chap.title.length,
-            hash: '',
-            mentionedCharacterIds: [charId],
-            updatedAt: now,
-          },
-          {
-            id: uuidv4(),
-            nodeId: chapterId,
-            type: 'paragraph',
-            content: `【本章大纲】${chap.synopsis}`,
-            order: 1,
-            wordCount: chap.synopsis.length,
-            hash: '',
-            mentionedCharacterIds: [],
-            updatedAt: now,
-          },
-        ];
-        saveBlocks(projectId, chapterId, initialBlocks);
-      });
-
-      return {
-        projectId,
-        projectName: wizardData.projectName,
-        protagonistName: p.name,
-      };
+      const prompt = payload.prompt?.trim();
+      if (!prompt) throw new Error('请先写下要起草的那句话');
+      const draft = await executeStoryWizard(prompt, payload.provider || 'zai-coding-cn', payload.modelId);
+      return { draft };
     }
   );
+
 
   /**
    * 伴写续写：支持打字机式实时流式推送到渲染进程
@@ -1448,10 +1527,71 @@ export function registerIpcHandlers(): void {
   );
 
   /**
-   * 中断 Agent 生成
+   * 智能构想全新人物
    */
-  ipcMain.handle(IPC_CHANNELS.AGENT_CANCEL, async () => {
-    return { success: true };
+  ipcMain.handle(
+    IPC_CHANNELS.AGENT_GENERATE_CHARACTER,
+    async (_, input: { projectId: string; prompt?: string; provider?: string; modelId?: string }) => {
+      return executeGenerateCharacter(input);
+    }
+  );
+
+  /**
+   * 智能构想全新场景与空间
+   */
+  ipcMain.handle(
+    IPC_CHANNELS.AGENT_GENERATE_LOCATION,
+    async (_, input: { projectId: string; prompt?: string; provider?: string; modelId?: string }) => {
+      return executeGenerateLocation(input);
+    }
+  );
+
+  /**
+   * 智能构想世界设定与公理法则
+   */
+  ipcMain.handle(
+    IPC_CHANNELS.AGENT_GENERATE_AXIOM,
+    async (
+      _,
+      input: {
+        projectId: string;
+        prompt?: string;
+        category?: any;
+        scope?: any;
+        provider?: string;
+        modelId?: string;
+      }
+    ) => {
+      return executeGenerateAxiom(input);
+    }
+  );
+
+  /**
+   * 从正文深度提取人物与场景实体
+   */
+  ipcMain.handle(
+    IPC_CHANNELS.AGENT_EXTRACT_ENTITIES,
+    async (_, input: { projectId: string; text: string; provider?: string; modelId?: string }) => {
+      return executeExtractEntities(input);
+    }
+  );
+
+  /**
+   * 宇宙万物灵感起名工坊
+   */
+  ipcMain.handle(
+    IPC_CHANNELS.AGENT_GENERATE_NAMES,
+    async (_, payload: NamingRequestPayload) => {
+      return executeGenerateNames(payload);
+    }
+  );
+
+  /**
+   * 中断 Agent 生成 / 取消当前推演
+   */
+  ipcMain.handle(IPC_CHANNELS.AGENT_CANCEL, async (_, sessionId?: string) => {
+    const success = abortChatSession(sessionId);
+    return { success };
   });
 
   // ==========================================================================
@@ -1478,6 +1618,19 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.CHAT_SESSION_GET, async (_, sessionId: string) => {
     return getChatSession(sessionId);
   });
+
+  ipcMain.handle(
+    IPC_CHANNELS.CHAT_SESSION_UPDATE,
+    async (
+      _,
+      {
+        sessionId,
+        data,
+      }: { sessionId: string; data: { title?: string; contextSummary?: string; nodeId?: string | null } }
+    ) => {
+      return updateChatSession(sessionId, data);
+    }
+  );
 
   ipcMain.handle(IPC_CHANNELS.CHAT_SESSION_DELETE, async (_, sessionId: string) => {
     return deleteChatSession(sessionId);
@@ -1536,6 +1689,43 @@ export function registerIpcHandlers(): void {
   );
 
   ipcMain.handle(
+    IPC_CHANNELS.CHAT_ABORT,
+    async (_, sessionId?: string) => {
+      const success = abortChatSession(sessionId);
+      return { success };
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.CHAT_RESUME,
+    async (
+      event: IpcMainInvokeEvent,
+      {
+        sessionId,
+        messageId,
+        projectId,
+        activeNodeId,
+        provider,
+        modelId,
+      }: {
+        sessionId: string;
+        messageId: string;
+        projectId: string;
+        activeNodeId?: string;
+        provider?: string;
+        modelId?: string;
+      }
+    ) => {
+      return streamResumeChatSession(
+        { sessionId, messageId, projectId, activeNodeId, provider, modelId },
+        (chunk) => {
+          event.sender.send(IPC_CHANNELS.CHAT_STREAM, { sessionId, chunk });
+        }
+      );
+    }
+  );
+
+  ipcMain.handle(
     IPC_CHANNELS.CHAT_ACCEPT_CHARACTER_PROPOSAL,
     async (
       _,
@@ -1550,6 +1740,24 @@ export function registerIpcHandlers(): void {
       }
     ) => {
       return acceptCharacterProposal(projectId, proposal, workspaceId);
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.CHAT_ACCEPT_LOCATION_PROPOSAL,
+    async (
+      _,
+      {
+        projectId,
+        proposal,
+        workspaceId,
+      }: {
+        projectId: string;
+        proposal: LocationProposalPayload;
+        workspaceId?: string;
+      }
+    ) => {
+      return acceptLocationProposal(projectId, proposal, workspaceId);
     }
   );
 
@@ -1644,21 +1852,17 @@ export function registerIpcHandlers(): void {
 
       const dormantChaptersCount = maxOrder > lastMentionedOrder ? maxOrder - lastMentionedOrder : 0;
 
-      let effectiveStatus = h.status as string;
-      if (effectiveStatus !== 'resolved' && effectiveStatus !== 'abandoned') {
-        const expectedOrder = h.expectedNodeId ? nodeOrderMap.get(h.expectedNodeId) : undefined;
-        if (expectedOrder !== undefined && maxOrder > expectedOrder) {
-          effectiveStatus = 'overdue';
-        } else if (h.importance === 'vital' && dormantChaptersCount >= 20) {
-          effectiveStatus = 'overdue';
-        }
-      }
+      const recovery = describeHookRecovery({
+        status: h.status,
+        expectedNodeId: h.expectedNodeId,
+      });
 
       return {
         ...h,
         category: h.category as any,
         importance: h.importance as any,
-        status: effectiveStatus as any,
+        status: recovery.status as any,
+        recoveryLabel: recovery.label,
         plantedNodeTitle: h.plantedNodeId ? nodeTitleMap.get(h.plantedNodeId) || null : null,
         expectedNodeTitle: h.expectedNodeId ? nodeTitleMap.get(h.expectedNodeId) || null : null,
         resolvedNodeTitle: h.resolvedNodeId ? nodeTitleMap.get(h.resolvedNodeId) || null : null,
@@ -1712,6 +1916,26 @@ export function registerIpcHandlers(): void {
     await drizzleDb.delete(schema.plotHooks).where(eq(schema.plotHooks.id, id));
     return { success: true };
   });
+
+  ipcMain.handle(IPC_CHANNELS.MENTION_LIST, async (_, projectId: string) => {
+    return listPendingMentions(projectId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.MENTION_DISMISS, async (_, id: string) => {
+    dismissPendingMention(id);
+    return { success: true };
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.MENTION_NOTE,
+    async (
+      _,
+      { projectId, nodeId, name }: { projectId: string; nodeId?: string | null; name: string }
+    ) => {
+      const row = notePendingMention(projectId, nodeId || null, name, '作者记下的一行称呼');
+      return { success: Boolean(row), mention: row };
+    }
+  );
 
   ipcMain.handle(
     IPC_CHANNELS.HOOK_ADD_BREADCRUMB,

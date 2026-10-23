@@ -152,24 +152,24 @@ export const WorkspaceModal: React.FC = () => {
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 8 }}
         transition={{ duration: 0.15 }}
-        className="w-full max-w-xl bg-white dark:bg-gray-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-800 overflow-hidden flex flex-col max-h-[85vh] select-none text-gray-800 dark:text-gray-100"
+        className="w-full max-w-xl bg-white dark:bg-[#18181B] rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden flex flex-col max-h-[85vh] select-none text-zinc-800 dark:text-zinc-100"
       >
         {/* 弹窗头部 */}
-        <div className="p-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between bg-gray-50/50 dark:bg-gray-800/40">
+        <div className="p-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-800/40">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-zinc-900 dark:bg-zinc-100 flex items-center justify-center text-white dark:text-zinc-900 shadow-xs">
               <Globe className="w-4 h-4" />
             </div>
             <div>
               <h3 className="font-bold text-sm">IP 宇宙 / 创世工作区管理</h3>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                按世界观母体划分创作空间，公理与人物独立自洽
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                按世界观母体划分创作空间，设定法则与人物档案独立自洽
               </p>
             </div>
           </div>
           <button
             onClick={() => setIsWorkspaceModalOpen(false)}
-            className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+            className="p-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -185,24 +185,24 @@ export const WorkspaceModal: React.FC = () => {
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
                 onSubmit={handleCreate}
-                className="p-3.5 bg-sky-50/60 dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-800/60 rounded-2xl space-y-3 overflow-hidden shadow-xs"
+                className="p-3.5 bg-[#5671CB]/5 dark:bg-[#5671CB]/10 border border-[#5671CB]/20 dark:border-[#5671CB]/30 rounded-2xl space-y-3 overflow-hidden shadow-xs"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-xs text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
+                  <span className="font-bold text-xs text-[#5671CB] dark:text-[#9cb1f7] flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>拓展全新世界观母体</span>
                   </span>
                   <button
                     type="button"
                     onClick={() => setIsCreating(false)}
-                    className="text-[11px] text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                    className="text-[11px] text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
                   >
                     取消
                   </button>
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">
+                  <label className="block text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mb-1">
                     IP 宇宙名称 *
                   </label>
                   <input
@@ -211,27 +211,27 @@ export const WorkspaceModal: React.FC = () => {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="如：大苍仙途 · 修仙宇宙、赛博纪元 2088、蒸汽朋克航海志"
-                    className="w-full px-3 py-1.5 text-xs bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-1 focus:ring-sky-500"
+                    className="w-full px-3 py-1.5 text-xs bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-700 rounded-xl outline-none focus:ring-1 focus:ring-[#5671CB]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">
-                    世界观核心基调与公理纲领
+                  <label className="block text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mb-1">
+                    世界观核心基调与设定法则
                   </label>
                   <textarea
                     rows={2}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="描述该宇宙不可动摇的物理定律、力量天花板或叙事母题..."
-                    className="w-full px-3 py-1.5 text-xs bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-1 focus:ring-sky-500 resize-none"
+                    className="w-full px-3 py-1.5 text-xs bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-700 rounded-xl outline-none focus:ring-1 focus:ring-[#5671CB] resize-none"
                   />
                 </div>
 
                 {/* 颜色与徽章 */}
                 <div className="flex items-center justify-between gap-4 pt-1">
                   <div>
-                    <label className="block text-[10px] font-semibold text-gray-500 mb-1">
+                    <label className="block text-[10px] font-semibold text-zinc-500 mb-1">
                       宇宙主题色
                     </label>
                     <div className="flex items-center gap-1.5">
@@ -240,9 +240,9 @@ export const WorkspaceModal: React.FC = () => {
                           key={c.value}
                           type="button"
                           onClick={() => setColor(c.value)}
-                          className={`w-5 h-5 rounded-full ${c.bg} transition flex items-center justify-center ${
+                          className={`w-5 h-5 rounded-full ${c.bg} transition flex items-center justify-center cursor-pointer ${
                             color === c.value
-                              ? 'ring-2 ring-offset-2 ring-sky-500 scale-110'
+                              ? 'ring-2 ring-offset-2 ring-[#5671CB] scale-110'
                               : 'opacity-80 hover:opacity-100'
                           }`}
                         >
@@ -255,7 +255,7 @@ export const WorkspaceModal: React.FC = () => {
                   <div className="flex items-end">
                     <button
                       type="submit"
-                      className="btn-studio-primary px-4 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition cursor-pointer"
+                      className="btn-primary px-4 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition cursor-pointer"
                     >
                       立项开辟
                     </button>
@@ -291,17 +291,17 @@ export const WorkspaceModal: React.FC = () => {
                       key={ws.id}
                       onSubmit={(e) => handleSaveEdit(ws.id, e)}
                       onClick={(e) => e.stopPropagation()}
-                      className="p-3.5 bg-sky-50/70 dark:bg-sky-950/40 border border-sky-400 dark:border-sky-600 rounded-2xl space-y-2.5 shadow-sm animate-in fade-in"
+                      className="p-3.5 bg-[#5671CB]/5 dark:bg-[#5671CB]/10 border border-[#5671CB]/40 dark:border-[#5671CB]/50 rounded-2xl space-y-2.5 shadow-sm animate-in fade-in"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-semibold text-xs text-sky-800 dark:text-sky-300 flex items-center gap-1.5">
+                        <span className="font-semibold text-xs text-[#5671CB] dark:text-[#9cb1f7] flex items-center gap-1.5">
                           <Pencil className="w-3.5 h-3.5" />
                           <span>编辑宇宙信息 {ws.isDefault && <span className="text-[10px] text-zinc-500 font-normal">(主创世母体)</span>}</span>
                         </span>
                         <button
                           type="button"
                           onClick={handleCancelEdit}
-                          className="text-xs text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                          className="text-xs text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
                         >
                           取消
                         </button>
@@ -314,18 +314,18 @@ export const WorkspaceModal: React.FC = () => {
                           required
                           value={editName}
                           onChange={(e) => setEditName(e.target.value)}
-                          className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none focus:ring-1 focus:ring-sky-500"
+                          className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none focus:ring-1 focus:ring-[#5671CB]"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-[10px] font-semibold text-zinc-500 mb-1">世界观核心基调与设定</label>
+                        <label className="block text-[10px] font-semibold text-zinc-500 mb-1">世界观核心基调与设定法则</label>
                         <textarea
                           rows={2}
                           value={editDescription}
                           onChange={(e) => setEditDescription(e.target.value)}
                           placeholder="描述该宇宙不可动摇的物理定律或叙事母题..."
-                          className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none focus:ring-1 focus:ring-sky-500 resize-none"
+                          className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none focus:ring-1 focus:ring-[#5671CB] resize-none"
                         />
                       </div>
 
@@ -336,9 +336,9 @@ export const WorkspaceModal: React.FC = () => {
                               key={c.value}
                               type="button"
                               onClick={() => setEditColor(c.value)}
-                              className={`w-4 h-4 rounded-full ${c.bg} transition flex items-center justify-center ${
+                              className={`w-4 h-4 rounded-full ${c.bg} transition flex items-center justify-center cursor-pointer ${
                                 editColor === c.value
-                                  ? 'ring-2 ring-offset-1 ring-sky-500 scale-110'
+                                  ? 'ring-2 ring-offset-1 ring-[#5671CB] scale-110'
                                   : 'opacity-80 hover:opacity-100'
                               }`}
                             >
@@ -357,7 +357,7 @@ export const WorkspaceModal: React.FC = () => {
                           </button>
                           <button
                             type="submit"
-                            className="btn-studio-primary px-3 py-1 text-xs font-semibold rounded-lg shadow-xs cursor-pointer"
+                            className="btn-primary px-3 py-1 text-xs font-semibold rounded-lg shadow-xs cursor-pointer"
                           >
                             保存修改
                           </button>
@@ -373,34 +373,34 @@ export const WorkspaceModal: React.FC = () => {
                     onClick={() => handleSelect(ws.id)}
                     className={`p-3 rounded-2xl border transition cursor-pointer flex items-center justify-between group ${
                       isActive
-                        ? 'bg-sky-50/80 dark:bg-sky-950/60 border-sky-400 dark:border-sky-600 shadow-2xs'
-                        : 'bg-gray-50/50 dark:bg-gray-800/40 border-gray-200/80 dark:border-gray-700/60 hover:bg-gray-100/70 dark:hover:bg-gray-800/80'
+                        ? 'bg-[#5671CB]/8 dark:bg-[#5671CB]/15 border-[#5671CB]/50 dark:border-[#5671CB]/60 shadow-2xs'
+                        : 'bg-zinc-50/50 dark:bg-zinc-800/40 border-zinc-200/80 dark:border-zinc-700/60 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/80'
                     }`}
                   >
                     <div className="flex items-center gap-3 truncate min-w-0">
                       <div
                         className="w-8 h-8 rounded-xl flex items-center justify-center text-white shrink-0 shadow-2xs font-bold text-xs"
-                        style={{ backgroundColor: ws.color || '#0ea5e9' }}
+                        style={{ backgroundColor: ws.color || '#5671CB' }}
                       >
                         <Globe className="w-4 h-4" />
                       </div>
                       <div className="truncate">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-xs text-gray-900 dark:text-gray-100 truncate">
+                          <span className="font-bold text-xs text-zinc-900 dark:text-zinc-100 truncate">
                             {ws.name}
                           </span>
                           {ws.isDefault && (
-                            <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
+                            <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">
                               主母体
                             </span>
                           )}
                           {isActive && (
-                            <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-sky-500 text-white font-semibold">
+                            <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-[#5671CB] text-white font-semibold">
                               当前工作区
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate mt-0.5">
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
                           {ws.description || '暂无世界观设定描述'}
                         </p>
                       </div>
@@ -479,7 +479,7 @@ export const WorkspaceModal: React.FC = () => {
                           />
                         </div>
                       )}
-                      {isActive && <Check className="w-4 h-4 text-sky-600 dark:text-sky-400" />}
+                      {isActive && <Check className="w-4 h-4 text-[#5671CB] dark:text-[#9cb1f7]" />}
                     </div>
                   </div>
                 );
@@ -488,17 +488,17 @@ export const WorkspaceModal: React.FC = () => {
           </div>
 
           {/* 本地物理 Vault 磁盘目录与透明化同步 */}
-          <div className="p-3.5 bg-gray-50/80 dark:bg-gray-800/60 rounded-2xl border border-gray-200/80 dark:border-gray-700/60 space-y-2.5">
+          <div className="p-3.5 bg-zinc-50/80 dark:bg-zinc-800/60 rounded-2xl border border-zinc-200/80 dark:border-zinc-700/60 space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
-                <FolderSync className="w-3.5 h-3.5 text-sky-500" />
+              <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
+                <FolderSync className="w-3.5 h-3.5 text-[#5671CB]" />
                 <span>当前宇宙物理 Vault 目录 (Local-First 存储)</span>
               </span>
               <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
                 透明文件 · 兼容 Git/网盘
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2 p-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl font-mono text-[11px] text-gray-600 dark:text-gray-300">
+            <div className="flex items-center justify-between gap-2 p-2 bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-700 rounded-xl font-mono text-[11px] text-zinc-600 dark:text-zinc-300">
               <span className="truncate flex-1 select-all">{vaultPathState || '计算路径中...'}</span>
               <button
                 type="button"
@@ -506,7 +506,7 @@ export const WorkspaceModal: React.FC = () => {
                   const newPath = await setVaultPath(activeWorkspaceId);
                   if (newPath) setVaultPathState(newPath);
                 }}
-                className="text-sky-600 dark:text-sky-400 hover:underline font-sans text-xs shrink-0 cursor-pointer"
+                className="text-[#5671CB] dark:text-[#9cb1f7] hover:underline font-sans text-xs shrink-0 cursor-pointer"
               >
                 更换目录
               </button>
@@ -515,15 +515,15 @@ export const WorkspaceModal: React.FC = () => {
               <button
                 type="button"
                 onClick={() => revealVault(activeWorkspaceId)}
-                className="px-2.5 py-1 text-xs border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg text-gray-700 dark:text-gray-300 font-medium flex items-center gap-1 transition cursor-pointer"
+                className="px-2.5 py-1 text-xs border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg text-zinc-700 dark:text-zinc-300 font-medium flex items-center gap-1 transition cursor-pointer"
               >
-                <ExternalLink className="w-3 h-3 text-gray-400" />
+                <ExternalLink className="w-3 h-3 text-zinc-400" />
                 <span>在访达中打开</span>
               </button>
               <button
                 type="button"
                 onClick={() => syncVault(activeWorkspaceId)}
-                className="btn-studio-primary px-3 py-1.5 text-xs rounded-lg font-medium flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                className="btn-primary px-3 py-1.5 text-xs rounded-lg font-medium flex items-center gap-1.5 shadow-xs transition cursor-pointer"
               >
                 <HardDriveDownload className="w-3 h-3" />
                 <span>全量镜像同步至磁盘</span>
@@ -533,11 +533,11 @@ export const WorkspaceModal: React.FC = () => {
         </div>
 
         {/* 弹窗底部提示 */}
-        <div className="p-3 border-t border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/50 text-[11px] text-gray-400 flex items-center justify-between">
-          <span>提示：不同宇宙的世界观公理与角色相互隔离，杜绝 AI 幻想串味。</span>
+        <div className="p-3 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 text-[11px] text-zinc-400 flex items-center justify-between">
+          <span>提示：不同宇宙的世界观法则与人物相互隔离，杜绝设定交叉串味。</span>
           <button
             onClick={() => setIsWorkspaceModalOpen(false)}
-            className="px-3 py-1 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 rounded-lg font-medium text-gray-700 dark:text-gray-200 transition"
+            className="px-3 py-1 bg-zinc-200 dark:bg-zinc-700 hover:bg-zinc-300 dark:hover:bg-zinc-600 rounded-lg font-medium text-zinc-700 dark:text-zinc-200 transition cursor-pointer"
           >
             完成
           </button>
