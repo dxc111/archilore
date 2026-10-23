@@ -62,7 +62,6 @@ export type {
   EpubExportOptions,
   PrintPdfExportOptions,
   FdxExportOptions,
-  LatexExportOptions,
   ExportStatus,
 } from './export.js';
 

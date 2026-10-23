@@ -219,7 +219,7 @@ export const WelcomeHub: React.FC = () => {
             <span>筑界 (Archilore)</span>
           </h1>
           <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-lg mx-auto leading-normal">
-            专为小说与故事创作者打造的沉浸式工作台。理清人物与情节大纲，让灵感随笔流淌。
+            专为虚拟写作打造的沉浸式工作台。写小说、剧本和世界观，理清人物与情节。
           </p>
           <div className="pt-0.5">
             <button

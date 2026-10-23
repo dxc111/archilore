@@ -52,7 +52,7 @@ const GENRE_OPTIONS: GenreOption[] = [
     name: '短篇故事',
     badge: '轻量创作',
     icon: FileText,
-    description: '扁平章节结构，无须繁琐分卷，适合单篇故事、随笔与短篇微小说',
+    description: '扁平章节结构，无须繁琐分卷，适合短篇故事与微小说',
     defaultPlaceholder: '例如：暴雨将至、咖啡馆的陌生人...',
   },
 ];

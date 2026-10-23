@@ -1,5 +1,7 @@
 # Archilore (筑界) — 开发计划与进度追踪
 
+> 产品完成标准以 [docs/PROJECT-SPEC.md](docs/PROJECT-SPEC.md) 为准。本页是工程排期，不单独构成需求。剧本、印刷、跑团、配音和加密同步未完成，不表示当前版本失败。
+
 ## V1.0 MVP — 匠人工坊 (The Artisan's Sanctuary)
 Estimated: 4 weeks
 
@@ -48,8 +50,7 @@ Estimated: 4 weeks
 ## V2.0 出版引擎 (The Publishing Engine)
 Estimated: 6 weeks
 
-- [ ] Typst WASM 印刷级 PDF 排版（出血位 + CMYK + 装订边距）
-- [ ] LaTeX 学术投稿包导出（IEEE/ACM 模板）
+- [ ] Typst WASM 印刷级 PDF 排版（出血位 + CMYK + 装订边距），只服务小说与设定集
 - [ ] 互动小说导出格式
 - [ ] 物理 Vault 保管库协同（Git 追踪 + 目录挂载）
 - [ ] Kokoro TTS ONNX 对白配音引擎

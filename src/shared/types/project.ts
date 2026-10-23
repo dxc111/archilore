@@ -57,9 +57,8 @@ export type ProjectTemplate =
   | 'novel'           // 长篇小说
   | 'short-story'     // 短篇小说
   | 'screenplay'      // 影视剧本
-  | 'academic'        // 学术论文
   | 'interactive'     // 互动小说
-  | 'custom';         // 自定义
+  | 'custom';         // 自定义虚构体裁
 
 /**
  * L0 绝对公理 — 不可逾越的世界观规则。
@@ -130,7 +129,7 @@ export interface ProjectSettings {
 
 export interface ExportDefaults {
   /** 默认导出格式 */
-  format: 'epub' | 'txt' | 'pdf' | 'fdx' | 'latex';
+  format: 'epub' | 'txt' | 'pdf' | 'fdx';
   /** 纸张尺寸 (印刷 PDF) */
   paperSize: 'a4' | 'a5' | 'b5' | '6x9' | 'custom';
   /** 是否包含出血位 */

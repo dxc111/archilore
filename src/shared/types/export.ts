@@ -30,7 +30,6 @@ export type ExportFormat =
   | 'pdf-print'      // Typst 印刷级 PDF
   | 'pdf-screen'     // 屏幕阅读 PDF
   | 'fdx'            // Final Draft 剧本
-  | 'latex'          // LaTeX 学术包
   | 'html'           // HTML
   | 'docx';          // Word 文档
 
@@ -48,8 +47,7 @@ export interface ExportScope {
 export type ExportOptions =
   | EpubExportOptions
   | PrintPdfExportOptions
-  | FdxExportOptions
-  | LatexExportOptions;
+  | FdxExportOptions;
 
 // ---- EPUB ----
 export interface EpubExportOptions {
@@ -96,19 +94,6 @@ export interface FdxExportOptions {
   writtenBy: string;
   /** 是否包含分镜注释 */
   includeStoryboardNotes: boolean;
-}
-
-// ---- LaTeX 学术包 ----
-export interface LatexExportOptions {
-  format: 'latex';
-  /** 期刊/会议模板 */
-  template: 'ieee' | 'acm' | 'springer' | 'custom';
-  /** 是否打包 .bib 文件 */
-  includeBib: boolean;
-  /** 是否打包矢量图 */
-  includeVectorGraphics: boolean;
-  /** 自定义宏包路径 */
-  customTemplatePath?: string;
 }
 
 export type ExportStatus =

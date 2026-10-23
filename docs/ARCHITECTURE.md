@@ -82,11 +82,12 @@ Archilore 的 AI 微内核基于开源 **[Pi Agent Harness](https://github.com/e
 
 | 格式 | 引擎 | 产物 |
 |:---|:---|:---|
-| EPUB | epub-gen / Pandoc | 标准电子书 (.epub) |
-| 印刷 PDF | Typst WASM | 出血位 + CMYK + 装订边距 (.pdf) |
-| 剧本 | screenplay-tools | Final Draft (.fdx) |
-| 学术 | LaTeX 模板 | IEEE/ACM 投稿包 (.tex + .bib) |
+| EPUB | epub-gen / Pandoc | 虚构作品电子书 (.epub) |
+| 印刷 PDF | Typst WASM | 小说与设定集的出血位 + CMYK + 装订边距 (.pdf) |
+| 剧本 | screenplay-tools | 影视与短剧 Final Draft (.fdx) |
 | 纯文本 | 内置 | UTF-8 文本 (.txt) |
+
+导出只服务虚拟写作。不提供学术论文、学位论文或 IEEE / ACM / Springer 投稿包。
 
 ## 4. 数据模型与持久化体系
 

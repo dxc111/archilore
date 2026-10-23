@@ -1,5 +1,7 @@
 # 🏛 Archilore (筑界) — 品牌战略与产品定位全景规划
 
+> 历史文档。2026-10-23 起，产品范围收束为虚拟写作；学术论文与 LaTeX 投稿包已移出。现行范围以 [PROJECT-SPEC.md](../PROJECT-SPEC.md) 为准。
+
 > **“筑世界之界，立虚构之规。”**  
 > *Architecting Worlds, Anchoring Lore.*
 
@@ -328,7 +330,7 @@ timeline
       : 情绪爽点雷达与祛 AI 味润色
       : 编剧与动漫分镜师破圈
     V2.0 万界宇宙 (The Omniverse Ecosystem)
-      : Typst 印刷级出版与 LaTeX 学术包
+      : Typst 印刷级出版（小说与设定集；学术投稿包已移出）
       : 开源世界观公理模板市场 (Axiom Packs)
       : 本地物理 Vault 协作与跨媒介 IP 孵化
       : 全球独立世界观架构师生态
