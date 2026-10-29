@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { OutlineNode } from '@shared/types/index.js';
+import { subtreeWordCount } from '@shared/outline-words';
 
 describe('大纲分卷与章节删除级联验证 (Outline Volume & Chapter Deletion Logic)', () => {
   // 模拟数据库表中的节点集合
@@ -218,7 +219,7 @@ describe('大纲分卷与章节删除级联验证 (Outline Volume & Chapter Dele
     expect(activeNode).toBeNull();
   });
 
-  it('分卷字数统计应为其名下子章节字数之和', () => {
+  it('分卷字数统计包含本卷正文和名下章节', () => {
     const volumeWithChapters: OutlineNode = {
       id: 'vol-1',
       projectId: 'proj-1',
@@ -243,12 +244,13 @@ describe('大纲分卷与章节删除级联验证 (Outline Volume & Chapter Dele
       updatedAt: '',
     };
 
-    const isVolume = volumeWithChapters.level === 'volume';
-    const displayWords = isVolume
-      ? (volumeWithChapters.children?.reduce((acc, c) => acc + (c.wordCount || 0), 0) || volumeWithChapters.wordCount || 0)
-      : (volumeWithChapters.wordCount || 0);
-
-    expect(displayWords).toBe(6000);
+    expect(subtreeWordCount(volumeWithChapters)).toBe(6000);
+    expect(
+      subtreeWordCount({
+        wordCount: 765,
+        children: [{ wordCount: 12 }, { wordCount: 0 }],
+      }),
+    ).toBe(777);
   });
 
   it('默认软删除到回收站：标记 deleted_at 且完整保留正文 blocks 磁盘文件，大纲树自动隐藏', () => {
