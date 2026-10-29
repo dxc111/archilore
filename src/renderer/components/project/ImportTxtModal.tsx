@@ -9,26 +9,14 @@ import {
   X,
   Upload,
   FileText,
-  BookOpen,
-  Layers,
   ArrowRight,
   Loader2,
-  CheckCircle2,
   AlertCircle,
-  FileCode,
-  Sparkles,
-  ChevronRight,
-  Hash,
-  RefreshCw,
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import { useWorkspaceStore } from '../../stores/workspace.store';
 import { showToast } from '../../stores/toast.store';
-import type {
-  TxtAnalysisResult,
-  ParsedChapterPreview,
-  ParsedVolumePreview,
-} from '@shared/types/import.js';
+import type { TxtAnalysisResult } from '@shared/types/import.js';
 
 export const ImportTxtModal: React.FC = () => {
   const {
@@ -49,13 +37,6 @@ export const ImportTxtModal: React.FC = () => {
   const [projectDescription, setProjectDescription] = useState('');
   const [targetWorkspaceId, setTargetWorkspaceId] = useState(activeWorkspaceId || 'default');
 
-  // 预览选中的章节
-  const [selectedChapter, setSelectedChapter] = useState<{
-    volumeIndex: number;
-    chapterIndex: number;
-    chapter: ParsedChapterPreview;
-  } | null>(null);
-
   const [isDragOver, setIsDragOver] = useState(false);
   const [selectedCandidateIds, setSelectedCandidateIds] = useState<string[]>([]);
 
@@ -70,17 +51,6 @@ export const ImportTxtModal: React.FC = () => {
       setProjectDescription(result.preamble.slice(0, 300));
       setSelectedCandidateIds([]);
       setTargetWorkspaceId(activeWorkspaceId || 'default');
-
-      // 默认选中第一个章节预览
-      if (result.volumes.length > 0 && result.volumes[0].chapters.length > 0) {
-        setSelectedChapter({
-          volumeIndex: 0,
-          chapterIndex: 0,
-          chapter: result.volumes[0].chapters[0],
-        });
-      } else {
-        setSelectedChapter(null);
-      }
     } catch (err) {
       console.error('Failed to parse file:', err);
       showToast(
@@ -102,7 +72,6 @@ export const ImportTxtModal: React.FC = () => {
       } else {
         setFilePath(null);
         setAnalysis(null);
-        setSelectedChapter(null);
       }
     }
   }, [isImportModalOpen, importInitialFilePath]);
@@ -180,7 +149,7 @@ export const ImportTxtModal: React.FC = () => {
           .map((item) => ({ title: item.name, content: item.detail })),
       });
 
-      showToast(`作品《${name}》导入成功，已加载到创作工作台！`, 'success');
+      showToast(`《${name}》已导入，正在打开第一章`, 'success');
       setIsImportModalOpen(false);
     } catch (err) {
       console.error('Import failed:', err);
@@ -234,7 +203,7 @@ export const ImportTxtModal: React.FC = () => {
                   )}
                 </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  智能分卷分章解析，纯净段落排版，无缝接入分层记忆与创作大纲
+                  按章节拆开，段落保持原样，接到这本书的大纲上
                 </p>
               </div>
             </div>
@@ -255,7 +224,7 @@ export const ImportTxtModal: React.FC = () => {
               <div className="py-20 flex flex-col items-center justify-center space-y-3">
                 <Loader2 className="w-8 h-8 animate-spin text-[#5671CB]" />
                 <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-                  正在探测文本编码并智能分卷分章...
+                  正在识别编码并拆分章节…
                 </p>
                 <p className="text-xs text-zinc-400">已载入文件，稍候即刻呈现目录大纲树</p>
               </div>
@@ -386,7 +355,7 @@ export const ImportTxtModal: React.FC = () => {
                     从书稿里看到的人物、地点和伏笔
                   </div>
                   <p className="text-[11px] text-zinc-400">
-                    全部不选再确认，作品里不会新增这些档案。
+                    这些先不入库。要登记的再勾上。
                   </p>
                   <div className="max-h-40 overflow-y-auto space-y-1">
                     {(analysis.candidates || []).length === 0 && (
@@ -414,100 +383,23 @@ export const ImportTxtModal: React.FC = () => {
                     ))}
                   </div>
                 </div>
-
-                {/* 左右分栏：左侧目录树，右侧正文预览 */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
-                    <span className="font-semibold">大纲目录与正文抽样预览</span>
-                    <button
-                      onClick={handlePickFile}
-                      className="text-[#5671CB] hover:underline flex items-center gap-1 text-[11px] cursor-pointer"
-                    >
-                      <RefreshCw className="w-3 h-3" />
-                      <span>更换文件</span>
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 h-72 border border-zinc-200/80 dark:border-zinc-800 rounded-xl overflow-hidden bg-white dark:bg-[#18181B]">
-                    {/* 左侧大纲列表 */}
-                    <div className="sm:col-span-5 border-r border-zinc-100 dark:border-zinc-800 overflow-y-auto p-2 space-y-2 text-xs">
-                      {analysis.volumes.map((vol, vIdx) => (
-                        <div key={vIdx} className="space-y-1">
-                          <div className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 px-2 py-1 bg-zinc-100/70 dark:bg-zinc-800/60 rounded-md flex items-center justify-between">
-                            <span className="truncate">{vol.title}</span>
-                            <span className="text-[10px] text-zinc-400 shrink-0 ml-1">
-                              {vol.chapters.length} 章
-                            </span>
-                          </div>
-                          <div className="space-y-0.5 pl-1.5">
-                            {vol.chapters.map((chap, cIdx) => {
-                              const isSelected =
-                                selectedChapter?.volumeIndex === vIdx &&
-                                selectedChapter?.chapterIndex === cIdx;
-                              return (
-                                <button
-                                  key={cIdx}
-                                  type="button"
-                                  onClick={() =>
-                                    setSelectedChapter({
-                                      volumeIndex: vIdx,
-                                      chapterIndex: cIdx,
-                                      chapter: chap,
-                                    })
-                                  }
-                                  className={`w-full text-left px-2 py-1.5 rounded-lg flex items-center justify-between cursor-pointer transition ${
-                                    isSelected
-                                      ? 'bg-[#5671CB]/10 text-[#5671CB] font-medium dark:text-[#8fa2eb]'
-                                      : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60'
-                                  }`}
-                                >
-                                  <span className="truncate mr-2">{chap.title}</span>
-                                  <span className="text-[10px] text-zinc-400 shrink-0">
-                                    {chap.wordCount} 字
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* 右侧正文预览 */}
-                    <div className="sm:col-span-7 p-3.5 overflow-y-auto bg-zinc-50/40 dark:bg-zinc-900/30 text-xs flex flex-col">
-                      {selectedChapter ? (
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between border-b border-zinc-200/60 dark:border-zinc-800 pb-2">
-                            <h4 className="font-semibold text-zinc-800 dark:text-zinc-200">
-                              {selectedChapter.chapter.title}
-                            </h4>
-                            <span className="text-[11px] text-zinc-400">
-                              约 {selectedChapter.chapter.wordCount} 字
-                            </span>
-                          </div>
-                          <div
-                            className="text-zinc-600 dark:text-zinc-300 leading-relaxed font-serif space-y-2 pr-1"
-                            dangerouslySetInnerHTML={{
-                              __html: selectedChapter.chapter.content,
-                            }}
-                          />
-                        </div>
-                      ) : (
-                        <div className="h-full flex items-center justify-center text-zinc-400">
-                          请在左侧选择章节预览正文
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
               </div>
             )}
           </div>
 
           {/* 底部操作按钮栏 */}
           <div className="px-6 py-3.5 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between shrink-0 bg-zinc-50/50 dark:bg-zinc-900/30">
-            <div className="text-xs text-zinc-400">
+            <div className="text-xs text-zinc-400 flex items-center gap-3 min-w-0">
               {filePath && <span className="truncate max-w-xs inline-block">{filePath}</span>}
+              {analysis && (
+                <button
+                  type="button"
+                  onClick={() => void handlePickFile()}
+                  className="text-[#5671CB] shrink-0 cursor-pointer"
+                >
+                  更换文件
+                </button>
+              )}
             </div>
 
             <div className="flex items-center gap-2.5">
@@ -529,11 +421,11 @@ export const ImportTxtModal: React.FC = () => {
                 {isImporting ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>正在导入全书...</span>
+                    <span>正在导入…</span>
                   </>
                 ) : (
                   <>
-                    <span>确认导入至工作台</span>
+                    <span>导入并打开第一章</span>
                     {analysis && (
                       <span className="opacity-90">({analysis.totalChapters} 章)</span>
                     )}
