@@ -4,7 +4,7 @@
 // ============================================================================
 
 import React, { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { createPortal } from 'react-dom';
 import {
   Type,
   AlignJustify,
@@ -27,6 +27,7 @@ import {
   type EditorMaxWidth,
 } from '../../stores/ui.store';
 import { Tooltip } from '../common/Tooltip';
+import { useAnchoredPopup } from '../common/useAnchoredPopup';
 
 interface TypographyPopoverProps {
   className?: string;
@@ -35,6 +36,8 @@ interface TypographyPopoverProps {
 export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className = '' }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const panelStyle = useAnchoredPopup(isOpen, containerRef, panelRef, { width: 320 });
 
   const {
     fontFamily,
@@ -61,9 +64,10 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
   useEffect(() => {
     if (!isOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
+      const target = e.target;
+      if (!(target instanceof Node)) return;
+      if (containerRef.current?.contains(target) || panelRef.current?.contains(target)) return;
+      setIsOpen(false);
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -105,10 +109,10 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
   ];
 
   const MAX_WIDTHS: Array<{ id: EditorMaxWidth; label: string; desc: string }> = [
-    { id: 'compact', label: '窄版 (740px)', desc: '视线聚焦' },
-    { id: 'standard', label: '标准 (880px)', desc: '黄金阅读' },
-    { id: 'wide', label: '宽版 (1100px)', desc: '充裕视野' },
-    { id: 'full', label: '全宽 (100%)', desc: '自适应铺满' },
+    { id: 'compact', label: '窄', desc: '一行约 65 字' },
+    { id: 'standard', label: '标准', desc: '一行约 72 字' },
+    { id: 'wide', label: '宽', desc: '一行约 80 字' },
+    { id: 'full', label: '停在 80 字', desc: '宽屏不再拉长' },
   ];
 
   return (
@@ -118,37 +122,36 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
         <button
           type="button"
           onClick={() => setIsOpen(!isOpen)}
-          className={`h-7 px-2.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition select-none cursor-pointer border ${
-            isOpen
-              ? 'bg-[#5671CB]/10 text-[#5671CB] dark:text-[#9cb1f7] border-[#5671CB]/30 dark:border-[#5671CB]/40 shadow-xs'
-              : 'text-zinc-700 dark:text-zinc-300 bg-zinc-100/80 dark:bg-zinc-800/80 hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 border-zinc-200/80 dark:border-zinc-700/80'
+          className={`btn-secondary h-7 px-2.5 text-[13px] flex items-center gap-1.5 select-none cursor-pointer ${
+            isOpen ? 'bg-[var(--fill-secondary)]' : ''
           }`}
           aria-expanded={isOpen}
           aria-haspopup="true"
         >
-          <Type className="w-3.5 h-3.5 text-[#5671CB] dark:text-[#9cb1f7] shrink-0" />
-          <span className="font-medium tracking-tight">排版</span>
-          <span className="text-[11px] text-zinc-400 font-mono hidden sm:inline">
+          <Type className="w-3.5 h-3.5 shrink-0" />
+          <span className="toolbar-slot is-type-label">排版</span>
+          <span className="toolbar-slot is-meta text-[11px] text-[var(--label-tertiary)] tabular-nums">
             {fontSize}px · {FONTS.find((f) => f.id === fontFamily)?.label || '宋体'}
           </span>
           <ChevronDown
-            className={`w-3 h-3 text-zinc-400 transition-transform duration-200 ${
-              isOpen ? 'rotate-180 text-[#5671CB]' : ''
+            className={`w-3 h-3 text-[var(--label-tertiary)] transition-transform duration-200 ${
+              isOpen ? 'rotate-180' : ''
             }`}
           />
         </button>
       </Tooltip>
 
-      {/* 排版浮窗卡片 */}
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: 6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4, scale: 0.98 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-            className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-80 max-w-[90vw] p-4 bg-white/95 dark:bg-[#16171a]/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-zinc-200/90 dark:border-zinc-800/90 z-50 text-xs text-zinc-700 dark:text-zinc-300 divide-y divide-zinc-100 dark:divide-zinc-800/70 space-y-3.5 select-none"
-          >
+      {/* 排版浮窗挂到页面根上，模糊才能采到正文，而不是停在工具栏容器里 */}
+      {isOpen &&
+        createPortal(
+            <div
+              ref={panelRef}
+              style={{
+                ...panelStyle,
+                visibility: typeof panelStyle.top === 'number' ? 'visible' : 'hidden',
+              }}
+              className="popover-panel p-4 text-[13px] text-[var(--label)] space-y-3.5 select-none"
+            >
             {/* 顶栏标题 */}
             <div className="flex items-center justify-between pb-1">
               <div className="flex items-center gap-1.5 font-semibold text-zinc-900 dark:text-zinc-100">
@@ -290,7 +293,7 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
                       className={`h-11 rounded-xl flex flex-col items-center justify-center p-1 border transition relative cursor-pointer ${
                         isSelected
                           ? 'ring-2 ring-[#5671CB] ring-offset-1 dark:ring-offset-[#16171a] shadow-xs'
-                          : 'hover:scale-102'
+                          : 'hover:brightness-95'
                       }`}
                       style={{
                         backgroundColor: t.bgHex,
@@ -360,16 +363,16 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
                       ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
                       : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800'
                   }`}
-                  title="段落聚焦模式淡化非当前编辑段落"
+                  title="淡化其他段落。段落很长时，只保留光标附近几行"
                 >
                   <Focus className="w-3 h-3" />
                   <span>单段聚焦</span>
                 </button>
               </div>
             </div>
-          </motion.div>
+            </div>,
+          document.body,
         )}
-      </AnimatePresence>
     </div>
   );
 };

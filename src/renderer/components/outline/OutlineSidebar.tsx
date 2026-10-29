@@ -15,17 +15,12 @@ import {
   Search,
   X,
   Folder,
-  FolderOpen,
   FileText,
   Plus,
   Trash2,
-  Key,
   Network,
-  Home,
   BookOpen,
   Globe,
-  Anchor,
-  TrendingUp,
   PenTool,
   Pencil,
   Layers,
@@ -33,6 +28,7 @@ import {
   MoreHorizontal,
   Settings,
   Upload,
+  Download,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useProjectStore } from '../../stores/project.store';
@@ -45,6 +41,7 @@ import { Tooltip } from '../common/Tooltip';
 import { ConfirmPopover } from '../common/ConfirmPopover';
 import { ChapterTitleModal } from '../editor/ChapterTitleModal';
 import type { OutlineNode } from '@shared/types/index.js';
+import { subtreeWordCount } from '@shared/outline-words';
 
 export const OutlineSidebar: React.FC = () => {
   const {
@@ -52,8 +49,8 @@ export const OutlineSidebar: React.FC = () => {
     projects,
     openProject,
     setIsWizardOpen,
-    setIsSettingsOpen,
     setIsBrandingModalOpen,
+    setIsExportModalOpen,
   } = useProjectStore();
   const {
     roots,
@@ -68,7 +65,7 @@ export const OutlineSidebar: React.FC = () => {
     moveToVolume,
   } = useOutlineStore();
   const { toggleLeftSidebar, setIsGraphModalOpen, openWritingStylePanel } = useUIStore();
-  const { getActiveWorkspace, setIsWorkspaceModalOpen, openWorkspaceModal } = useWorkspaceStore();
+  const { workspaces, getActiveWorkspace, setIsWorkspaceModalOpen, openWorkspaceModal } = useWorkspaceStore();
   const activeWorkspace = getActiveWorkspace();
 
   const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
@@ -123,6 +120,12 @@ export const OutlineSidebar: React.FC = () => {
     isVolume: boolean;
     childCount?: number;
     coords?: { x: number; y: number };
+  } | null>(null);
+  const [projectTrashTarget, setProjectTrashTarget] = useState<{
+    id: string;
+    name: string;
+    x: number;
+    y: number;
   } | null>(null);
 
   // 原生感右键上下文菜单（光标就近呼出操作，无需精准悬浮寻找 12px 微小图标）
@@ -214,42 +217,37 @@ export const OutlineSidebar: React.FC = () => {
 
   const filteredRoots = useMemo(() => filterNodes(roots), [roots, searchQuery]);
 
+  const outlineSize = useMemo(() => {
+    const walk = (nodes: OutlineNode[]): number =>
+      nodes.reduce((sum, node) => sum + 1 + walk(node.children ?? []), 0);
+    return walk(roots);
+  }, [roots]);
+
+  const activateOnKey = (nodeId: string) => (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    setActiveNodeId(nodeId);
+  };
+
   return (
-    <aside className="w-full h-full border-r border-[#d4d4d8] dark:border-[#3F3F3F]/60 bg-white dark:bg-[#0A0B0B] flex flex-col select-none shrink-0 transition-all duration-200">
+    <aside className="sidebar w-full h-full flex flex-col select-none shrink-0">
       {/* 顶栏：macOS 避让红绿灯按钮 (pt-10) + 筑界 Archilore 品牌标识 + 作品空间切换胶囊 */}
-      <div className="pt-10 pb-2.5 px-3 border-b border-[#e4e4e7] dark:border-[#3F3F3F]/50 relative z-30 bg-[#EFEFEF]/60 dark:bg-[#141517]/90 backdrop-blur-md">
+      <div className="pt-10 pb-1 px-3 relative z-30">
         {/* 顶部交通灯避让与窗口拖拽安全区 */}
         <div className="absolute top-0 left-0 right-0 h-8 app-drag-region pointer-events-auto" />
         {/* 第一层：筑界品牌标识 + 全局工具操作 */}
         <div className="relative flex items-center justify-between gap-1 mb-2.5">
           <button
+            type="button"
             onClick={() => useProjectStore.setState({ currentProject: null })}
-            className="flex items-center gap-2 app-drag-region select-none text-left cursor-pointer group hover:opacity-85 transition"
-            title="点击返回作品主页"
+            className="app-no-drag select-none text-left cursor-pointer text-[12px] text-zinc-400 dark:text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 rounded-sm"
+            title="回到书架"
           >
-            <div className="w-6 h-6 rounded-md bg-zinc-900 dark:bg-zinc-100 flex items-center justify-center text-white dark:text-zinc-900 shadow-xs shrink-0 font-serif font-bold text-xs">
-              筑
-            </div>
-            <div className="flex items-baseline gap-1">
-              <span className="font-semibold text-sm tracking-tight text-zinc-900 dark:text-zinc-100 font-sans">
-                筑界
-              </span>
-              <span className="text-xs text-zinc-400 font-serif">Archilore</span>
-            </div>
+            筑界
           </button>
 
           <div className="flex items-center gap-0.5 app-no-drag shrink-0">
-            {currentProject && (
-              <Tooltip content="返回作品主页" side="bottom">
-                <button
-                  onClick={() => useProjectStore.setState({ currentProject: null })}
-                  className="p-1.5 text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-md transition cursor-pointer"
-                  aria-label="返回作品主页"
-                >
-                  <Home className="w-3.5 h-3.5" />
-                </button>
-              </Tooltip>
-            )}
             {currentProject && (
               <Tooltip content="人物与故事世界观图谱" side="bottom">
                 <button
@@ -275,46 +273,27 @@ export const OutlineSidebar: React.FC = () => {
 
         {/* 第二层：统一宇宙与作品切换胶囊 (Unified Context Selector) */}
         <div ref={projectDropdownRef} className="relative app-no-drag">
-          <div className="flex items-center gap-1">
+          <div className="flex flex-col">
             <button
+              type="button"
               onClick={() => setIsProjectDropdownOpen(!isProjectDropdownOpen)}
-              className="flex-1 min-w-0 flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#141517] border border-zinc-200/90 dark:border-[#3F3F3F]/70 hover:border-[#5671CB]/60 dark:hover:border-[#5671CB]/60 shadow-2xs transition group text-left cursor-pointer"
+              className="w-full min-w-0 flex items-center gap-1.5 px-1 py-1.5 rounded-md hover:bg-black/[0.04] dark:hover:bg-white/[0.05] group text-left cursor-pointer"
+              aria-expanded={isProjectDropdownOpen}
+              aria-haspopup="listbox"
             >
-              <div className="flex items-center gap-2 truncate min-w-0">
-                <BookOpen className="w-3.5 h-3.5 text-[#5671CB] shrink-0" />
-                <div className="truncate min-w-0">
-                  <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate leading-tight">
-                    {currentProject ? currentProject.name : '作品档案库'}
-                  </div>
-                  <div className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate flex items-center gap-1 mt-0.5 leading-none">
-                    <span
-                      className="w-1.5 h-1.5 rounded-full shrink-0"
-                      style={{ backgroundColor: activeWorkspace?.color || '#5671CB' }}
-                    />
-                    <span>{activeWorkspace?.name || '默认宇宙'}</span>
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center gap-1 shrink-0 ml-1.5">
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-zinc-400 group-hover:text-zinc-600 dark:group-hover:text-zinc-300 transition-transform ${
-                    isProjectDropdownOpen ? 'rotate-180' : ''
-                  }`}
-                />
-              </div>
+              <span className="min-w-0 truncate text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
+                {currentProject ? currentProject.name : '作品档案库'}
+              </span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 shrink-0 text-zinc-400 transition-transform ${
+                  isProjectDropdownOpen ? 'rotate-180' : ''
+                }`}
+              />
             </button>
-
-            {/* 作品设定快捷入口 */}
-            {currentProject && (
-              <Tooltip content="作品设定与书名工坊" side="bottom">
-                <button
-                  onClick={() => setIsBrandingModalOpen(true)}
-                  className="p-2 rounded-lg bg-white dark:bg-[#141517] border border-zinc-200/90 dark:border-[#3F3F3F]/70 hover:border-[#5671CB] text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 shadow-2xs transition cursor-pointer shrink-0"
-                  aria-label="作品设定与书名工坊"
-                >
-                  <Settings className="w-3.5 h-3.5" />
-                </button>
-              </Tooltip>
+            {workspaces.length > 1 && (
+              <p className="px-1 pb-0.5 text-[11px] text-zinc-400 dark:text-zinc-500 truncate">
+                {activeWorkspace?.name || '系列'}
+              </p>
             )}
           </div>
 
@@ -326,18 +305,19 @@ export const OutlineSidebar: React.FC = () => {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -4, scale: 0.98 }}
                 transition={{ duration: 0.12 }}
-                className="absolute left-0 right-0 top-12 bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-700/80 rounded-xl shadow-xl z-50 p-1.5 space-y-1"
+                className="menu-panel absolute left-0 right-0 top-full mt-1 z-50 p-1.5 space-y-1"
               >
                 {/* 当前所属宇宙与快捷管理 */}
+                {workspaces.length > 1 && (
                 <div className="px-2 py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between text-xs mb-1">
                   <div className="flex items-center gap-1.5 truncate min-w-0">
                     <span
                       className="w-2 h-2 rounded-full shrink-0"
                       style={{ backgroundColor: activeWorkspace?.color || '#5671CB' }}
                     />
-                    <span className="text-zinc-500 dark:text-zinc-400 text-[11px]">当前宇宙:</span>
+                    <span className="text-zinc-500 dark:text-zinc-400 text-[11px]">当前系列</span>
                     <span className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
-                      {activeWorkspace?.name || '默认宇宙'}
+                      {activeWorkspace?.name || '这个系列'}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0 ml-1 text-[11px] font-medium">
@@ -363,11 +343,11 @@ export const OutlineSidebar: React.FC = () => {
                     </button>
                   </div>
                 </div>
+                )}
 
-                {/* 作品列表 */}
-                <div className="text-[10px] uppercase font-semibold tracking-wider text-zinc-400 dark:text-zinc-500 px-2 py-1 flex items-center justify-between">
-                  <span>作品列表</span>
-                  <span className="text-[10px] font-normal font-mono">{projects.length} 部</span>
+                <div className="section-label px-2.5 pt-1 pb-0.5 flex items-center justify-between">
+                  <span>作品</span>
+                  <span className="font-normal tabular-nums">{projects.length} 部</span>
                 </div>
                 <div className="max-h-52 overflow-y-auto space-y-0.5 pr-0.5">
                   {projects.map((p) => {
@@ -375,9 +355,9 @@ export const OutlineSidebar: React.FC = () => {
                     return (
                       <div
                         key={p.id}
-                        className={`group flex items-center justify-between px-2 py-1.5 text-xs rounded-lg transition ${
+                        className={`group flex items-center justify-between px-2 py-1.5 text-xs rounded-lg ${
                           isSelected
-                            ? 'bg-[#5671CB] text-white font-medium shadow-xs'
+                            ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-medium'
                             : 'hover:bg-zinc-100 dark:hover:bg-zinc-800/80 text-zinc-700 dark:text-zinc-200'
                         }`}
                       >
@@ -395,20 +375,14 @@ export const OutlineSidebar: React.FC = () => {
                         </button>
                         <Tooltip content="移入回收站" side="right">
                           <button
-                            onClick={async (e) => {
+                            type="button"
+                            aria-label={`将《${p.name}》移入回收站`}
+                            onClick={(e) => {
                               e.stopPropagation();
-                              try {
-                                await useProjectStore.getState().trashProject(p.id);
-                                toast.success(`作品【${p.name}】已移入回收站`);
-                              } catch {
-                                toast.error('移入回收站失败');
-                              }
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setProjectTrashTarget({ id: p.id, name: p.name, x: rect.left, y: rect.bottom + 6 });
                             }}
-                            className={`p-1 rounded opacity-0 group-hover:opacity-100 transition cursor-pointer shrink-0 ${
-                              isSelected
-                                ? 'hover:bg-white/20 text-white/80 hover:text-white'
-                                : 'hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-400 hover:text-rose-600'
-                            }`}
+                            className="p-1 rounded opacity-0 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer shrink-0 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-400 hover:text-rose-600"
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
@@ -421,8 +395,9 @@ export const OutlineSidebar: React.FC = () => {
                   )}
                 </div>
 
-                {/* 底部快捷操作 */}
-                <div className="border-t border-zinc-100 dark:border-zinc-800 pt-1 mt-1 space-y-0.5">
+                <div className="menu-sep" />
+                <div className="section-label px-2.5 pt-1 pb-0.5">新作</div>
+                <div className="space-y-0.5">
                   <button
                     onClick={() => {
                       setIsProjectDropdownOpen(false);
@@ -431,7 +406,7 @@ export const OutlineSidebar: React.FC = () => {
                     className="w-full text-left px-2.5 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800/80 rounded-lg flex items-center gap-2 cursor-pointer transition"
                   >
                     <Plus className="w-3.5 h-3.5 text-[#5671CB]" />
-                    <span>新建作品 (长篇/剧本/短篇)</span>
+                    <span>新建长篇或短篇</span>
                   </button>
                   <button
                     onClick={() => {
@@ -451,8 +426,12 @@ export const OutlineSidebar: React.FC = () => {
                     className="w-full text-left px-2.5 py-1.5 text-xs text-[#5671CB] dark:text-[#8fa2eb] font-medium hover:bg-[#5671CB]/10 rounded-lg flex items-center gap-2 cursor-pointer transition"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>灵感故事向导</span>
+                    <span>生成待确认的草稿</span>
                   </button>
+                </div>
+                <div className="menu-sep" />
+                <div className="section-label px-2.5 pt-1 pb-0.5">管理</div>
+                <div className="space-y-0.5">
                   <button
                     onClick={() => {
                       setIsProjectDropdownOpen(false);
@@ -463,6 +442,18 @@ export const OutlineSidebar: React.FC = () => {
                     <Trash2 className="w-3.5 h-3.5 text-zinc-400" />
                     <span>打开作品回收站</span>
                   </button>
+                  {currentProject && (
+                    <button
+                      onClick={() => {
+                        setIsProjectDropdownOpen(false);
+                        setIsExportModalOpen(true);
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 text-xs text-zinc-600 dark:text-zinc-300 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800/80 rounded-lg flex items-center gap-2 cursor-pointer transition"
+                    >
+                      <Download className="w-3.5 h-3.5 text-zinc-400" />
+                      <span>导出这一本</span>
+                    </button>
+                  )}
                   {currentProject && (
                     <button
                       onClick={() => {
@@ -535,16 +526,14 @@ export const OutlineSidebar: React.FC = () => {
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 <button
-                  onClick={async (e) => {
+                  type="button"
+                  aria-label={`将《${p.name}》移入回收站`}
+                  onClick={(e) => {
                     e.stopPropagation();
-                    try {
-                      await useProjectStore.getState().trashProject(p.id);
-                      toast.success(`作品【${p.name}】已移入回收站`);
-                    } catch {
-                      toast.error('移入回收站失败');
-                    }
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setProjectTrashTarget({ id: p.id, name: p.name, x: rect.left, y: rect.bottom + 6 });
                   }}
-                  className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-400 hover:text-rose-600 transition cursor-pointer"
+                  className="p-1 rounded opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-400 hover:text-rose-600 transition-opacity cursor-pointer"
                   title="移入回收站"
                 >
                   <Trash2 className="w-3 h-3" />
@@ -566,52 +555,48 @@ export const OutlineSidebar: React.FC = () => {
         </div>
       ) : (
         <>
-          {/* 搜索过滤与快捷新建 */}
-          <div className="p-2 border-b border-zinc-100 dark:border-zinc-800 space-y-1.5">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2 top-2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="搜索章节或卷名..."
-                className="w-full pl-7 pr-6 py-1 text-xs bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none focus:ring-1 focus:ring-[#5671CB] transition placeholder:text-zinc-400"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2 top-2 text-zinc-400 hover:text-zinc-600"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-
-            {/* 大纲树列表标题栏：纯粹专注大纲与新增卷章 */}
-            <div className="flex items-center justify-between text-[11px] text-zinc-500 px-1 pt-0.5">
-              <span className="font-semibold text-xs text-zinc-700 dark:text-zinc-300">
-                目录结构 ({roots.length} 卷)
-              </span>
-              <div className="flex items-center gap-1.5">
-                <Tooltip content="新建卷 (Volume)" side="bottom">
+          {(outlineSize > 8 || searchQuery) && (
+            <div className="px-2 pt-1">
+              <div className="sidebar-search">
+                <Search className="sidebar-search-icon" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="找一章"
+                  aria-label="找一章"
+                />
+                {searchQuery && (
                   <button
-                    onClick={() => handleOpenAdd(null, 'volume')}
-                    className="px-2 py-0.5 bg-zinc-100 hover:bg-[#5671CB]/10 hover:text-[#5671CB] dark:bg-zinc-800 dark:hover:bg-[#5671CB]/20 rounded-md text-[11px] font-medium transition flex items-center gap-0.5 cursor-pointer"
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="清除"
+                    className="sidebar-search-clear"
                   >
-                    <Plus className="w-3 h-3" />
-                    <span>卷</span>
+                    <X className="w-3 h-3" />
                   </button>
-                </Tooltip>
-                <Tooltip content="新建章 (Chapter)" side="bottom">
-                  <button
-                    onClick={handleAddChapterQuick}
-                    className="px-2 py-0.5 bg-zinc-100 hover:bg-[#5671CB]/10 hover:text-[#5671CB] dark:bg-zinc-800 dark:hover:bg-[#5671CB]/20 rounded-md text-[11px] font-medium transition flex items-center gap-0.5 cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>章</span>
-                  </button>
-                </Tooltip>
+                )}
               </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between px-3 pt-3 pb-1">
+            <span className="section-label">目录</span>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={handleAddChapterQuick}
+                className="text-[12px] text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+              >
+                新章节
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenAdd(null, 'volume')}
+                className="text-[12px] text-zinc-400 dark:text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+              >
+                新分卷
+              </button>
             </div>
           </div>
 
@@ -724,39 +709,36 @@ export const OutlineSidebar: React.FC = () => {
           </AnimatePresence>
 
           {/* 树形节点主列表 */}
-          <div className="flex-1 overflow-y-auto p-2 space-y-1">
+          <div className="flex-1 overflow-y-auto px-2 py-1">
             {filteredRoots.length === 0 ? (
-              <div className="p-6 text-center text-xs text-gray-400 space-y-3">
-                <BookOpen className="w-8 h-8 mx-auto text-gray-300 dark:text-gray-700" />
-                <p className="font-medium text-gray-600 dark:text-gray-300">
-                  {searchQuery ? '无匹配章节' : '暂无大纲章节'}
+              <div className="px-3 py-8 text-center space-y-3">
+                <p className="text-[13px] text-zinc-500 dark:text-zinc-400">
+                  {searchQuery ? '没有这一章' : '还没有章节'}
                 </p>
                 {!searchQuery && (
-                  <div className="flex flex-col gap-1.5 pt-1">
+                  <div className="flex flex-col items-center gap-2">
                     <button
+                      type="button"
                       onClick={() => handleOpenAdd(null, 'volume')}
-                      className="btn-primary px-3 py-1.5 font-semibold text-xs rounded-lg flex items-center justify-center gap-1 cursor-pointer"
+                      className="text-[13px] text-zinc-800 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>添加第一卷</span>
+                      添加第一卷
                     </button>
                     <button
+                      type="button"
                       onClick={() => setIsWizardOpen(true)}
-                      className="text-[11px] text-zinc-400 hover:text-[#5671CB] dark:hover:text-[#8fa2eb] transition flex items-center justify-center gap-1 cursor-pointer"
+                      className="text-[12px] text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
                     >
-                      <Sparkles className="w-3 h-3" />
-                      <span>AI 一句话生成大纲</span>
+                      生成待确认的草稿
                     </button>
                   </div>
                 )}
               </div>
             ) : (
-          filteredRoots.map((node, nodeIdx) => {
+          filteredRoots.map((node) => {
             const isVolume = node.level === 'volume';
             const isExpanded = expandedVolumes[node.id] !== false; // 默认展开
             const isActive = activeNodeId === node.id;
-            const isFirst = nodeIdx === 0;
-            const isLast = nodeIdx === filteredRoots.length - 1;
 
             return (
               <div key={node.id} className="space-y-0.5">
@@ -774,27 +756,22 @@ export const OutlineSidebar: React.FC = () => {
                       isVolume,
                     });
                   }}
-                  className={`group flex items-center justify-between px-2.5 h-[34px] rounded-md text-xs cursor-pointer transition-colors relative ${
-                    isActive
-                      ? 'bg-zinc-200/70 dark:bg-zinc-800/80 text-zinc-900 dark:text-zinc-100 font-medium'
-                      : isVolume
-                      ? 'font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/40'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/40'
-                  }`}
+                  role="button"
+                  tabIndex={0}
+                  aria-current={isActive ? 'true' : undefined}
+                  onKeyDown={activateOnKey(node.id)}
+                  className={`source-row group${isActive ? ' is-selected' : ''}${isVolume ? ' is-volume' : ''}`}
                 >
-                  {/* 选中指示条 */}
-                  {isActive && (
-                    <div className="absolute left-0 top-2 bottom-2 w-[2.5px] rounded-r-full bg-[#5671CB]" />
-                  )}
-
-                  <div className="flex items-center gap-1.5 truncate flex-1 min-w-0 mr-1">
+                  <div className="flex items-center gap-1 min-w-0 flex-1">
                     {isVolume && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           toggleVolume(node.id);
                         }}
-                        className="p-0.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+                        type="button"
+                        aria-label={isExpanded ? '收起这一卷' : '展开这一卷'}
+                        className="source-chevron p-0.5 -ml-0.5 cursor-pointer"
                       >
                         {isExpanded ? (
                           <ChevronDown className="w-3 h-3" />
@@ -802,15 +779,6 @@ export const OutlineSidebar: React.FC = () => {
                           <ChevronRight className="w-3 h-3" />
                         )}
                       </button>
-                    )}
-                    {isVolume ? (
-                      isExpanded ? (
-                        <FolderOpen className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[#5671CB]' : 'text-zinc-500'}`} />
-                      ) : (
-                        <Folder className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[#5671CB]' : 'text-zinc-500'}`} />
-                      )
-                    ) : (
-                      <FileText className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[#5671CB]' : 'text-zinc-400'}`} />
                     )}
                     {editingNodeId === node.id ? (
                       <input
@@ -837,44 +805,38 @@ export const OutlineSidebar: React.FC = () => {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-0.5 shrink-0">
-                    {/* 字数徽章 */}
+                  <div className="source-trail">
                     {(() => {
-                      const displayWords = isVolume
-                        ? (node.children?.reduce((acc, c) => acc + (c.wordCount || 0), 0) || node.wordCount || 0)
-                        : (node.wordCount || 0);
+                      const displayWords = isVolume ? subtreeWordCount(node) : (node.wordCount || 0);
                       return displayWords > 0 ? (
-                        <span
-                          className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${
-                            isActive
-                              ? 'bg-[#5671CB]/10 text-[#5671CB] dark:bg-[#5671CB]/25 dark:text-[#9cb1f7] font-medium'
-                              : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'
-                          }`}
-                        >
+                        <span className="source-meta text-[11px] tabular-nums">
                           {displayWords}字
                         </span>
                       ) : null;
                     })()}
 
-                    {/* 节点微操作组 */}
                     {currentProject && (
-                      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="source-actions">
                         {isVolume && (
                           <Tooltip content="在此卷下新增章节" side="top">
                             <button
+                              type="button"
+                              aria-label="在此卷下新增章节"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 handleOpenAdd(node.id, 'chapter');
                               }}
-                              className="p-1 text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 rounded transition cursor-pointer"
+                              className="source-action p-1 text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 rounded cursor-pointer"
                             >
                               <Plus className="w-3 h-3" />
                             </button>
                           </Tooltip>
                         )}
                         {!isVolume && (
-                          <Tooltip content="AI 智能起名 / 润色" side="top">
+                          <Tooltip content="拟定标题" side="top">
                             <button
+                              type="button"
+                              aria-label="拟定标题"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setChapterTitleModalNode({
@@ -882,7 +844,7 @@ export const OutlineSidebar: React.FC = () => {
                                   title: node.title,
                                 });
                               }}
-                              className="p-1 text-zinc-400 hover:text-[#5671CB] hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 rounded transition cursor-pointer"
+                              className="source-action p-1 text-zinc-400 hover:text-[#5671CB] hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 rounded cursor-pointer"
                             >
                               <Sparkles className="w-3 h-3" />
                             </button>
@@ -890,6 +852,8 @@ export const OutlineSidebar: React.FC = () => {
                         )}
                         <Tooltip content="更多操作与层级调整" side="left">
                           <button
+                            type="button"
+                            aria-label="更多操作"
                             onClick={(e) => {
                               e.stopPropagation();
                               const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -900,7 +864,7 @@ export const OutlineSidebar: React.FC = () => {
                                 isVolume,
                               });
                             }}
-                            className="p-1 text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 rounded transition cursor-pointer"
+                            className="source-action p-1 text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 rounded transition cursor-pointer"
                           >
                             <MoreHorizontal className="w-3.5 h-3.5" />
                           </button>
@@ -912,11 +876,9 @@ export const OutlineSidebar: React.FC = () => {
 
                 {/* 卷下的子章节列表 */}
                 {isVolume && isExpanded && node.children && node.children.length > 0 && (
-                  <div className="pl-4 pr-1 space-y-0.5 border-l border-zinc-200/60 dark:border-zinc-800/80 ml-3.5 my-0.5">
-                    {node.children.map((child, childIdx) => {
+                  <div className="pl-4 pr-0.5">
+                    {node.children.map((child) => {
                       const isChildActive = activeNodeId === child.id;
-                      const isFirstChild = childIdx === 0;
-                      const isLastChild = childIdx === node.children!.length - 1;
                       return (
                         <div
                           key={child.id}
@@ -932,19 +894,13 @@ export const OutlineSidebar: React.FC = () => {
                               isVolume: false,
                             });
                           }}
-                          className={`group flex items-center justify-between px-2 h-[30px] rounded-md text-xs cursor-pointer transition-colors relative ${
-                            isChildActive
-                              ? 'bg-zinc-200/70 dark:bg-zinc-800/80 text-zinc-900 dark:text-zinc-100 font-medium'
-                              : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/40'
-                          }`}
+                          role="button"
+                          tabIndex={0}
+                          aria-current={isChildActive ? 'true' : undefined}
+                          onKeyDown={activateOnKey(child.id)}
+                          className={`source-row group${isChildActive ? ' is-selected' : ''}`}
                         >
-                          {/* 选中指示条 */}
-                          {isChildActive && (
-                            <div className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r-full bg-[#5671CB]" />
-                          )}
-
-                          <div className="flex items-center gap-1.5 truncate flex-1 min-w-0 mr-1">
-                            <FileText className={`w-3 h-3 shrink-0 ${isChildActive ? 'text-[#5671CB]' : 'text-zinc-400'}`} />
+                          <div className="flex items-center gap-1 min-w-0 flex-1">
                             {editingNodeId === child.id ? (
                               <input
                                 type="text"
@@ -970,24 +926,19 @@ export const OutlineSidebar: React.FC = () => {
                             )}
                           </div>
 
-                          <div className="flex items-center gap-0.5 shrink-0">
+                          <div className="source-trail">
                             {child.wordCount > 0 && (
-                              <span
-                                className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${
-                                  isChildActive
-                                    ? 'bg-[#5671CB]/10 text-[#5671CB] dark:bg-[#5671CB]/25 dark:text-[#9cb1f7] font-medium'
-                                    : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'
-                                }`}
-                              >
+                              <span className="source-meta text-[11px] tabular-nums">
                                 {child.wordCount}字
                               </span>
                             )}
 
-                            {/* 子章节微操作组 */}
                             {currentProject && (
-                              <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                                <Tooltip content="AI 智能起名 / 润色" side="top">
+                              <div className="source-actions">
+                                <Tooltip content="拟定标题" side="top">
                                   <button
+                                    type="button"
+                                    aria-label="拟定标题"
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       setChapterTitleModalNode({
@@ -996,13 +947,15 @@ export const OutlineSidebar: React.FC = () => {
                                         volumeTitle: node.title,
                                       });
                                     }}
-                                    className="p-1 text-zinc-400 hover:text-[#5671CB] hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 rounded transition cursor-pointer"
+                                    className="source-action p-1 text-zinc-400 hover:text-[#5671CB] hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 rounded transition cursor-pointer"
                                   >
                                     <Sparkles className="w-3 h-3" />
                                   </button>
                                 </Tooltip>
                                 <Tooltip content="更多操作与层级调整" side="left">
                                   <button
+                                    type="button"
+                                    aria-label="更多操作"
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -1013,7 +966,7 @@ export const OutlineSidebar: React.FC = () => {
                                         isVolume: false,
                                       });
                                     }}
-                                    className="p-1 text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 rounded transition cursor-pointer"
+                                    className="source-action p-1 text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 rounded transition cursor-pointer"
                                   >
                                     <MoreHorizontal className="w-3.5 h-3.5" />
                                   </button>
@@ -1034,55 +987,34 @@ export const OutlineSidebar: React.FC = () => {
         </>
       )}
 
-      {/* 底部信息栏与故事辅助微工具 */}
-      <div className="border-t border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/40 dark:bg-zinc-900/30">
+      <div className="px-3 py-2 flex items-center justify-between gap-3 text-[11px] border-t border-[var(--separator)] text-[var(--label-secondary)]">
+        <span className="tabular-nums">
+          {currentProject ? `${totalWords.toLocaleString()} 字` : `${projects.length} 部`}
+        </span>
         {currentProject && (
-          <div className="px-2.5 py-1.5 flex items-center gap-1 border-b border-zinc-200/60 dark:border-zinc-800/60 text-[11px]">
+          <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={() => {
                 useHookStore.getState().loadHooks(currentProject.id);
                 useHookStore.getState().setIsKanbanOpen(true);
               }}
-              className="flex-1 py-1 px-1.5 rounded-md hover:bg-zinc-200/60 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center justify-center gap-1 transition cursor-pointer"
-              title="查看与管理全书伏笔暗线"
+              className="hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
             >
-              <Anchor className="w-3 h-3 text-zinc-400" />
-              <span>伏笔看板</span>
+              伏笔
             </button>
             <button
+              type="button"
               onClick={() => {
                 usePacingStore.getState().analyzeProject(currentProject.id);
                 usePacingStore.getState().setIsPacingModalOpen(true);
               }}
-              className="flex-1 py-1 px-1.5 rounded-md hover:bg-zinc-200/60 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center justify-center gap-1 transition cursor-pointer"
-              title="全书情节心流与节奏波浪评估"
+              className="hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
             >
-              <TrendingUp className="w-3 h-3 text-zinc-400" />
-              <span>心流评估</span>
+              节奏
             </button>
           </div>
         )}
-
-        <div className="p-2.5 flex flex-col gap-1 text-xs text-zinc-500 dark:text-zinc-400">
-          <div className="flex justify-between items-center text-[11px]">
-            <span>{currentProject ? '全书总字数' : '作品档案'}</span>
-            <span className="font-mono font-medium text-zinc-700 dark:text-zinc-300">
-              {currentProject ? `${totalWords.toLocaleString()} 字` : `${projects.length} 部作品`}
-            </span>
-          </div>
-          <div className="flex justify-between items-center pt-1 border-t border-zinc-100 dark:border-zinc-800/60 text-[11px]">
-            <button
-              onClick={() => setIsSettingsOpen(true)}
-              className="hover:text-zinc-800 dark:hover:text-zinc-200 flex items-center gap-1 cursor-pointer"
-            >
-              <Key className="w-3 h-3 text-zinc-400" />
-              <span>密钥设置</span>
-            </button>
-            <span className="text-[10px] bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400 px-1.5 py-0.2 rounded font-mono">
-              本地安全存储
-            </span>
-          </div>
-        </div>
       </div>
 
       {/* 章节起名与标题微调弹窗 */}
@@ -1113,7 +1045,7 @@ export const OutlineSidebar: React.FC = () => {
               top: Math.min(contextMenu.y, window.innerHeight - 300),
               left: Math.min(contextMenu.x, window.innerWidth - 200),
             }}
-            className="z-50 w-52 bg-white/98 dark:bg-[#18181b]/98 backdrop-blur-md border border-zinc-200/90 dark:border-zinc-800 rounded-xl shadow-2xl p-1.5 text-xs space-y-0.5 animate-in fade-in zoom-in-95 select-none text-left"
+            className="menu-panel z-50 w-52 p-1 text-[13px] space-y-0.5 select-none text-left"
           >
             {/* 重命名 */}
             <button
@@ -1121,7 +1053,7 @@ export const OutlineSidebar: React.FC = () => {
                 handleStartInlineRename(contextMenu.node.id, contextMenu.node.title);
                 setContextMenu(null);
               }}
-              className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center gap-2 cursor-pointer transition-colors"
+              className="menu-item"
             >
               <Pencil className="w-3.5 h-3.5 text-zinc-400" />
               <span>重命名标题</span>
@@ -1137,10 +1069,10 @@ export const OutlineSidebar: React.FC = () => {
                   });
                   setContextMenu(null);
                 }}
-                className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center gap-2 cursor-pointer transition-colors"
+                className="menu-item"
               >
                 <Sparkles className="w-3.5 h-3.5 text-[#5671CB]" />
-                <span>AI 智能起名 / 润色</span>
+                <span>拟定标题</span>
               </button>
             )}
 
@@ -1151,7 +1083,7 @@ export const OutlineSidebar: React.FC = () => {
                   handleOpenAdd(contextMenu.node.id, 'chapter');
                   setContextMenu(null);
                 }}
-                className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center gap-2 cursor-pointer transition-colors"
+                className="menu-item"
               >
                 <Plus className="w-3.5 h-3.5 text-[#5671CB]" />
                 <span>在此卷下新增章节</span>
@@ -1166,7 +1098,7 @@ export const OutlineSidebar: React.FC = () => {
                     moveNode(contextMenu.node.id, 'up', currentProject.id);
                     setContextMenu(null);
                   }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center gap-2 cursor-pointer transition-colors"
+                  className="menu-item"
                 >
                   <ChevronUp className="w-3.5 h-3.5 text-zinc-400" />
                   <span>同级上移</span>
@@ -1176,7 +1108,7 @@ export const OutlineSidebar: React.FC = () => {
                     moveNode(contextMenu.node.id, 'down', currentProject.id);
                     setContextMenu(null);
                   }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center gap-2 cursor-pointer transition-colors"
+                  className="menu-item"
                 >
                   <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
                   <span>同级下移</span>
@@ -1194,14 +1126,14 @@ export const OutlineSidebar: React.FC = () => {
                   });
                   setContextMenu(null);
                 }}
-                className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center gap-2 cursor-pointer transition-colors"
+                className="menu-item"
               >
                 <Layers className="w-3.5 h-3.5 text-[#5671CB]" />
                 <span>调整层级与归属...</span>
               </button>
             )}
 
-            <div className="h-px bg-zinc-100 dark:bg-zinc-800/80 my-1" />
+            <div className="menu-sep" />
 
             {/* 移入回收站 */}
             <button
@@ -1218,7 +1150,7 @@ export const OutlineSidebar: React.FC = () => {
                   coords,
                 });
               }}
-              className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center gap-2 cursor-pointer transition-colors"
+              className="menu-item is-destructive"
             >
               <Trash2 className="w-3.5 h-3.5 text-rose-500" />
               <span>移入回收站...</span>
@@ -1357,6 +1289,28 @@ export const OutlineSidebar: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
+
+      {projectTrashTarget && (
+        <ConfirmPopover
+          isOpen={true}
+          anchorCoords={projectTrashTarget}
+          onClose={() => setProjectTrashTarget(null)}
+          onConfirm={async () => {
+            const target = projectTrashTarget;
+            try {
+              await useProjectStore.getState().trashProject(target.id);
+              toast.success(`《${target.name}》已移入回收站`);
+            } catch {
+              toast.error('移入回收站失败');
+            } finally {
+              setProjectTrashTarget(null);
+            }
+          }}
+          title="移入回收站"
+          description={`《${projectTrashTarget.name}》会从列表拿开，可以在回收站找回。`}
+          confirmText="移入回收站"
+        />
+      )}
 
       {/* 就近删除二次确认气泡 (Proximity Confirm Popover) */}
       {deleteConfirmTarget && currentProject && (

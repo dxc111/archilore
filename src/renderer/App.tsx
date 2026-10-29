@@ -49,7 +49,7 @@ export default function App(): React.JSX.Element {
   } = useUIStore();
 
   const rootThemeClass = {
-    default: 'bg-[#FAFAFA] dark:bg-[#121214] text-zinc-900 dark:text-zinc-100',
+    default: 'bg-[var(--sidebar)] text-[var(--label)]',
     paper: 'theme-paper bg-[#fbf8f1] text-[#2b2823]',
     eyecare: 'theme-eyecare bg-[#eef5ee] text-[#203322]',
     night: 'theme-night dark bg-[#121214] text-[#e2e4e9]',
@@ -90,6 +90,7 @@ export default function App(): React.JSX.Element {
 
       if (mod && e.key === '\\') {
         e.preventDefault();
+        if (!useProjectStore.getState().currentProject) return;
         toggleZenMode();
       } else if (mod && e.shiftKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();
@@ -104,6 +105,15 @@ export default function App(): React.JSX.Element {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [toggleZenMode, toggleLeftSidebar, toggleRightSidebar]);
 
+  useEffect(() => {
+    if (!currentProject && isZenMode) {
+      useUIStore.getState().setZenMode(false);
+    }
+  }, [currentProject, isZenMode]);
+
+  const showLeft = Boolean(currentProject) && isLeftSidebarOpen;
+  const showRight = Boolean(currentProject) && isRightSidebarOpen;
+
   return (
     <div
       className={`flex flex-col h-screen w-screen overflow-hidden font-sans transition-colors duration-200 ${rootThemeClass}`}
@@ -112,14 +122,16 @@ export default function App(): React.JSX.Element {
       <div className="flex-1 flex overflow-hidden relative">
         {/* 1. 左侧栏：大纲树与作品档案 (支持鼠标拖拽调宽) */}
         <div
-          style={{ width: isLeftSidebarOpen ? leftSidebarWidth : 0 }}
+          inert={showLeft ? undefined : true}
+          aria-hidden={showLeft ? undefined : true}
+          style={{ width: showLeft ? leftSidebarWidth : 0 }}
           className="h-full overflow-hidden flex-shrink-0 relative transition-[width] duration-75"
         >
           <OutlineSidebar />
         </div>
 
         {/* 拖拽调宽器：左侧栏 */}
-        {isLeftSidebarOpen && (
+        {showLeft && (
           <PanelResizer
             side="left"
             currentWidth={leftSidebarWidth}
@@ -131,28 +143,20 @@ export default function App(): React.JSX.Element {
         )}
 
         {/* 2. 中间：创作主舞台 (包含编辑器与空白欢迎页) */}
-        <main className="flex-1 h-full overflow-hidden flex flex-col relative min-w-0 bg-white dark:bg-[#18181B] shadow-xs">
+        <main
+          className={`flex-1 h-full overflow-hidden flex flex-col relative min-w-0 ${
+            currentProject ? 'bg-[var(--content)]' : ''
+          }`}
+        >
           {currentProject ? (
             <TipTapEditor />
           ) : (
             <WelcomeHub />
           )}
-
-          {/* 专注模式常驻悬浮退出药丸 (Zen Mode Exit Badge) */}
-          {isZenMode && (
-            <button
-              onClick={toggleZenMode}
-              className="absolute top-3 right-4 z-40 px-3 py-1 bg-white/90 hover:bg-white text-zinc-700 dark:bg-zinc-800/90 dark:hover:bg-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 text-xs font-medium rounded-full shadow-sm backdrop-blur-md transition flex items-center gap-1.5 cursor-pointer"
-              title="按 ⌘\ 或点击退出专注模式"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-[#5671CB]" />
-              <span>退出专注 (⌘\)</span>
-            </button>
-          )}
         </main>
 
         {/* 拖拽调宽器：右侧栏 */}
-        {isRightSidebarOpen && (
+        {showRight && (
           <PanelResizer
             side="right"
             currentWidth={rightSidebarWidth}
@@ -165,7 +169,9 @@ export default function App(): React.JSX.Element {
 
         {/* 3. 右侧栏：Pi Agent 伴写助手 (支持鼠标拖拽调宽，全局随身可用) */}
         <div
-          style={{ width: isRightSidebarOpen ? rightSidebarWidth : 0 }}
+          inert={showRight ? undefined : true}
+          aria-hidden={showRight ? undefined : true}
+          style={{ width: showRight ? rightSidebarWidth : 0 }}
           className="h-full overflow-hidden flex-shrink-0 relative transition-[width] duration-75"
         >
           <PiAgentPanel />

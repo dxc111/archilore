@@ -5,10 +5,12 @@ import { useOutlineStore } from '../../stores/outline.store';
 import { useWorkspaceStore } from '../../stores/workspace.store';
 import { showToast } from '../../stores/toast.store';
 import { readLastChapter } from '../../session-resume';
-import { ArchiloreLogo } from '../common/ArchiloreLogo';
+
+const quietAction =
+  'text-[13px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5671CB] rounded-sm';
 
 export const WelcomeHub: React.FC = () => {
-  const { projects, openProject, setIsNewProjectModalOpen, setIsImportModalOpen } = useProjectStore();
+  const { projects, openProject, setIsNewProjectModalOpen, setIsImportModalOpen, setIsWizardOpen } = useProjectStore();
   const { loadOutline, setActiveNodeId } = useOutlineStore();
   const { workspaces, setIsWorkspaceModalOpen } = useWorkspaceStore();
   const bookmark = readLastChapter();
@@ -28,6 +30,12 @@ export const WelcomeHub: React.FC = () => {
     };
   }, [projects, bookmark]);
 
+  const otherProjects = useMemo(() => {
+    return projects
+      .filter((project) => project.id !== continueTarget?.projectId)
+      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  }, [projects, continueTarget]);
+
   const openChapter = async (projectId: string, nodeId?: string) => {
     try {
       await openProject(projectId);
@@ -39,84 +47,95 @@ export const WelcomeHub: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 h-full overflow-y-auto bg-[#FAFAFA] dark:bg-[#121214] px-6 py-10">
-      <div className="max-w-xl mx-auto space-y-8">
-        <div className="space-y-2">
-          <ArchiloreLogo size={28} variant="brand" />
-          <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-100">筑界</h1>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">接着写今天的章节。稿子留在这台电脑上。</p>
-        </div>
+    <div className="flex-1 h-full overflow-y-auto">
+      <div className="max-w-md mx-auto px-8 pt-16 pb-20">
+        <p className="text-[13px] text-zinc-400 dark:text-zinc-500">筑界</p>
 
         {continueTarget ? (
-          <button
-            type="button"
-            onClick={() => openChapter(continueTarget.projectId, continueTarget.nodeId || undefined)}
-            className="w-full text-left rounded-2xl bg-[#5671CB] text-white px-5 py-4 shadow-sm cursor-pointer"
-          >
-            <div className="text-base font-semibold">继续写作</div>
-            <div className="mt-1 text-sm text-white/85">
-              《{continueTarget.projectName}》
-              {continueTarget.nodeTitle ? ` · ${continueTarget.nodeTitle}` : ''}
-              {continueTarget.savedAt ? ` · ${formatChapterSavedAt(continueTarget.savedAt)}` : ''}
-            </div>
-          </button>
+          <section className="mt-10">
+            <p className="text-[13px] text-zinc-500 dark:text-zinc-400">接着写</p>
+            <h1 className="mt-2 text-[26px] font-semibold leading-snug tracking-tight text-[var(--label)]">
+              {continueTarget.projectName}
+            </h1>
+            {continueTarget.nodeTitle ? (
+              <p className="mt-2 text-[16px] leading-relaxed text-zinc-600 dark:text-zinc-300">
+                {continueTarget.nodeTitle}
+              </p>
+            ) : null}
+            {continueTarget.savedAt ? (
+              <p className="mt-2 text-[13px] text-zinc-400 dark:text-zinc-500">
+                {formatChapterSavedAt(continueTarget.savedAt)}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => openChapter(continueTarget.projectId, continueTarget.nodeId || undefined)}
+              aria-label={`继续写作《${continueTarget.projectName}》${continueTarget.nodeTitle ? `，${continueTarget.nodeTitle}` : ''}`}
+              className="btn-primary mt-8 h-8 px-4 text-[13px] cursor-pointer"
+            >
+              继续写作
+            </button>
+          </section>
         ) : (
-          <button
-            type="button"
-            onClick={() => setIsNewProjectModalOpen(true)}
-            className="w-full text-left rounded-2xl bg-[#5671CB] text-white px-5 py-4 shadow-sm cursor-pointer"
-          >
-            <div className="text-base font-semibold">新建长篇或短篇</div>
-            <div className="mt-1 text-sm text-white/85">从空白章节开始写</div>
-          </button>
-        )}
-
-        <div className="flex flex-wrap gap-3">
-          {continueTarget && (
+          <section className="mt-10">
+            <h1 className="text-[26px] font-semibold leading-snug tracking-tight text-[var(--label)]">
+              从一章开始
+            </h1>
+            <p className="mt-3 text-[15px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+              稿子留在这台电脑上。
+            </p>
             <button
               type="button"
               onClick={() => setIsNewProjectModalOpen(true)}
-              className="px-4 py-2 text-sm text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 rounded-xl cursor-pointer"
+              className="btn-primary mt-8 h-8 px-4 text-[13px] cursor-pointer"
             >
               新建长篇或短篇
             </button>
+          </section>
+        )}
+
+        {otherProjects.length > 0 && (
+          <section className="mt-16">
+            <h2 className="text-[13px] font-normal text-zinc-400 dark:text-zinc-500">其他作品</h2>
+            <ul className="mt-2">
+              {otherProjects.map((project) => (
+                <li key={project.id}>
+                  <button
+                    type="button"
+                    onClick={() => openChapter(project.id)}
+                    className="source-row w-full !px-2"
+                  >
+                    <span className="min-w-0 truncate text-[15px] text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white">
+                      {project.name}
+                    </span>
+                    <span className="shrink-0 text-[12px] text-zinc-400 dark:text-zinc-500">
+                      {project.updatedAt ? formatChapterSavedAt(project.updatedAt) : ''}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <div className={`flex flex-wrap gap-x-5 gap-y-2 ${continueTarget || otherProjects.length > 0 ? 'mt-14' : 'mt-8'}`}>
+          {continueTarget && (
+            <button type="button" onClick={() => setIsNewProjectModalOpen(true)} className={quietAction}>
+              新建长篇或短篇
+            </button>
           )}
-          <button
-            type="button"
-            onClick={() => setIsImportModalOpen(true)}
-            className="px-4 py-2 text-sm text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 rounded-xl cursor-pointer"
-          >
+          <button type="button" onClick={() => setIsImportModalOpen(true)} className={quietAction}>
             导入已有书稿
           </button>
-        </div>
-
-        {projects.length > 1 && (
-          <div className="space-y-2">
-            <div className="text-xs text-zinc-400">其他作品</div>
-            {projects
-              .filter((project) => project.id !== continueTarget?.projectId)
-              .map((project) => (
-                <button
-                  key={project.id}
-                  type="button"
-                  onClick={() => openChapter(project.id)}
-                  className="block w-full text-left px-3 py-2 rounded-xl hover:bg-white dark:hover:bg-zinc-900 text-sm text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                >
-                  《{project.name}》
-                </button>
-              ))}
-          </div>
-        )}
-
-        {workspaces.length > 1 && (
-          <button
-            type="button"
-            onClick={() => setIsWorkspaceModalOpen(true)}
-            className="text-xs text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-pointer"
-          >
-            系列设定
+          <button type="button" onClick={() => setIsWizardOpen(true)} className={quietAction}>
+            生成待确认的草稿
           </button>
-        )}
+          {workspaces.length > 1 && (
+            <button type="button" onClick={() => setIsWorkspaceModalOpen(true)} className={quietAction}>
+              系列设定
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

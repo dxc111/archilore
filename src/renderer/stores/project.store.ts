@@ -22,7 +22,9 @@ interface ProjectState {
   isNewProjectModalOpen: boolean;
   isRecycleBinModalOpen: boolean;
   isImportModalOpen: boolean;
+  isExportModalOpen: boolean;
   importInitialFilePath: string | null;
+  wizardSeed: { name: string; template: 'novel' | 'short-story' } | null;
 
   fetchProjects: (workspaceId?: string) => Promise<void>;
   openProject: (id: string) => Promise<void>;
@@ -60,16 +62,20 @@ interface ProjectState {
   toggleAxiomScope: (axiomId: string) => Promise<void>;
   createCharacter: (
     data: Partial<Character> & { scope?: 'universe' | 'project' }
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   updateCharacter: (id: string, data: Partial<Character>) => Promise<Character | null>;
   deleteCharacter: (id: string) => Promise<void>;
   toggleCharacterScope: (characterId: string) => Promise<void>;
-  setIsWizardOpen: (open: boolean) => void;
+  setIsWizardOpen: (
+    open: boolean,
+    seed?: { name: string; template: 'novel' | 'short-story' } | null
+  ) => void;
   setIsSettingsOpen: (open: boolean) => void;
   setIsBrandingModalOpen: (open: boolean) => void;
   setIsNewProjectModalOpen: (open: boolean) => void;
   setIsRecycleBinModalOpen: (open: boolean) => void;
   setIsImportModalOpen: (open: boolean, initialFilePath?: string | null) => void;
+  setIsExportModalOpen: (open: boolean) => void;
   importTxtProject: (options: ImportTxtOptions) => Promise<Project>;
   isCharacterModalOpen: boolean;
   editingCharacter: Character | null;
@@ -91,7 +97,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   isNewProjectModalOpen: false,
   isRecycleBinModalOpen: false,
   isImportModalOpen: false,
+  isExportModalOpen: false,
   importInitialFilePath: null,
+  wizardSeed: null,
   isCharacterModalOpen: false,
   editingCharacter: null,
   isEntityExtractorOpen: false,
@@ -276,12 +284,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   commitStoryDraft: async (draft, selection, workspaceId) => {
     set({ isLoading: true });
     try {
+      const seed = get().wizardSeed;
+      const named = seed?.name?.trim() ? { ...draft, projectName: seed.name.trim() } : draft;
       const targetWs = workspaceId || useWorkspaceStore.getState().activeWorkspaceId || 'default';
       const res = await window.api.agent.wizard({
-        draft,
+        draft: named,
         selection,
         workspaceId: targetWs,
-        template: 'novel',
+        template: seed?.template || 'novel',
       });
       if (!res.projectId || !res.projectName) throw new Error('草稿没有写入');
       await get().openProject(res.projectId);
@@ -423,7 +433,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   createCharacter: async (data: Partial<Character> & { scope?: 'universe' | 'project' }) => {
     const { currentProject } = get();
-    if (!currentProject) return;
+    if (!currentProject) return false;
 
     try {
       const newChar = await window.api.character.create({
@@ -434,8 +444,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       set({
         characters: [...get().characters, newChar],
       });
+      return true;
     } catch (err) {
       console.error('Failed to create character:', err);
+      return false;
     }
   },
 
@@ -527,20 +539,33 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
   },
 
-  setIsWizardOpen: (open: boolean) => set({ isWizardOpen: open }),
+  setIsWizardOpen: (open, seed) =>
+    set({
+      isWizardOpen: open,
+      wizardSeed: open ? seed ?? null : null,
+    }),
   setIsSettingsOpen: (open: boolean) => set({ isSettingsOpen: open }),
   setIsBrandingModalOpen: (open: boolean) => set({ isBrandingModalOpen: open }),
   setIsNewProjectModalOpen: (open: boolean) => set({ isNewProjectModalOpen: open }),
   setIsRecycleBinModalOpen: (open: boolean) => set({ isRecycleBinModalOpen: open }),
   setIsImportModalOpen: (open: boolean, initialFilePath?: string | null) =>
     set({ isImportModalOpen: open, importInitialFilePath: initialFilePath || null }),
+  setIsExportModalOpen: (open: boolean) => set({ isExportModalOpen: open }),
 
   importTxtProject: async (options: ImportTxtOptions) => {
     set({ isLoading: true });
     try {
       const imported = await window.api.project.importTxtExecute(options);
       await get().openProject(imported.id);
-      await useOutlineStore.getState().loadOutline(imported.id);
+      const outline = useOutlineStore.getState();
+      await outline.loadOutline(imported.id);
+      const roots = useOutlineStore.getState().roots;
+      const firstChapter =
+        roots.flatMap((node) => (node.level === 'chapter' ? [node] : node.children || [])).find((node) => node.level === 'chapter') ||
+        roots[0]?.children?.[0];
+      if (firstChapter) {
+        useOutlineStore.getState().setActiveNodeId(firstChapter.id);
+      }
       const activeWs = options.workspaceId || useWorkspaceStore.getState().activeWorkspaceId;
       await get().fetchProjects(activeWs);
       set({ isImportModalOpen: false, importInitialFilePath: null });

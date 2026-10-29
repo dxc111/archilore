@@ -1,5 +1,4 @@
 import { v4 as uuidv4 } from 'uuid';
-import { sql } from 'drizzle-orm';
 import { getDrizzleDb, schema } from '../storage/database.js';
 import { saveBlocks } from '../storage/block-store.js';
 import type { ContentBlock } from '@shared/types/index.js';
@@ -90,76 +89,52 @@ export function commitConfirmedDraft(input: {
     saveBlocks(projectId, chapterId, [block]);
   };
 
-  if (pieces.outline) {
+  const writeChapter = (parentId: string | null, title: string, synopsis: string, sortOrder: number) => {
+    const chapterId = uuidv4();
+    drizzleDb
+      .insert(schema.outlineNodes)
+      .values({
+        id: chapterId,
+        projectId,
+        parentId,
+        title,
+        level: 'chapter',
+        sortOrder,
+        synopsis,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+    writeEmptyChapter(chapterId);
+  };
+
+  const shortStory = input.template === 'short-story';
+  const chapters = pieces.outline?.chapters.length
+    ? pieces.outline.chapters
+    : [{ title: shortStory ? '正文' : '第一章', synopsis: '' }];
+
+  let parentId: string | null = null;
+  if (!shortStory) {
     const volumeId = uuidv4();
+    parentId = volumeId;
     drizzleDb
       .insert(schema.outlineNodes)
       .values({
         id: volumeId,
         projectId,
         parentId: null,
-        title: pieces.outline.volumeTitle || '第一卷',
+        title: pieces.outline?.volumeTitle || '第一卷',
         level: 'volume',
         sortOrder: 0,
         createdAt: now,
         updatedAt: now,
       })
       .run();
-
-    const chapters = pieces.outline.chapters.length > 0
-      ? pieces.outline.chapters
-      : [{ title: '第一章', synopsis: '' }];
-
-    chapters.forEach((chapter, index) => {
-      const chapterId = uuidv4();
-      drizzleDb
-        .insert(schema.outlineNodes)
-        .values({
-          id: chapterId,
-          projectId,
-          parentId: volumeId,
-          title: chapter.title || `第${index + 1}章`,
-          level: 'chapter',
-          sortOrder: index,
-          synopsis: chapter.synopsis || '',
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
-      writeEmptyChapter(chapterId);
-    });
-  } else {
-    const volumeId = uuidv4();
-    const chapterId = uuidv4();
-    drizzleDb
-      .insert(schema.outlineNodes)
-      .values({
-        id: volumeId,
-        projectId,
-        parentId: null,
-        title: '第一卷',
-        level: 'volume',
-        sortOrder: 0,
-        createdAt: sql`(datetime('now'))`,
-        updatedAt: sql`(datetime('now'))`,
-      })
-      .run();
-    drizzleDb
-      .insert(schema.outlineNodes)
-      .values({
-        id: chapterId,
-        projectId,
-        parentId: volumeId,
-        title: '第一章',
-        level: 'chapter',
-        sortOrder: 1,
-        synopsis: '',
-        createdAt: sql`(datetime('now'))`,
-        updatedAt: sql`(datetime('now'))`,
-      })
-      .run();
-    writeEmptyChapter(chapterId);
   }
+
+  chapters.forEach((chapter, index) => {
+    writeChapter(parentId, chapter.title || `第${index + 1}章`, chapter.synopsis || '', index + 1);
+  });
 
   return { projectId, projectName: pieces.projectName };
 }

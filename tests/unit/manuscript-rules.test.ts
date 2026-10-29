@@ -4,8 +4,11 @@ import {
   chaptersForExport,
   confirmedWizardPieces,
   describeHookRecovery,
+  draftFailureNote,
   extractArchiveCandidates,
+  extractOutlineDraft,
   formatChapterSavedAt,
+  insertableDraft,
   planContextCarry,
   povMismatchNote,
   reviewChapter,
@@ -95,12 +98,62 @@ describe('稿纸规则', () => {
     expect(povMismatchNote('他点了点头。', 'third_limited')).toBeNull();
   });
 
-  it('导出只保留章节', () => {
+  it('导出只保留有正文的章节', () => {
     const nodes = [
       { level: 'volume', title: '第一卷' },
       { level: 'chapter', title: '夜诊' },
+      { level: 'chapter', title: '空章', wordCount: 0 },
+      { level: 'chapter', title: '有字', wordCount: 12 },
+      { level: 'chapter', title: '空白正文', text: '  ' },
+      { level: 'chapter', title: '夜诊正文', text: '陆沉说道。' },
     ];
-    expect(chaptersForExport(nodes)).toEqual([{ level: 'chapter', title: '夜诊' }]);
+    expect(chaptersForExport(nodes)).toEqual([
+      { level: 'chapter', title: '夜诊' },
+      { level: 'chapter', title: '有字', wordCount: 12 },
+      { level: 'chapter', title: '夜诊正文', text: '陆沉说道。' },
+    ]);
+  });
+
+  it('大纲草案要逐条勾选，失败说明不能插入', () => {
+    expect(
+      extractOutlineDraft('第一章：夜诊\n梗概：出诊\n第二章 回城\n他推开门。')
+    ).toEqual([
+      { title: '夜诊', synopsis: '出诊' },
+      { title: '回城', synopsis: '' },
+    ]);
+    expect(insertableDraft('这次没有生成。密钥不可用')).toBeNull();
+    expect(draftFailureNote('这次没有生成。密钥不可用')).toBe('这次没有生成。密钥不可用');
+    expect(insertableDraft('灯还没亮。\n\n（创作者已暂停推演）')).toBe('灯还没亮。');
+  });
+
+  it('起草可以只留下其中一条法则', () => {
+    const pieces = confirmedWizardPieces(
+      {
+        projectName: '青石夜',
+        axioms: [
+          { title: '不能飞', content: '人不能飞', category: 'physics' },
+          { title: '不能复活', content: '死了就死了', category: 'constraint' },
+        ],
+        protagonist: { name: '陆沉', summary: '医师' },
+        outline: {
+          volumeTitle: '第一卷',
+          chapters: [
+            { title: '夜诊', synopsis: '出诊' },
+            { title: '回城', synopsis: '回家' },
+          ],
+        },
+      },
+      {
+        axioms: true,
+        protagonist: false,
+        outline: true,
+        axiomTitles: ['不能飞'],
+        chapterTitles: ['回城'],
+      }
+    );
+    expect(pieces.axioms.map((axiom) => axiom.title)).toEqual(['不能飞']);
+    expect(pieces.protagonist).toBeNull();
+    expect(pieces.outline?.chapters.map((chapter) => chapter.title)).toEqual(['回城']);
   });
 
   it('核对清单不改正文', () => {

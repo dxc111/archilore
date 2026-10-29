@@ -50,7 +50,7 @@ export const CommandPalette: React.FC = () => {
     openWritingStylePanel,
   } = useUIStore();
 
-  const { currentProject, characters, setIsWizardOpen, setIsSettingsOpen } = useProjectStore();
+  const { currentProject, characters, setIsWizardOpen, setIsSettingsOpen, setIsExportModalOpen } = useProjectStore();
   const { roots, setActiveNodeId } = useOutlineStore();
   const { insertTextToEditor } = useEditorStore();
   const { auditContent, generateCowrite } = useAgentStore();
@@ -194,6 +194,22 @@ export const CommandPalette: React.FC = () => {
                     </div>
                     <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
                   </Command.Item>
+
+                  {currentProject && (
+                  <Command.Item
+                    onSelect={() => {
+                      closePalette();
+                      setIsExportModalOpen(true);
+                    }}
+                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-[#5671CB] data-[selected=true]:text-white transition"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Download className="w-4 h-4 text-zinc-500" />
+                      <span className="font-medium">导出这一本</span>
+                    </div>
+                    <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
+                  </Command.Item>
+                  )}
 
                   <Command.Item
                     onSelect={() => {

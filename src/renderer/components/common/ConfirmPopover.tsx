@@ -73,9 +73,9 @@ export const ConfirmPopover: React.FC<ConfirmPopoverProps> = ({
           {/* 浮动确认气泡卡片 */}
           <motion.div
             ref={popoverRef}
-            initial={{ opacity: 0, y: placement.startsWith('top') ? -4 : 4, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: placement.startsWith('top') ? -3 : 3, scale: 0.97 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
             transition={{ duration: 0.14, ease: 'easeOut' }}
             onClick={(e) => e.stopPropagation()}
             style={
@@ -87,7 +87,7 @@ export const ConfirmPopover: React.FC<ConfirmPopoverProps> = ({
                   }
                 : undefined
             }
-            className={`${anchorCoords ? '' : `absolute ${placementClass}`} z-50 ${width} bg-white/98 dark:bg-[#18181b]/98 backdrop-blur-md border border-zinc-200/90 dark:border-zinc-800 rounded-xl shadow-xl p-3.5 text-left select-none text-xs cursor-default`}
+            className={`${anchorCoords ? '' : `absolute ${placementClass}`} popup-surface z-50 ${width} rounded-xl shadow-xl p-3.5 text-left select-none text-xs cursor-default`}
           >
             {/* 顶栏图标与标题 */}
             <div className="flex items-center gap-2 mb-2">

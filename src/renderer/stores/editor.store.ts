@@ -11,6 +11,7 @@ interface EditorState {
   isLoading: boolean;
   lastSavedAt: string | null;
   saveError: string | null;
+  draftText: string;
   focusSnippet: string | null;
   totalWordCount: number;
   todayWordCount: number;
@@ -22,6 +23,7 @@ interface EditorState {
 
   loadBlocks: (projectId: string, nodeId: string) => Promise<void>;
   saveBlocks: (projectId: string, nodeId: string, blocks: ContentBlock[]) => Promise<boolean>;
+  setDraftText: (text: string) => void;
   requestFocusSnippet: (snippet: string) => void;
   setBlocks: (blocks: ContentBlock[]) => void;
   setDailyTarget: (target: number) => void;
@@ -77,6 +79,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   isLoading: false,
   lastSavedAt: null,
   saveError: null,
+  draftText: '',
   focusSnippet: null,
   totalWordCount: 0,
   todayWordCount: getTodayWordCount(),
@@ -91,14 +94,22 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     }
   },
   requestFocusSnippet: (snippet) => set({ focusSnippet: snippet }),
+  setDraftText: (text: string) => set({ draftText: text }),
 
   loadBlocks: async (projectId: string, nodeId: string) => {
-    set({ isLoading: true });
+    set({ isLoading: true, draftText: '' });
     try {
       const blocks = await window.api.content.loadBlocks(projectId, nodeId);
       const totalWords = blocks.reduce((sum, b) => sum + (b.wordCount || 0), 0);
+      const draftText = blocks
+        .map((block) =>
+          typeof block.content === 'string' ? block.content.replace(/<[^>]+>/g, ' ') : ''
+        )
+        .join('\n')
+        .replace(/\s+/g, ' ')
+        .trim();
       nodeWordCountMap.set(nodeId, totalWords);
-      set({ blocks, totalWordCount: totalWords });
+      set({ blocks, totalWordCount: totalWords, draftText });
     } catch (err) {
       console.error('Failed to load blocks:', err);
     } finally {
@@ -107,7 +118,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   saveBlocks: async (projectId: string, nodeId: string, blocks: ContentBlock[]) => {
-    set({ isSaving: true, saveError: null });
+    set({ isSaving: true });
     try {
       const res = await window.api.content.saveBlocks(projectId, nodeId, blocks);
       if (res.success) {

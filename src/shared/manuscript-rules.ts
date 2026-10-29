@@ -12,6 +12,8 @@ export interface WizardSelection {
   axioms: boolean;
   protagonist: boolean;
   outline: boolean;
+  axiomTitles?: string[];
+  chapterTitles?: string[];
 }
 
 export interface WizardDraftShape {
@@ -143,12 +145,85 @@ export function confirmedWizardPieces(
   draft: WizardDraftShape,
   selection: WizardSelection
 ): ConfirmedWizardPieces {
+  const axiomPool = selection.axioms ? draft.axioms || [] : [];
+  const axioms = selection.axiomTitles
+    ? axiomPool.filter((axiom) => selection.axiomTitles?.includes(axiom.title))
+    : axiomPool;
+  const outlineBase = selection.outline && draft.outline ? draft.outline : null;
+  const chapters = outlineBase
+    ? selection.chapterTitles
+      ? outlineBase.chapters.filter((chapter) => selection.chapterTitles?.includes(chapter.title))
+      : outlineBase.chapters
+    : [];
+  const outline =
+    outlineBase && chapters.length > 0 ? { ...outlineBase, chapters } : null;
+
   return {
     projectName: draft.projectName?.trim() || '未命名作品',
-    axioms: selection.axioms ? draft.axioms || [] : [],
+    axioms,
     protagonist: selection.protagonist && draft.protagonist?.name ? draft.protagonist : null,
-    outline: selection.outline && draft.outline ? draft.outline : null,
+    outline,
   };
+}
+
+export function proseText(value: string | null | undefined): string {
+  return (value || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export interface OutlineDraftItem {
+  title: string;
+  synopsis: string;
+}
+
+export function extractOutlineDraft(text: string): OutlineDraftItem[] {
+  const items: OutlineDraftItem[] = [];
+  let current: OutlineDraftItem | null = null;
+  const titlePattern = /^(?:#{1,3}\s*)?第\s*[0-9０-９一二三四五六七八九十百千]+\s*章[：:\s]+(.+)$/;
+  const synopsisPattern = /^(?:梗概|简介|冲突)[：:\s]+(.+)$/;
+
+  for (const raw of (text || '').split(/\n+/)) {
+    const line = raw.trim().replace(/^[-*]\s+/, '');
+    const titleMatch = line.match(titlePattern);
+    if (titleMatch) {
+      if (current) items.push(current);
+      current = { title: titleMatch[1].trim().slice(0, 40), synopsis: '' };
+      continue;
+    }
+    const synopsisMatch = line.match(synopsisPattern);
+    if (synopsisMatch && current && !current.synopsis) {
+      current.synopsis = synopsisMatch[1].trim();
+    }
+  }
+  if (current) items.push(current);
+  return items.slice(0, 12);
+}
+
+export function insertableDraft(content: string): string | null {
+  const text = (content || '').trim();
+  if (!text) return null;
+  if (text.startsWith('这次没有生成') || text.startsWith('[生成异常]')) return null;
+  if (text === '（已取消）' || text === '（推演已由创作者暂停）') return null;
+  const cleaned = text
+    .replace(/\n*（创作者已暂停推演）\s*$/g, '')
+    .replace(/\n*（推演已由创作者暂停）\s*$/g, '')
+    .trim();
+  return cleaned || null;
+}
+
+export function draftFailureNote(content: string): string {
+  const text = (content || '').trim();
+  if (text.startsWith('这次没有生成') || text.startsWith('[生成异常]')) {
+    const detail = text
+      .replace(/^\[生成异常\]\s*/, '')
+      .replace(/^这次没有生成[。.]?\s*/, '')
+      .trim();
+    return detail ? `这次没有生成。${detail}` : '这次没有生成。可以继续写正文。';
+  }
+  return '';
 }
 
 export function extractArchiveCandidates(text: string): ArchiveCandidate[] {
@@ -305,8 +380,17 @@ export function planContextCarry(input: ContextCarryInput): ContextCarryPlan {
   return { keepArchives, keepPrevious, trimPresent, trimAxioms, omissions };
 }
 
-export function chaptersForExport<T extends { level?: string | null }>(nodes: T[]): T[] {
-  return nodes.filter((node) => node.level === 'chapter');
+export function chaptersForExport<
+  T extends { level?: string | null; wordCount?: number | null; text?: string | null; content?: string | null },
+>(nodes: T[]): T[] {
+  return nodes.filter((node) => {
+    if (node.level !== 'chapter') return false;
+    if (typeof node.text === 'string' || typeof node.content === 'string') {
+      return proseText(node.text ?? node.content).length > 0;
+    }
+    if (typeof node.wordCount === 'number') return node.wordCount > 0;
+    return true;
+  });
 }
 
 export function recentCharacterStatus(input: {
