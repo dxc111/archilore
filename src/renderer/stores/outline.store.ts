@@ -3,6 +3,8 @@
 // ============================================================================
 
 import { create } from 'zustand';
+import { useEditorStore } from './editor.store';
+import { showToast } from './toast.store';
 import type { OutlineNode } from '@shared/types/index.js';
 
 interface OutlineState {
@@ -114,6 +116,13 @@ export const useOutlineStore = create<OutlineState>((set, get) => ({
 
   updateNode: async (id: string, data: Partial<OutlineNode>) => {
     try {
+      if (data.status === 'finalized') {
+        const editor = useEditorStore.getState();
+        if (!await (editor.flushEditor?.() ?? editor.flushPendingSaves())) {
+          showToast('正文尚未保存，请重试保存后再定稿', 'error');
+          return;
+        }
+      }
       const updated = await window.api.outline.updateNode({ id, ...data });
       set((state) => ({
         activeNode:
@@ -175,10 +184,17 @@ export const useOutlineStore = create<OutlineState>((set, get) => ({
 
   destroyNode: async (id: string, projectId?: string) => {
     try {
+      const trash = await window.api.outline.trashList(projectId);
+      const deleted = new Set([id]);
+      for (let size = 0; size !== deleted.size;) {
+        size = deleted.size;
+        for (const node of trash) if (node.parentId && deleted.has(node.parentId)) deleted.add(node.id);
+      }
       const res = await window.api.outline.destroyNode(id);
       if (!res || !res.success) {
         throw new Error('彻底删除大纲节点失败');
       }
+      useEditorStore.getState().discardDeletedDrafts({ nodeIds: [...deleted] });
       if (projectId) {
         await get().loadOutline(projectId);
       }
@@ -190,10 +206,12 @@ export const useOutlineStore = create<OutlineState>((set, get) => ({
 
   clearTrashNodes: async (projectId?: string) => {
     try {
+      const trash = await window.api.outline.trashList(projectId);
       const res = await window.api.outline.clearTrash(projectId);
       if (!res || !res.success) {
         throw new Error('清空大纲回收站失败');
       }
+      useEditorStore.getState().discardDeletedDrafts({ nodeIds: trash.map((node) => node.id) });
       if (projectId) {
         await get().loadOutline(projectId);
       }

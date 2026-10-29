@@ -37,7 +37,7 @@ export interface ChatMessage {
   toolCallId?: string | null;
   tokensCount: number;
   isPruned: number; // 0=原始完整, 1=已执行 ToolResult 剪枝
-  metadata?: Record<string, any> | string;
+  metadata?: Record<string, unknown> | string;
   createdAt: string;
 }
 
@@ -167,18 +167,11 @@ export type CowriteStreamEvent =
   | { type: 'text'; turnId: string; sessionId: string; delta: string }
   | { type: 'reset'; turnId: string; sessionId: string; reason: 'context_retry' }
   | { type: 'tool'; turnId: string; sessionId: string; label: string; phase: 'start' | 'end' }
-  | {
-      type: 'proposal';
-      turnId: string;
-      sessionId: string;
-      kind: 'character' | 'location' | 'foreshadowing' | 'outline_delete';
-      payload:
-        | CharacterProposalPayload
-        | LocationProposalPayload
-        | ForeshadowingProposalPayload
-        | OutlineDeletionPayload;
-    }
-  | { type: 'done'; turnId: string; sessionId: string; status: CowriteTurnStatus };
+  | { type: 'proposal'; turnId: string; sessionId: string; kind: 'character'; payload: CharacterProposalPayload }
+  | { type: 'proposal'; turnId: string; sessionId: string; kind: 'location'; payload: LocationProposalPayload }
+  | { type: 'proposal'; turnId: string; sessionId: string; kind: 'foreshadowing'; payload: ForeshadowingProposalPayload }
+  | { type: 'proposal'; turnId: string; sessionId: string; kind: 'outline_delete'; payload: OutlineDeletionPayload }
+  | { type: 'done'; turnId: string; sessionId: string; status: CowriteTurnStatus; error?: string | null };
 
 export interface CowriteTurnResult {
   status: CowriteTurnStatus;

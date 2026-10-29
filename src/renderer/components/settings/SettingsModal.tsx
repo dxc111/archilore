@@ -72,7 +72,7 @@ const PROVIDER_METAS: Record<string, ProviderConfigMeta> = {
     label: '智谱 Coding Plan',
     badge: 'open.bigmodel.cn',
     desc: '国内智谱编程套餐，享 1M 极速流式长文本创作',
-    defaultUrlPlaceholder: 'https://open.bigmodel.cn/api/paas/v4',
+    defaultUrlPlaceholder: 'https://open.bigmodel.cn/api/coding/paas/v4',
     category: 'official',
   },
   openai: {
@@ -103,6 +103,8 @@ const PROVIDER_METAS: Record<string, ProviderConfigMeta> = {
     defaultUrlPlaceholder: 'https://openrouter.ai/api/v1',
     category: 'official',
   },
+  ollama: { label: 'Ollama', badge: '本地模型', desc: '连接本机 Ollama 服务', defaultUrlPlaceholder: 'http://localhost:11434', category: 'custom' },
+  groq: { label: 'Groq', badge: '官方直连', desc: '连接 Groq 模型服务', defaultUrlPlaceholder: 'https://api.groq.com/openai/v1', category: 'official' },
   custom: {
     label: '自定义端点 (兼容 OpenAI)',
     badge: 'OneAPI / NewAPI / 本地 Ollama',
@@ -120,6 +122,9 @@ const PROVIDER_METAS: Record<string, ProviderConfigMeta> = {
 };
 
 type SettingsTab = 'models' | 'typography';
+
+const fieldClassName =
+  'field-control h-9 w-full rounded-lg border border-zinc-200 bg-zinc-50 text-[13px] leading-[34px] text-zinc-800 outline-none placeholder:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100';
 
 export const SettingsModal: React.FC = () => {
   const { isSettingsOpen, setIsSettingsOpen } = useProjectStore();
@@ -243,8 +248,8 @@ export const SettingsModal: React.FC = () => {
       } else {
         showToast(res?.message || '未能获取到最新模型列表，已保留预设', 'error');
       }
-    } catch (err: any) {
-      showToast(`同步模型失败: ${err?.message || err}`, 'error');
+    } catch (err: unknown) {
+      showToast(`同步模型失败: ${err instanceof Error ? err.message : String(err)}`, 'error');
     } finally {
       setIsSyncing(false);
     }
@@ -272,8 +277,8 @@ export const SettingsModal: React.FC = () => {
       } else {
         showToast(res.message, 'error');
       }
-    } catch (err: any) {
-      const msg = err?.message || String(err);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
       setTestResult({ success: false, message: `探测失败: ${msg}` });
       showToast(`测试失败: ${msg}`, 'error');
     } finally {
@@ -283,7 +288,7 @@ export const SettingsModal: React.FC = () => {
 
   const handleSaveConfig = async () => {
     if (!window?.api?.byok) {
-      showToast('桌面端核心安全桥接 (Electron Preload) 未就绪，请重启应用', 'error');
+      showToast('桌面服务未就绪，请重启应用', 'error');
       return;
     }
     try {
@@ -357,7 +362,7 @@ export const SettingsModal: React.FC = () => {
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
             transition={{ type: 'spring', duration: 0.22, bounce: 0.15 }}
             onClick={(event) => event.stopPropagation()}
-            className="bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col h-[650px] overscroll-contain outline-none"
+            className="dialog-canvas bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col h-[650px] overscroll-contain outline-none"
           >
             {/* 顶栏与 Tab 切换器 */}
             <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 shrink-0 bg-zinc-50 dark:bg-zinc-900">
@@ -419,7 +424,7 @@ export const SettingsModal: React.FC = () => {
                   {/* 左侧服务商导航 */}
                   <div className="w-64 shrink-0 p-3.5 bg-zinc-50/70 dark:bg-zinc-900/50 overflow-y-auto space-y-4 text-xs">
                     <div>
-                      <div className="px-2 pb-1.5 text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+                      <div className="px-2 pb-1.5 text-[11px] font-medium text-zinc-400">
                         主流官方直连
                       </div>
                       <div className="space-y-1">
@@ -457,7 +462,7 @@ export const SettingsModal: React.FC = () => {
                     </div>
 
                     <div>
-                      <div className="px-2 pb-1.5 text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+                      <div className="px-2 pb-1.5 text-[11px] font-medium text-zinc-400">
                         中继与自定义网关
                       </div>
                       <div className="space-y-1">
@@ -537,7 +542,7 @@ export const SettingsModal: React.FC = () => {
                               ? '已保存，填写后覆盖'
                               : 'sk-…'
                           }
-                          className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-2xl outline-none focus:ring-2 focus:ring-[#5671CB] text-xs font-mono pr-10"
+                          className={`${fieldClassName} pl-3 pr-10 font-mono`}
                         />
                         <button
                           type="button"
@@ -552,24 +557,24 @@ export const SettingsModal: React.FC = () => {
 
                     {/* 默认模型选择 */}
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                      <div className="flex min-h-5 items-center justify-between gap-3">
+                        <label htmlFor="provider-default-model" className="text-xs font-semibold leading-none text-zinc-700 dark:text-zinc-300">
                           默认模型
                         </label>
-                        <div className="flex items-center gap-2 text-xs">
+                        <div className="flex shrink-0 items-center gap-2">
                           <button
                             type="button"
                             onClick={() => setIsCustomModel(!isCustomModel)}
-                            className="text-[#5671CB] dark:text-[#9cb1f7] hover:underline text-[11px] font-medium cursor-pointer"
+                            className="inline-flex h-5 items-center text-[11px] font-medium leading-none text-[#5671CB] hover:text-[#4761ba] dark:text-[#9cb1f7] dark:hover:text-[#c5d2fb] cursor-pointer"
                           >
                             {isCustomModel ? '选择官方预设' : '手动输入模型名'}
                           </button>
-                          <span className="text-zinc-300 dark:text-zinc-600">|</span>
+                          <span className="h-3 w-px bg-zinc-200 dark:bg-zinc-700" aria-hidden="true" />
                           <button
                             type="button"
                             onClick={handleSyncRemoteModels}
                             disabled={isSyncing}
-                            className="text-zinc-500 hover:text-[#5671CB] dark:hover:text-[#9cb1f7] text-[11px] flex items-center gap-1 font-medium disabled:opacity-50 cursor-pointer"
+                            className="inline-flex h-5 items-center gap-1 text-[11px] font-medium leading-none text-zinc-500 hover:text-[#5671CB] dark:hover:text-[#9cb1f7] disabled:opacity-50 cursor-pointer"
                           >
                             <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin text-[#5671CB]' : ''}`} />
                             <span>同步最新</span>
@@ -579,40 +584,47 @@ export const SettingsModal: React.FC = () => {
 
                       {isCustomModel ? (
                         <input
+                          id="provider-default-model"
                           type="text"
                           value={customModelText}
                           onChange={(e) => setCustomModelText(e.target.value)}
                           placeholder="例如 deepseek-ai/DeepSeek-V3"
-                          className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-2xl outline-none focus:ring-2 focus:ring-[#5671CB] text-xs font-mono"
+                          className={`${fieldClassName} px-3 font-mono`}
                         />
                       ) : (
-                        <select
-                          value={selectedModel}
-                          onChange={(e) => setSelectedModel(e.target.value)}
-                          className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-2xl outline-none focus:ring-2 focus:ring-[#5671CB] text-xs font-medium cursor-pointer"
-                        >
-                          {models.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.name} ({m.id})
-                            </option>
-                          ))}
-                        </select>
+                        <div className="relative">
+                          <select
+                            id="provider-default-model"
+                            value={selectedModel}
+                            onChange={(e) => setSelectedModel(e.target.value)}
+                            className={`${fieldClassName} cursor-pointer pl-3 pr-8`}
+                          >
+                            {selectedModel && !models.some((m) => m.id === selectedModel) && <option value={selectedModel}>{selectedModel} (当前已选)</option>}
+                            {models.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.name} ({m.id})
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                        </div>
                       )}
                     </div>
 
                     {/* 高级端点设置 */}
-                    <div className="border-t border-zinc-100 dark:border-zinc-800 pt-3">
+                    <div className="!mt-3 border-t border-zinc-200/80 pt-3 dark:border-zinc-800">
                       <button
                         type="button"
                         onClick={() => setIsAdvancedExpanded(!isAdvancedExpanded)}
-                        className="flex items-center gap-1 text-xs font-semibold text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+                        className="flex min-h-7 w-full items-center gap-1.5 text-left text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 cursor-pointer"
+                        aria-expanded={isAdvancedExpanded}
                       >
-                        <ChevronRight className={`w-3.5 h-3.5 transition-transform ${isAdvancedExpanded ? 'rotate-90' : ''}`} />
-                        <span>接口地址</span>
+                        <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform ${isAdvancedExpanded ? 'rotate-90' : ''}`} />
+                        <span className="leading-none">接口地址</span>
                       </button>
 
                       {isAdvancedExpanded && (
-                        <div className="mt-2 space-y-1">
+                        <div className="mt-2">
                           <input
                             type="text"
                             value={inputBaseUrl}
@@ -621,7 +633,8 @@ export const SettingsModal: React.FC = () => {
                               setTestResult(null);
                             }}
                             placeholder={currentMeta.defaultUrlPlaceholder}
-                            className="w-full px-3 py-1.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl outline-none focus:ring-1 focus:ring-[#5671CB] font-mono text-[11px]"
+                            aria-label="接口地址"
+                            className={`${fieldClassName} px-3 font-mono`}
                           />
                         </div>
                       )}
@@ -634,16 +647,16 @@ export const SettingsModal: React.FC = () => {
                           type="button"
                           onClick={handleTestConnection}
                           disabled={isTesting}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800/80 rounded-xl transition disabled:opacity-50 shadow-xs cursor-pointer"
+                          className="btn-secondary inline-flex h-8 shrink-0 items-center gap-1.5 px-3 text-xs font-medium cursor-pointer disabled:opacity-50"
                         >
                           {isTesting ? (
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-500" />
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                           ) : (
-                            <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                            <Zap className="w-3.5 h-3.5" />
                           )}
-                          <span>{isTesting ? '正在探测连通性...' : '⚡ 测试连接'}</span>
+                          <span>{isTesting ? '正在探测连通性...' : '测试连接'}</span>
                         </button>
-                        <span className="text-[10.5px] text-zinc-400">
+                        <span className="text-[11px] leading-4 text-zinc-400">
                           即时向端点发送轻量探针，无需先保存即可验证
                         </span>
                       </div>

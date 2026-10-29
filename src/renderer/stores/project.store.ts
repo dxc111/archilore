@@ -3,6 +3,7 @@
 // ============================================================================
 
 import { create } from 'zustand';
+import { useEditorStore } from './editor.store';
 import type { Project, Axiom, Character, ImportTxtOptions, WizardOutput } from '@shared/types/index.js';
 import type { WizardSelection } from '@shared/manuscript-rules';
 import { useAgentStore } from './agent.store.js';
@@ -244,6 +245,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   destroyProject: async (id: string) => {
     try {
       await window.api.project.destroy(id);
+      useEditorStore.getState().discardDeletedDrafts({ projectId: id });
       if (get().currentProject?.id === id) {
         set({ currentProject: null });
       }
@@ -257,7 +259,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   clearTrashProjects: async () => {
     try {
+      const projects = await window.api.project.trashList();
       await window.api.project.clearTrash();
+      for (const project of projects) useEditorStore.getState().discardDeletedDrafts({ projectId: project.id });
       const activeWs = useWorkspaceStore.getState().activeWorkspaceId;
       await get().fetchProjects(activeWs);
     } catch (err) {

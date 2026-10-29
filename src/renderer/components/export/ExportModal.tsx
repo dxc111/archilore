@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
+import { useEditorStore } from '../../stores/editor.store';
 import { showToast } from '../../stores/toast.store';
 import type { OutlineNode } from '@shared/types/index.js';
 
@@ -52,6 +53,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
     setExportResult(null);
 
     try {
+      const editor = useEditorStore.getState();
+      if (!await (editor.flushEditor?.() ?? editor.flushPendingSaves())) throw new Error('正文尚未保存，请先重试保存');
       const filters =
         format === 'epub'
           ? [{ name: 'EPUB 电子书', extensions: ['epub'] }]
@@ -61,15 +64,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
         title: `导出 ${currentProject.name}`,
         defaultPath: `${currentProject.name}.${format}`,
         filters,
-      })) as string | null;
+      }));
+      if (!chosenPath) return;
 
       rememberExportAuthor(author);
-      const res = (await window.api.export.start({
+      const res = await window.api.export.start({
         projectId: currentProject.id,
         format,
-        outputPath: chosenPath || undefined,
+        outputPath: chosenPath,
         author,
-      })) as { success: boolean; outputPath: string; totalWords: number };
+      });
 
       if (res.success) {
         setExportResult({ path: res.outputPath, words: res.totalWords });

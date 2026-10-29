@@ -2,12 +2,18 @@
   "name": "archilore",
   "version": "0.1.0",
   "description": "Archilore (筑界) — AI 驱动的全模态 IP 创世工坊",
-  "main": "./out/main/index.js",
   "type": "module",
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build",
-    "preview": "electron-vite preview",
+    "dev": "tauri dev",
+    "dev:web": "vite --config vite.config.ts",
+    "dev:tauri": "tauri dev",
+    "build": "vite build --config vite.config.ts",
+    "build:web": "vite build --config vite.config.ts",
+    "build:tauri": "tauri build",
+    "build:mac": "tauri build --bundles app,dmg",
+    "build:win": "tauri build",
+    "build:linux": "tauri build",
+    "tauri": "tauri",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json",
     "typecheck": "pnpm run typecheck:node && pnpm run typecheck:web",
@@ -17,31 +23,17 @@
     "test": "vitest run --poolOptions.forks.singleFork",
     "test:eval": "vitest run tests/eval --poolOptions.forks.singleFork",
     "test:watch": "vitest",
-    "test:e2e": "playwright test",
-    "postinstall": "electron-builder install-app-deps",
-    "rebuild:better-sqlite3": "PYTHON=/usr/bin/python3 electron-builder install-app-deps --arch arm64",
-    "build:mac": "bash scripts/build-mac.sh",
-    "build:mac:arm64": "bash scripts/build-mac.sh arm64",
-    "build:mac:x64": "bash scripts/build-mac.sh x64",
-    "build:mac:universal": "bash scripts/build-mac.sh universal",
-    "build:mac:dir": "bash scripts/build-mac.sh dir",
-    "package:mac": "bash scripts/build-mac.sh",
-    "build:win": "pnpm run build && electron-builder --win",
-    "build:linux": "pnpm run build && electron-builder --linux"
+    "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@earendil-works/pi-agent-core": "^0.85.1",
-    "@earendil-works/pi-ai": "^0.85.1",
     "@floating-ui/react": "^0.27.20",
+    "@tauri-apps/api": "^2.12.4",
     "@tiptap/core": "^2.9.0",
     "@tiptap/extension-mention": "^2.9.0",
     "@tiptap/pm": "^2.9.0",
     "@tiptap/react": "^2.9.0",
     "@tiptap/starter-kit": "^2.9.0",
-    "better-sqlite3": "^11.6.0",
     "cmdk": "^1.1.1",
-    "drizzle-orm": "^0.45.2",
-    "jszip": "^3.10.2",
     "lucide-react": "^1.47.0",
     "motion": "^13.4.0",
     "react": "^19.0.0",
@@ -53,71 +45,20 @@
     "zustand": "^5.0.0"
   },
   "devDependencies": {
-    "@electron-toolkit/preload": "^3.0.0",
-    "@electron-toolkit/tsconfig": "^1.0.0",
-    "@electron-toolkit/utils": "^4.0.0",
     "@playwright/test": "^1.48.0",
-    "@types/better-sqlite3": "^7.6.0",
-    "@types/jszip": "^3.4.1",
+    "@tauri-apps/cli": "^2.12.4",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/uuid": "^10.0.0",
     "@vitejs/plugin-react": "^4.3.0",
     "autoprefixer": "^10.4.0",
-    "drizzle-kit": "^0.31.10",
-    "electron": "^33.0.0",
-    "electron-builder": "^25.1.0",
-    "electron-vite": "^2.3.0",
     "eslint": "^9.0.0",
     "postcss": "^8.4.0",
     "prettier": "^3.3.0",
     "tailwindcss": "^3.4.0",
     "typescript": "^5.6.0",
+    "vite": "5.4.21",
     "vitest": "^2.1.0"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "electron",
-      "better-sqlite3"
-    ]
-  },
-  "build": {
-    "appId": "com.archilore.app",
-    "productName": "Archilore",
-    "directories": {
-      "buildResources": "resources",
-      "output": "dist"
-    },
-    "mac": {
-      "icon": "resources/icon.icns",
-      "category": "public.app-category.productivity",
-      "artifactName": "${productName}-${version}-${arch}.${ext}",
-      "target": [
-        "dmg",
-        "zip"
-      ]
-    },
-    "dmg": {
-      "title": "${productName} ${version}",
-      "contents": [
-        {
-          "x": 130,
-          "y": 220
-        },
-        {
-          "x": 410,
-          "y": 220,
-          "type": "link",
-          "path": "/Applications"
-        }
-      ]
-    },
-    "win": {
-      "icon": "resources/icon.png"
-    },
-    "linux": {
-      "icon": "resources/icon.png"
-    }
   }
 }

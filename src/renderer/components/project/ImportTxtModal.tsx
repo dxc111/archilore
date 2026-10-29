@@ -17,6 +17,8 @@ import { useProjectStore } from '../../stores/project.store';
 import { useWorkspaceStore } from '../../stores/workspace.store';
 import { showToast } from '../../stores/toast.store';
 import type { TxtAnalysisResult } from '@shared/types/import.js';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { isTauriRuntime } from '../../platform/tauri-api';
 
 export const ImportTxtModal: React.FC = () => {
   const {
@@ -76,6 +78,20 @@ export const ImportTxtModal: React.FC = () => {
     }
   }, [isImportModalOpen, importInitialFilePath]);
 
+  useEffect(() => {
+    if (!isImportModalOpen || !isTauriRuntime()) return;
+    const unlisten = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      setIsDragOver(payload.type === 'over' || payload.type === 'enter');
+      if (payload.type === 'drop' && !isImporting && !isAnalyzing && payload.paths[0]) {
+        void handleAnalyzeFile(payload.paths[0]);
+      }
+    });
+    void unlisten.catch((error: unknown) => {
+      showToast(`无法接收拖入的文件：${String(error)}`, 'error');
+    });
+    return () => { void unlisten.then((off) => off(), () => undefined); };
+  }, [isImportModalOpen, isImporting, isAnalyzing, activeWorkspaceId]);
+
   // ESC 键平滑关闭
   useEffect(() => {
     if (!isImportModalOpen) return;
@@ -91,14 +107,14 @@ export const ImportTxtModal: React.FC = () => {
   // 调起系统原生文件选择器
   const handlePickFile = async () => {
     try {
-      const res = (await window.api.dialog.openFile({
+      const res = await window.api.dialog.openFile({
         title: '选择要导入的 TXT 小说或文本文件',
         filters: [
           { name: '文本文件 (*.txt, *.md)', extensions: ['txt', 'md', 'text'] },
           { name: '所有文件', extensions: ['*'] },
         ],
         properties: ['openFile'],
-      })) as string[];
+      });
 
       if (res && res.length > 0) {
         await handleAnalyzeFile(res[0]);
@@ -106,19 +122,6 @@ export const ImportTxtModal: React.FC = () => {
     } catch (err) {
       console.error('Failed to open file picker:', err);
       showToast('选择文件时出错', 'error');
-    }
-  };
-
-  // 拖拽释放处理
-  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setIsDragOver(false);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      const file = e.dataTransfer.files[0];
-      const p = (file as any).path;
-      if (p) {
-        await handleAnalyzeFile(p);
-      }
     }
   };
 
@@ -238,7 +241,7 @@ export const ImportTxtModal: React.FC = () => {
                   setIsDragOver(true);
                 }}
                 onDragLeave={() => setIsDragOver(false)}
-                onDrop={handleDrop}
+                onDrop={(e) => e.preventDefault()}
                 onClick={handlePickFile}
                 className={`border-2 border-dashed rounded-2xl p-10 sm:p-14 text-center cursor-pointer transition flex flex-col items-center justify-center space-y-3.5 ${
                   isDragOver

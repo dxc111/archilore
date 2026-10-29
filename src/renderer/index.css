@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 窗口拖拽区域（macOS hiddenInset 适配） */
+/* 窗口拖拽区域：Tauri 标题栏覆盖内容，交互控件排除拖拽 */
 .app-drag-region {
   -webkit-app-region: drag;
 }
@@ -134,6 +134,34 @@
 
 .theme-night .bg-white {
   background-color: #18181b !important;
+}
+
+/* 工具对话框保持中性表面。稿纸色只染写作区，避免把设置面板染绿、输入框仍是一块白。 */
+.theme-paper .dialog-canvas,
+.theme-eyecare .dialog-canvas {
+  color: #18181b !important;
+  --label: rgba(0, 0, 0, 0.85);
+  --label-secondary: rgba(60, 60, 67, 0.6);
+  --label-tertiary: rgba(60, 60, 67, 0.3);
+  --separator: rgba(60, 60, 67, 0.2);
+  --fill-tertiary: rgba(120, 120, 128, 0.12);
+  --fill-quaternary: rgba(120, 120, 128, 0.08);
+  --fill-secondary: rgba(120, 120, 128, 0.16);
+  --control: rgba(120, 120, 128, 0.12);
+  --content: #ffffff;
+}
+
+.theme-paper .dialog-canvas.bg-white,
+.theme-eyecare .dialog-canvas.bg-white,
+.theme-paper .dialog-canvas .bg-white,
+.theme-eyecare .dialog-canvas .bg-white {
+  background-color: #ffffff !important;
+}
+
+.theme-paper .dialog-canvas .border-zinc-200,
+.theme-eyecare .dialog-canvas .border-zinc-200,
+.theme-paper .dialog-canvas .border-gray-200 {
+  border-color: #e4e4e7 !important;
 }
 
 /* 胶囊 Mention 标签样式 (Editorial Studio Mention Pill) */
@@ -757,6 +785,22 @@ select:focus-visible,
 textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.field-control {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.field-control option {
+  line-height: 1.4;
+}
+
+.field-control:focus,
+.field-control:focus-visible {
+  outline: none;
+  border-color: #5671cb;
+  box-shadow: 0 0 0 3px rgba(86, 113, 203, 0.16);
 }
 
 @media (prefers-reduced-motion: reduce) {

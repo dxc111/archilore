@@ -35,20 +35,6 @@ export type {
 } from './outline.js';
 
 export type {
-  L0AxiomContext,
-  L1KnowledgeGraph,
-  KnowledgeEntity,
-  KnowledgeRelation,
-  UnresolvedForeshadowing,
-  L2RollingSummary,
-  L3WorkspaceMemory,
-  ActiveCharacterContext,
-  LocationContext,
-  AssembledPrompt,
-  PromptMessage,
-} from './memory.js';
-
-export type {
   WizardOutput,
   AuditResult,
   AuditViolation,

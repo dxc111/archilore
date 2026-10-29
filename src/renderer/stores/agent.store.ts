@@ -1,9 +1,10 @@
 // ============================================================================
-// Archilore — Zustand Store: Pi Agent Assistant, Persistent Chat & Outline Sync
+// Archilore — Zustand Store: 伴写、持久会话与大纲同步
 // ============================================================================
 
 import { create } from 'zustand';
-import type { AuditViolation, ChatSession, CowriteStreamEvent } from '@shared/types/index.js';
+import { getDefaultModelForProvider } from '@shared/models';
+import type { AuditViolation, ChatSession, CowriteStreamEvent, CowriteMessageMetadata } from '@shared/types/index.js';
 import { useOutlineStore } from './outline.store';
 import { useProjectStore } from './project.store';
 import { showToast } from './toast.store';
@@ -13,7 +14,7 @@ export interface AgentChatMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
   timestamp: number;
-  metadata?: Record<string, any>;
+  metadata?: CowriteMessageMetadata;
 }
 
 interface AgentState {
@@ -35,6 +36,7 @@ interface AgentState {
 
   setIsHistoryOpen: (open: boolean) => void;
   setActiveModel: (provider: string, modelId: string) => void;
+  setActiveProvider: (provider: string) => Promise<void>;
 
   loadSessions: (projectId: string, nodeId?: string | null) => Promise<ChatSession[]>;
   selectSession: (sessionId: string) => Promise<void>;
@@ -77,17 +79,17 @@ function readDismissedProposals(): string[] {
   }
 }
 
-function parseMessageMetadata(metadata: unknown): Record<string, any> | undefined {
+function parseMessageMetadata(metadata: unknown): CowriteMessageMetadata | undefined {
   if (!metadata) return undefined;
   if (typeof metadata === 'string') {
     try {
       const parsed = JSON.parse(metadata) as unknown;
-      if (parsed && typeof parsed === 'object') return parsed as Record<string, any>;
+      if (parsed && typeof parsed === 'object') return parsed as CowriteMessageMetadata;
     } catch {
       return undefined;
     }
   }
-  if (typeof metadata === 'object') return metadata as Record<string, any>;
+  if (typeof metadata === 'object') return metadata as CowriteMessageMetadata;
   return undefined;
 }
 
@@ -129,7 +131,7 @@ function withStreamEvent(
     if (event.kind === 'character') {
       return {
         ...message,
-        metadata: { ...metadata, proposals: [...(metadata.proposals || []), event.payload], toolLabel: undefined },
+        metadata: { ...metadata, proposals: [...(Array.isArray(metadata.proposals) ? metadata.proposals : []), event.payload], toolLabel: undefined },
       };
     }
     if (event.kind === 'location') {
@@ -137,7 +139,7 @@ function withStreamEvent(
         ...message,
         metadata: {
           ...metadata,
-          locationProposals: [...(metadata.locationProposals || []), event.payload],
+          locationProposals: [...(Array.isArray(metadata.locationProposals) ? metadata.locationProposals : []), event.payload],
           toolLabel: undefined,
         },
       };
@@ -147,7 +149,7 @@ function withStreamEvent(
         ...message,
         metadata: {
           ...metadata,
-          foreshadowingProposals: [...(metadata.foreshadowingProposals || []), event.payload],
+          foreshadowingProposals: [...(Array.isArray(metadata.foreshadowingProposals) ? metadata.foreshadowingProposals : []), event.payload],
           toolLabel: undefined,
         },
       };
@@ -156,7 +158,7 @@ function withStreamEvent(
       ...message,
       metadata: {
         ...metadata,
-        outlineDeletions: [...(metadata.outlineDeletions || []), event.payload],
+        outlineDeletions: [...(Array.isArray(metadata.outlineDeletions) ? metadata.outlineDeletions : []), event.payload],
         toolLabel: undefined,
       },
     };
@@ -170,6 +172,13 @@ const DEFAULT_WELCOME_MESSAGE: AgentChatMessage = {
   content: '草稿会留在这里。点插入正文，才会进入这一章。',
   timestamp: Date.now(),
 };
+
+function summarizeSession(sessionId: string | null): void {
+  if (!sessionId) return;
+  void window.api.chat.metabolizeSession(sessionId).catch((error: unknown) => {
+    showToast('前情提要暂未保存：' + String(error), 'error');
+  });
+}
 
 export const useAgentStore = create<AgentState>((set, get) => ({
   isGenerating: false,
@@ -192,6 +201,18 @@ export const useAgentStore = create<AgentState>((set, get) => ({
 
   setActiveModel: (provider: string, modelId: string) => {
     set({ activeProvider: provider, activeModelId: modelId });
+  },
+
+  setActiveProvider: async (provider: string) => {
+    set({ activeProvider: provider, activeModelId: '' });
+    try {
+      const saved = await window.api.byok.getDefaultModel(provider);
+      if (get().activeProvider === provider && !get().activeModelId) {
+        set({ activeModelId: saved ?? getDefaultModelForProvider(provider) });
+      }
+    } catch (error: unknown) {
+      showToast('读取模型设置失败：' + String(error), 'error');
+    }
   },
 
   loadSessions: async (projectId: string, nodeId?: string | null) => {
@@ -223,6 +244,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   },
 
   selectSession: async (sessionId: string) => {
+    const previous = get().currentSessionId;
+    if (previous !== sessionId && !get().isGenerating) summarizeSession(previous);
     try {
       const dbMessages = await window.api.chat.getActivePath(sessionId);
       const visibleMessages = (dbMessages || []).filter((message) => !isHiddenTranscript(message.role, message.metadata));
@@ -234,7 +257,11 @@ export const useAgentStore = create<AgentState>((set, get) => ({
           timestamp: m.createdAt ? new Date(m.createdAt).getTime() : Date.now(),
           metadata: parseMessageMetadata(m.metadata),
         }));
-        set({ currentSessionId: sessionId, messages: mappedMessages, isHistoryOpen: false });
+        const lastTurn = [...mappedMessages].reverse().find((message) => message.metadata?.turn)?.metadata?.turn;
+        set({
+          currentSessionId: sessionId, messages: mappedMessages, isHistoryOpen: false,
+          ...(lastTurn?.provider && lastTurn.modelId ? { activeProvider: lastTurn.provider, activeModelId: lastTurn.modelId } : {}),
+        });
       } else {
         set({
           currentSessionId: sessionId,
@@ -259,6 +286,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     nodeId?: string | null,
     title?: string
   ): Promise<ChatSession> => {
+    if (!get().isGenerating) summarizeSession(get().currentSessionId);
     const session = await window.api.chat.createSession({
       projectId,
       nodeId: nodeId || null,
@@ -313,17 +341,23 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     overrideProvider?: string,
     overrideModelId?: string
   ) => {
+    const provider = overrideProvider || get().activeProvider;
+    const modelId = overrideModelId || get().activeModelId;
+    if (!modelId) { showToast('请先选择模型', 'error'); return ''; }
     set({ isGenerating: true, streamText: '' });
-
-    const provider = overrideProvider || get().activeProvider || 'zai-coding-cn';
-    const modelId = overrideModelId || get().activeModelId || 'glm-5.3-flash';
 
     // 确保有活跃的持久化会话
     let sessionId = get().currentSessionId;
     if (!sessionId && projectId) {
       const initialTitle = prompt.trim().slice(0, 16) || '灵感对话';
-      const created = await get().createSession(projectId, activeNodeId || null, initialTitle);
-      sessionId = created.id;
+      try {
+        const created = await get().createSession(projectId, activeNodeId || null, initialTitle);
+        sessionId = created.id;
+      } catch (error: unknown) {
+        set({ isGenerating: false });
+        showToast(String(error), 'error');
+        return '';
+      }
     }
 
     // 临时在 UI 中插入用户消息
@@ -393,9 +427,15 @@ export const useAgentStore = create<AgentState>((set, get) => ({
           messages: state.messages.map((m) =>
             m.id === assistantMsgId
               ? { ...m, id: settledId, content: fullText, metadata: assistantMeta ?? m.metadata }
-              : m
+              : m.id === userMsgId && result.userMessage
+                ? { ...m, id: result.userMessage.id }
+                : m
           ),
         }));
+
+        if (result.status === 'error') {
+          showToast(result.turn.error || '这次生成未完成，已有草稿已保留', 'error');
+        }
 
         // 若会话是默认名称且这是第一条提问，自动根据用户问题重命名会话
         const currentSession = get().sessions.find((s) => s.id === sessionId);
@@ -428,8 +468,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         }));
         return fullText;
       }
-    } catch (err: any) {
-      if (err?.name === 'AbortError' || String(err).includes('aborted') || String(err).includes('AbortError')) {
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'AbortError') {
         console.log('[generateCowrite] Aborted by user');
         set((state) => ({
           messages: state.messages.map((m) =>
@@ -448,9 +488,10 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       const errMsg = `这次没有生成。${err instanceof Error ? err.message : String(err)}`;
       set((state) => ({
         messages: state.messages.map((m) =>
-          m.id === assistantMsgId ? { ...m, content: errMsg } : m
+          m.id === assistantMsgId ? { ...m, content: currentAssistantText || errMsg } : m
         ),
       }));
+      showToast(errMsg, 'error');
       return '';
     } finally {
       unsubscribe();
@@ -492,6 +533,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   resumeCowrite: async (targetMessageId?: string) => {
     const state = get();
     if (state.isGenerating) return;
+    if (!state.activeModelId) { showToast('请先选择模型', 'error'); return; }
 
     // 1. 寻找目标被暂停的消息 (优先根据传入 ID，或默认最新一条助手消息)
     const msgs = state.messages;
@@ -511,11 +553,6 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       .replace(/\n*\s*\*\[已取消\]\*\s*$/g, '')
       .trim();
 
-    if (!baseText) {
-      showToast('暂无前文内容，无法执行断点续写', 'warning');
-      return;
-    }
-
     set({ isGenerating: true, streamText: baseText });
 
     // 立即更新该消息去除暂停标记，并重置 isPaused
@@ -534,8 +571,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     const sessionId = state.currentSessionId;
     const currentProject = useProjectStore.getState().currentProject;
     const activeNode = useOutlineStore.getState().activeNode;
-    const provider = state.activeProvider || 'zai-coding-cn';
-    const modelId = state.activeModelId || 'glm-5.3-flash';
+    const provider = state.activeProvider;
+    const modelId = state.activeModelId;
 
     if (!sessionId || !currentProject) {
       showToast('缺少当前会话或作品上下文', 'error');
@@ -594,7 +631,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       }
     } catch (err: unknown) {
       const errObj = err as { name?: string; message?: string };
-      if (errObj?.name === 'AbortError' || String(err).includes('aborted')) {
+      if (err instanceof Error && err.name === 'AbortError') {
         console.log('[resumeCowrite] Aborted again by user');
         const endsWithTerminal = /[。？！…\n”」』]$/.test(baseText);
         const startsWithNewline = /^\s*[\r\n]/.test(currentContinuedText);

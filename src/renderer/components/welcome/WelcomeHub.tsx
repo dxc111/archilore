@@ -47,7 +47,8 @@ export const WelcomeHub: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 h-full overflow-y-auto">
+    <div className="flex-1 h-full overflow-y-auto relative">
+      <div data-tauri-drag-region className="absolute top-0 left-0 right-0 h-8 app-drag-region" />
       <div className="max-w-md mx-auto px-8 pt-16 pb-20">
         <p className="text-[13px] text-zinc-400 dark:text-zinc-500">筑界</p>
 

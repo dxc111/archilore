@@ -1,6 +1,6 @@
 // ============================================================================
 // Archilore — App 根工作台组件
-// 三栏全模态创作工作流：大纲树 + TipTap 编辑器 + Pi Agent 面板
+// 三栏创作工作流：大纲树 + TipTap 编辑器 + 伴写面板
 // ============================================================================
 
 import React, { useEffect } from 'react';
@@ -9,7 +9,7 @@ import { useWorkspaceStore } from './stores/workspace.store';
 import { useUIStore } from './stores/ui.store';
 import { OutlineSidebar } from './components/outline/OutlineSidebar';
 import { TipTapEditor } from './components/editor/TipTapEditor';
-import { PiAgentPanel } from './components/agent/PiAgentPanel';
+import { AgentPanel } from './components/agent/AgentPanel';
 import { StoryWizardModal } from './components/wizard/StoryWizardModal';
 import { WorkspaceModal } from './components/workspace/WorkspaceModal';
 import { SettingsModal } from './components/settings/SettingsModal';
@@ -167,14 +167,14 @@ export default function App(): React.JSX.Element {
           />
         )}
 
-        {/* 3. 右侧栏：Pi Agent 伴写助手 (支持鼠标拖拽调宽，全局随身可用) */}
+        {/* 3. 右侧栏：伴写助手（支持鼠标拖拽调宽） */}
         <div
           inert={showRight ? undefined : true}
           aria-hidden={showRight ? undefined : true}
           style={{ width: showRight ? rightSidebarWidth : 0 }}
           className="h-full overflow-hidden flex-shrink-0 relative transition-[width] duration-75"
         >
-          <PiAgentPanel />
+          <AgentPanel />
         </div>
       </div>
 

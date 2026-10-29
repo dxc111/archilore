@@ -1,68 +1,61 @@
 import { describe, it, expect } from 'vitest';
-import { IPC_CHANNELS } from '../../src/shared/constants.js';
+import { TAURI_COMMANDS, DESKTOP_EVENTS } from '../../src/shared/constants.js';
 import type { Character, Axiom, OutlineNode } from '@shared/types/index.js';
 
 describe('IPC 通道与数据接口完备性验证 (IPC Channel & Interface Completeness)', () => {
-  it('IPC_CHANNELS 常量完整定义所有大纲、角色、公理、Agent 与系统通道', () => {
-    // 大纲管理通道
-    expect(IPC_CHANNELS.OUTLINE_LOAD).toBe('outline:load');
-    expect(IPC_CHANNELS.OUTLINE_CREATE_NODE).toBe('outline:create-node');
-    expect(IPC_CHANNELS.OUTLINE_UPDATE_NODE).toBe('outline:update-node');
-    expect(IPC_CHANNELS.OUTLINE_DELETE_NODE).toBe('outline:delete-node');
-    expect(IPC_CHANNELS.OUTLINE_TRASH_NODE).toBe('outline:trash-node');
-    expect(IPC_CHANNELS.OUTLINE_TRASH_LIST).toBe('outline:trash-list');
-    expect(IPC_CHANNELS.OUTLINE_RESTORE_NODE).toBe('outline:restore-node');
-    expect(IPC_CHANNELS.OUTLINE_DESTROY_NODE).toBe('outline:destroy-node');
-    expect(IPC_CHANNELS.OUTLINE_CLEAR_TRASH).toBe('outline:clear-trash');
-    expect(IPC_CHANNELS.OUTLINE_MOVE_NODE).toBe('outline:move-node');
-    expect(IPC_CHANNELS.PROJECT_CLEAR_TRASH).toBe('project:clear-trash');
-    expect(IPC_CHANNELS.PROJECT_IMPORT_TXT_ANALYZE).toBe('project:import-txt-analyze');
-    expect(IPC_CHANNELS.PROJECT_IMPORT_TXT_EXECUTE).toBe('project:import-txt-execute');
-
-    // 角色卡片通道
-    expect(IPC_CHANNELS.CHARACTER_LIST).toBe('character:list');
-    expect(IPC_CHANNELS.CHARACTER_CREATE).toBe('character:create');
-    expect(IPC_CHANNELS.CHARACTER_UPDATE).toBe('character:update');
-    expect(IPC_CHANNELS.CHARACTER_DELETE).toBe('character:delete');
-    expect(IPC_CHANNELS.CHARACTER_SEARCH).toBe('character:search');
-    expect(IPC_CHANNELS.CHARACTER_TOGGLE_SCOPE).toBe('character:toggle-scope');
-
-    // 公理管理通道
-    expect(IPC_CHANNELS.AXIOM_LIST).toBe('axiom:list');
-    expect(IPC_CHANNELS.AXIOM_CREATE).toBe('axiom:create');
-    expect(IPC_CHANNELS.AXIOM_UPDATE).toBe('axiom:update');
-    expect(IPC_CHANNELS.AXIOM_DELETE).toBe('axiom:delete');
-    expect(IPC_CHANNELS.AXIOM_TOGGLE_SCOPE).toBe('axiom:toggle-scope');
-
-    // AI 生成与起名通道
-    expect(IPC_CHANNELS.AGENT_GENERATE_TITLES).toBe('agent:generate-titles');
-    expect(IPC_CHANNELS.AGENT_GENERATE_BRANDING).toBe('agent:generate-branding');
-    expect(IPC_CHANNELS.AGENT_CANCEL).toBe('agent:cancel');
-
-    // AI 会话与 DAG 历史治理通道
-    expect(IPC_CHANNELS.CHAT_SESSION_LIST).toBe('chat:session-list');
-    expect(IPC_CHANNELS.CHAT_SESSION_CREATE).toBe('chat:session-create');
-    expect(IPC_CHANNELS.CHAT_SESSION_GET).toBe('chat:session-get');
-    expect(IPC_CHANNELS.CHAT_SESSION_UPDATE).toBe('chat:session-update');
-    expect(IPC_CHANNELS.CHAT_SESSION_DELETE).toBe('chat:session-delete');
-    expect(IPC_CHANNELS.CHAT_ACTIVE_PATH).toBe('chat:active-path');
-    expect(IPC_CHANNELS.CHAT_ALL_MESSAGES).toBe('chat:all-messages');
-    expect(IPC_CHANNELS.CHAT_SWITCH_BRANCH).toBe('chat:switch-branch');
-    expect(IPC_CHANNELS.CHAT_PRUNE_TOOLS).toBe('chat:prune-tools');
-    expect(IPC_CHANNELS.CHAT_STREAM).toBe('chat:stream');
-    expect(IPC_CHANNELS.CHAT_ABORT).toBe('chat:abort');
-    expect(IPC_CHANNELS.CHAT_RESUME).toBe('chat:resume');
-    expect(IPC_CHANNELS.CHAT_ACCEPT_CHARACTER_PROPOSAL).toBe('chat:accept-character-proposal');
-    expect(IPC_CHANNELS.CHAT_ACCEPT_FORESHADOWING).toBe('chat:accept-foreshadowing');
-    expect(IPC_CHANNELS.CHAT_ACCEPT_OUTLINE_DELETION).toBe('chat:accept-outline-deletion');
-    expect(IPC_CHANNELS.CHAT_METABOLIZE_SESSION).toBe('chat:metabolize-session');
-
-    // 系统与文件通道
-    expect(IPC_CHANNELS.DIALOG_OPEN_FILE).toBe('dialog:open-file');
-    expect(IPC_CHANNELS.APP_GET_LOCALE).toBe('app:get-locale');
-    expect(IPC_CHANNELS.SYNC_CONFIGURE).toBe('sync:configure');
-    expect(IPC_CHANNELS.SYNC_START).toBe('sync:start');
-    expect(IPC_CHANNELS.SYNC_STATUS).toBe('sync:status');
+  it('桌面入口使用具名 Tauri 命令，流式通知使用独立事件', () => {
+    expect(TAURI_COMMANDS).toMatchObject({
+      WORKSPACE_LIST: 'workspace_list',
+      VAULT_SYNC: 'vault_sync',
+      PROJECT_CREATE: 'project_create',
+      PROJECT_CLEAR_TRASH: 'project_clear_trash',
+      IMPORT_TXT_ANALYZE: 'import_txt_analyze',
+      IMPORT_TXT_EXECUTE: 'import_txt_execute',
+      OUTLINE_LOAD: 'outline_load',
+      OUTLINE_CREATE_NODE: 'outline_create_node',
+      OUTLINE_UPDATE_NODE: 'outline_update_node',
+      OUTLINE_DELETE_NODE: 'outline_delete_node',
+      OUTLINE_TRASH_NODE: 'outline_trash_node',
+      OUTLINE_TRASH_LIST: 'outline_trash_list',
+      OUTLINE_RESTORE_NODE: 'outline_restore_node',
+      OUTLINE_DESTROY_NODE: 'outline_destroy_node',
+      OUTLINE_CLEAR_TRASH: 'outline_clear_trash',
+      OUTLINE_MOVE_NODE: 'outline_move_node',
+      CHARACTER_LIST: 'character_list',
+      CHARACTER_CREATE: 'character_create',
+      CHARACTER_UPDATE: 'character_update',
+      CHARACTER_DELETE: 'character_delete',
+      CHARACTER_SEARCH: 'character_search',
+      CHARACTER_TOGGLE_SCOPE: 'character_toggle_scope',
+      AXIOM_LIST: 'axiom_list',
+      AXIOM_CREATE: 'axiom_create',
+      AXIOM_UPDATE: 'axiom_update',
+      AXIOM_DELETE: 'axiom_delete',
+      AXIOM_TOGGLE_SCOPE: 'axiom_toggle_scope',
+      AGENT_CHAPTER_TITLES: 'agent_chapter_titles',
+      AGENT_BRANDING: 'agent_branding',
+      CHAT_SESSION_LIST: 'chat_session_list',
+      CHAT_SESSION_CREATE: 'chat_session_create',
+      CHAT_SESSION_GET: 'chat_session_get',
+      CHAT_SESSION_UPDATE: 'chat_session_update',
+      CHAT_SESSION_DELETE: 'chat_session_delete',
+      CHAT_ACTIVE_PATH: 'chat_active_path',
+      CHAT_ALL_MESSAGES: 'chat_all_messages',
+      CHAT_SWITCH_BRANCH: 'chat_switch_branch',
+      CHAT_PRUNE_TOOLS: 'chat_prune_tools',
+      CHAT_STREAM: 'chat_stream',
+      CHAT_ABORT: 'chat_abort',
+      CHAT_RESUME: 'chat_resume',
+      CHAT_ACCEPT_CHARACTER: 'chat_accept_character',
+      CHAT_ACCEPT_FORESHADOWING: 'chat_accept_foreshadowing',
+      CHAT_ACCEPT_OUTLINE_DELETION: 'chat_accept_outline_deletion',
+      CHAT_METABOLIZE: 'chat_metabolize',
+      DIALOG_OPEN_FILE: 'dialog_open_file',
+      APP_EXIT: 'app_exit',
+    });
+    expect(DESKTOP_EVENTS.CHAT_STREAM).toBe('chat:stream');
+    expect(DESKTOP_EVENTS.BEFORE_EXIT).toBe('app:before-exit');
+    expect(new Set(Object.values(TAURI_COMMANDS)).size).toBe(Object.values(TAURI_COMMANDS).length);
   });
 
   it('角色数据模型更新与搜索映射逻辑测试', () => {

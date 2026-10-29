@@ -235,7 +235,7 @@ export const OutlineSidebar: React.FC = () => {
       {/* 顶栏：macOS 避让红绿灯按钮 (pt-10) + 筑界 Archilore 品牌标识 + 作品空间切换胶囊 */}
       <div className="pt-10 pb-1 px-3 relative z-30">
         {/* 顶部交通灯避让与窗口拖拽安全区 */}
-        <div className="absolute top-0 left-0 right-0 h-8 app-drag-region pointer-events-auto" />
+        <div data-tauri-drag-region className="absolute top-0 left-0 right-0 h-8 app-drag-region pointer-events-auto" />
         {/* 第一层：筑界品牌标识 + 全局工具操作 */}
         <div className="relative flex items-center justify-between gap-1 mb-2.5">
           <button
@@ -308,7 +308,7 @@ export const OutlineSidebar: React.FC = () => {
                 className="menu-panel absolute left-0 right-0 top-full mt-1 z-50 p-1.5 space-y-1"
               >
                 {/* 当前所属宇宙与快捷管理 */}
-                {workspaces.length > 1 && (
+                {workspaces.length > 0 && (
                 <div className="px-2 py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between text-xs mb-1">
                   <div className="flex items-center gap-1.5 truncate min-w-0">
                     <span

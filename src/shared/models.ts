@@ -437,7 +437,6 @@ export function normalizeProviderName(provider: string): string {
   if (
     p === 'custom' ||
     p === 'openai-compatible' ||
-    p === 'ollama' ||
     p === 'oneapi' ||
     p === 'newapi'
   ) {
@@ -451,7 +450,7 @@ export function normalizeProviderName(provider: string): string {
  */
 export function getModelsForProvider(provider: string): ModelMeta[] {
   const norm = normalizeProviderName(provider);
-  return PROVIDER_MODELS[norm] || PROVIDER_MODELS['zai-coding-cn'] || [];
+  return PROVIDER_MODELS[norm] || [];
 }
 
 /**
@@ -460,7 +459,7 @@ export function getModelsForProvider(provider: string): ModelMeta[] {
 export function getDefaultModelForProvider(provider: string): string {
   const models = getModelsForProvider(provider);
   const def = models.find((m) => m.isDefault);
-  return def ? def.id : models[0]?.id || 'glm-5.3-flash';
+  return def ? def.id : models[0]?.id || '';
 }
 
 /**

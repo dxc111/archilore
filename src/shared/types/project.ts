@@ -62,7 +62,7 @@ export type ProjectTemplate =
 
 /**
  * L0 绝对公理 — 不可逾越的世界观规则。
- * 始终置于 Prompt 头部，100% 命中 Prompt Caching。
+ * 按作用域和预算装配到 Prompt 头部。
  */
 export interface Axiom {
   id: string;

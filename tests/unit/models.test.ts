@@ -15,7 +15,9 @@ describe('大语言模型注册中心与动态选择测试', () => {
     expect(normalizeProviderName('deepseek')).toBe('deepseek');
     expect(normalizeProviderName('openai')).toBe('openai');
     expect(normalizeProviderName('custom')).toBe('custom');
-    expect(normalizeProviderName('ollama')).toBe('custom');
+    expect(normalizeProviderName('ollama')).toBe('ollama');
+    expect(getModelsForProvider('ollama')).toEqual([]);
+    expect(getDefaultModelForProvider('ollama')).toBe('');
 
     const glmModels = getModelsForProvider('zhipu');
     expect(glmModels.length).toBeGreaterThan(0);

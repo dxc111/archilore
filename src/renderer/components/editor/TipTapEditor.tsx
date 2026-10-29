@@ -7,6 +7,7 @@ import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useEditor, EditorContent, type Editor } from '@tiptap/react';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { DOMSerializer, Fragment } from '@tiptap/pm/model';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import StarterKit from '@tiptap/starter-kit';
 import Mention from '@tiptap/extension-mention';
@@ -58,6 +59,11 @@ import { paragraphFocusWindow } from './focus-band';
 import type { ContentBlock, Character } from '@shared/types/index.js';
 import { recentCharacterStatus } from '@shared/manuscript-rules';
 import { rememberLastChapter } from '../../session-resume';
+
+function proseHtml(text: string): string {
+  const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return escaped.split(/\n\s*\n/).map((paragraph) => '<p>' + paragraph.replace(/\n/g, '<br>') + '</p>').join('');
+}
 
 interface MentionCoords {
   top: number;
@@ -212,7 +218,8 @@ const paragraphFocusPlugin = new Plugin<ParagraphFocusMark | null>({
 export const TipTapEditor: React.FC = () => {
   const { currentProject, characters, isExportModalOpen, setIsExportModalOpen } = useProjectStore();
   const { activeNode, updateNode, createNode } = useOutlineStore();
-  const { lastSavedAt, saveError, focusSnippet, loadBlocks, saveBlocks, registerInsertHandler, setDraftText } = useEditorStore();
+  const { lastSavedAt, saveError, loadError, focusSnippet, loadBlocks, saveBlocks, registerInsertHandler, setDraftText } = useEditorStore();
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const { isGenerating, generateCowrite, abortCowrite, addMessage } = useAgentStore();
   const { showToast } = useToastStore();
   const { openModal: openDeAiModal } = useDeAiStore();
@@ -284,14 +291,10 @@ export const TipTapEditor: React.FC = () => {
     html: string;
     text: string;
   } | null>(null);
-  const flushSaveRef = React.useRef<() => void>(() => {});
-  chapterRef.current = {
-    projectId: currentProject?.id || '',
-    nodeId: activeNode?.id || '',
-  };
+  const flushSaveRef = React.useRef<() => Promise<boolean>>(async () => true);
   flushSaveRef.current = () => {
     const pending = pendingSaveRef.current;
-    if (!pending) return;
+    if (!pending) return useEditorStore.getState().flushPendingSaves();
     pendingSaveRef.current = null;
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
@@ -305,10 +308,11 @@ export const TipTapEditor: React.FC = () => {
       order: 0,
       wordCount: pending.text.length,
       hash: '',
-      mentionedCharacterIds: [],
+      mentionedCharacterIds: [...new Set(Array.from(new DOMParser().parseFromString(pending.html, 'text/html').querySelectorAll('[data-type="mention"][data-id]')).map((node) => node.getAttribute('data-id')).filter((id): id is string => Boolean(id)))],
       updatedAt: new Date().toISOString(),
     };
-    void saveBlocks(pending.projectId, pending.nodeId, [block]);
+    const notes = useEditorStore.getState().blocks.filter((stored) => stored.nodeId === pending.nodeId && stored.type === 'note');
+    return saveBlocks(pending.projectId, pending.nodeId, [block, ...notes]);
   };
 
   // 过滤匹配的角色
@@ -332,7 +336,7 @@ export const TipTapEditor: React.FC = () => {
               .slice(0, 5);
           },
           render: () => {
-            let currentCommand: ((item: any) => void) | null = null;
+            let currentCommand: ((item: { id: string; label: string }) => void) | null = null;
             return {
               onStart: (props) => {
                 currentCommand = props.command;
@@ -384,8 +388,10 @@ export const TipTapEditor: React.FC = () => {
         },
       }),
     ],
-    content: '<p>正文内容加载中...</p>',
+    editable: false,
+    content: '<p></p>',
     onUpdate: ({ editor: currentEditor }) => {
+      if (!currentEditor.isEditable) return;
       const text = currentEditor.getText();
       const html = currentEditor.getHTML();
       setDraftText(text);
@@ -509,7 +515,7 @@ export const TipTapEditor: React.FC = () => {
   };
 
   const handleScanChapterDeAi = () => {
-    if (!currentProject || !editor) return;
+    if (!currentProject || !editor?.isEditable) return;
     const fullText = editor.getText();
     if (!fullText.trim()) {
       showToast('当前章节正文为空', 'info');
@@ -520,20 +526,28 @@ export const TipTapEditor: React.FC = () => {
       ? { from: editor.state.selection.from, to: editor.state.selection.to }
       : null;
     openDeAiModal(currentProject.id, textToProcess, (newText: string) => {
+      if (!editor.isEditable || chapterRef.current.nodeId !== activeNode?.id) {
+        showToast('章节已切换，请回到原章节后重新润色', 'error');
+        return;
+      }
       if (range) {
-        editor.chain().focus().setTextSelection(range).insertContent(newText).run();
+        editor.chain().focus().setTextSelection(range).insertContent(proseHtml(newText)).run();
       } else {
-        editor.commands.setContent(newText);
+        editor.commands.setContent(proseHtml(newText), true);
       }
       showToast('修订已插入正文', 'success');
     });
   };
 
-  // 注册外部插入光标处理器（允许 Pi Agent 一键将内容插入正文光标处）
+  // 注册插入处理器，让作者将伴写草稿插入正文光标处。
   useEffect(() => {
     if (!editor) return;
     registerInsertHandler((text: string) => {
-      editor.commands.insertContent(text);
+      if (!editor.isEditable) {
+        showToast('正文尚未读入，请先重试读取', 'error');
+        return;
+      }
+      editor.commands.insertContent(proseHtml(text));
       editor.commands.focus();
     });
   }, [editor, registerInsertHandler]);
@@ -543,15 +557,7 @@ export const TipTapEditor: React.FC = () => {
     const handleKeyDown = async (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         e.preventDefault();
-        const chapter = chapterRef.current;
-        if (!editor || !chapter.projectId || !chapter.nodeId) return;
-        pendingSaveRef.current = {
-          projectId: chapter.projectId,
-          nodeId: chapter.nodeId,
-          html: editor.getHTML(),
-          text: editor.getText(),
-        };
-        flushSaveRef.current();
+        void flushSaveRef.current();
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 'j') {
         e.preventDefault();
@@ -564,32 +570,41 @@ export const TipTapEditor: React.FC = () => {
 
   // 当选中的大纲节点切换时，重新加载 Block 内容
   useEffect(() => {
+    useEditorStore.getState().registerFlushHandler(() => flushSaveRef.current());
     return () => {
-      flushSaveRef.current();
+      void flushSaveRef.current();
+      useEditorStore.getState().registerFlushHandler(null);
     };
   }, []);
 
   useEffect(() => {
     if (!currentProject || !activeNode || !editor) return;
-    flushSaveRef.current();
-
-    loadBlocks(currentProject.id, activeNode.id).then(() => {
-      const storedBlocks = useEditorStore.getState().blocks;
-      if (storedBlocks.length > 0) {
-        const first = storedBlocks[0];
-        const contentHtml =
-          typeof first.content === 'string'
-            ? first.content
-            : JSON.stringify(first.content);
-        editor.commands.setContent(contentHtml, false);
-      } else {
-        editor.commands.setContent('<p></p>', false);
-      }
+    let cancelled = false;
+    editor.setEditable(false, false);
+    void (async () => {
+      await flushSaveRef.current();
+      if (cancelled) return;
+      const storedBlocks = await loadBlocks(currentProject.id, activeNode.id);
+      if (cancelled || !storedBlocks) return;
+      const contents = storedBlocks.filter((block) => block.type !== 'note').map((block) => block.content);
+      const html = contents.map((content) => {
+        if (typeof content === 'string') return content;
+        const node = editor.schema.nodeFromJSON(content);
+        const container = document.createElement('div');
+        container.appendChild(DOMSerializer.fromSchema(editor.schema).serializeFragment(node.type.name === 'doc' ? node.content : Fragment.from(node)));
+        return container.innerHTML;
+      }).join('');
+      editor.commands.setContent(html || '<p></p>', false);
+      chapterRef.current = { projectId: currentProject.id, nodeId: activeNode.id };
       setDraftText(editor.getText());
+      editor.setEditable(true, false);
       editor.commands.focus('start');
       requestAnimationFrame(() => refreshParagraphFocus(editor.view));
+    })().catch((error: unknown) => {
+      if (!cancelled) useEditorStore.setState({ loadError: '正文读取失败：' + String(error) });
     });
-  }, [currentProject?.id, activeNode?.id, editor]);
+    return () => { cancelled = true; };
+  }, [currentProject?.id, activeNode?.id, editor, loadAttempt]);
 
   useEffect(() => {
     if (!isAssistMenuOpen) return;
@@ -728,6 +743,7 @@ export const TipTapEditor: React.FC = () => {
   return (
     <div className="flex-1 flex flex-col h-full bg-[var(--content)] overflow-hidden relative">
       <header
+        data-tauri-drag-region
         className={`toolbar editor-toolbar h-11 flex items-center pr-3 z-20 app-drag-region transition-[padding-left] ${
           !isLeftSidebarOpen ? 'pl-20' : 'pl-3'
         }`}
@@ -829,22 +845,21 @@ export const TipTapEditor: React.FC = () => {
           )}
 
           <span className="toolbar-slot is-words text-[11px] text-[var(--label-tertiary)] shrink-0 select-none tabular-nums">{readingStats.words} 字</span>
+          {loadError && (
+            <span className="text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-2" title={loadError}>
+              正文读取失败
+              <button type="button" className="text-[#5671CB] cursor-pointer shrink-0" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
+                重试读取
+              </button>
+            </span>
+          )}
           {saveError ? (
             <span className="text-[11px] text-amber-700 dark:text-amber-300 font-medium min-w-0 truncate select-none flex items-center gap-2">
               尚未写入磁盘
               <button
                 type="button"
                 className="text-[#5671CB] cursor-pointer shrink-0"
-                onClick={() => {
-                  if (!editor || !currentProject || !activeNode) return;
-                  pendingSaveRef.current = {
-                    projectId: currentProject.id,
-                    nodeId: activeNode.id,
-                    html: editor.getHTML(),
-                    text: editor.getText(),
-                  };
-                  flushSaveRef.current();
-                }}
+                onClick={() => { void flushSaveRef.current(); }}
               >
                 重试保存
               </button>
