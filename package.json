@@ -15,6 +15,7 @@
     "lint:fix": "eslint . --ext .ts,.tsx --fix",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
     "test": "vitest run --poolOptions.forks.singleFork",
+    "test:eval": "vitest run tests/eval --poolOptions.forks.singleFork",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "postinstall": "electron-builder install-app-deps",
