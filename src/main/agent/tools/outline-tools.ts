@@ -304,20 +304,54 @@ export function createUpdateOutlineNodeTool(projectId: string): AgentTool {
 }
 
 /**
- * 4. 删除大纲节点工具
+ * 4. 删除大纲节点工具。只生成确认，创作者点确认后才移入回收站。
  */
+export function acceptOutlineDeletion(
+  projectId: string,
+  nodeId: string
+): { deleted: boolean; title: string } {
+  const drizzleDb = getDrizzleDb();
+  const existing = drizzleDb.query.outlineNodes.findFirst({
+    where: and(
+      eq(schema.outlineNodes.id, nodeId),
+      eq(schema.outlineNodes.projectId, projectId),
+      isNull(schema.outlineNodes.deletedAt)
+    ),
+  }).sync();
+
+  if (!existing) return { deleted: false, title: '' };
+
+  const now = new Date().toISOString();
+  if (existing.level === 'volume') {
+    drizzleDb
+      .update(schema.outlineNodes)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(
+        and(eq(schema.outlineNodes.parentId, nodeId), isNull(schema.outlineNodes.deletedAt))
+      )
+      .run();
+  }
+
+  drizzleDb
+    .update(schema.outlineNodes)
+    .set({ deletedAt: now, updatedAt: now })
+    .where(eq(schema.outlineNodes.id, nodeId))
+    .run();
+
+  return { deleted: true, title: existing.title };
+}
+
 export function createDeleteOutlineNodeTool(projectId: string): AgentTool {
   return {
     name: 'delete_outline_node',
     label: '删除大纲节点',
-    description: '软删除指定的大纲章节或分卷（移入回收站）。若删除分卷，其下所有子章节也将安全回收。',
+    description: '请创作者确认后，再把指定章节或分卷移入回收站。调用本身不会删除。',
     parameters: Type.Object({
-      nodeId: Type.String({ description: '要移入回收站的大纲节点ID' }),
+      nodeId: Type.String({ description: '准备移入回收站的大纲节点ID' }),
     }),
     execute: async (_toolCallId, args: unknown) => {
       const { nodeId } = args as { nodeId: string };
       const drizzleDb = getDrizzleDb();
-
       const existing = drizzleDb.query.outlineNodes.findFirst({
         where: and(
           eq(schema.outlineNodes.id, nodeId),
@@ -333,37 +367,18 @@ export function createDeleteOutlineNodeTool(projectId: string): AgentTool {
         };
       }
 
-      const now = new Date().toISOString();
-
-      // 级联软删除子章节
-      if (existing.level === 'volume') {
-        drizzleDb
-          .update(schema.outlineNodes)
-          .set({ deletedAt: now, updatedAt: now })
-          .where(
-            and(
-              eq(schema.outlineNodes.parentId, nodeId),
-              isNull(schema.outlineNodes.deletedAt)
-            )
-          )
-          .run();
-      }
-
-      drizzleDb
-        .update(schema.outlineNodes)
-        .set({ deletedAt: now, updatedAt: now })
-        .where(eq(schema.outlineNodes.id, nodeId))
-        .run();
-
-      const levelLabel = existing.level === 'volume' ? '分卷及所属章节' : '章节';
       return {
         content: [
           {
             type: 'text',
-            text: `已成功将${levelLabel}【${existing.title}】(ID: ${nodeId}) 移入回收站。可随时在回收站中恢复。`,
+            text: `已准备将【${existing.title}】移入回收站，等待创作者确认。尚未删除。`,
           },
         ],
-        details: { action: 'delete_outline_node', nodeId, title: existing.title },
+        details: {
+          pending: true,
+          action: 'open_outline_delete',
+          payload: { nodeId: existing.id, title: existing.title },
+        },
       };
     },
   };

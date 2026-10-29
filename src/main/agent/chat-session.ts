@@ -39,6 +39,13 @@ export function estimateTokens(text: string): number {
   return Math.ceil(chineseChars / 1.5 + otherChars / 4);
 }
 
+/** 按估算 token 从头部截断，并留下一句说明。 */
+export function fitToTokenBudget(text: string, budget: number): string {
+  if (estimateTokens(text) <= budget) return text;
+  const chars = Math.max(40, Math.floor(budget * 1.5));
+  return `${text.slice(0, chars)}\n... [其余内容这次没有带上]`;
+}
+
 // ============================================================================
 // 1. 会话 CRUD
 // ============================================================================

@@ -11,61 +11,36 @@ import {
   loadL0Context,
   loadL1Graph,
   loadL3Workspace,
-  queryL1ByKeywords,
   calculateDynamicBudgets,
   type DynamicContextBudgets,
 } from './memory/index.js';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
+import { v4 as uuidv4 } from 'uuid';
 import { extractJsonFromText } from './json-extractor.js';
 import { getDrizzleDb, schema } from '../storage/database.js';
-import { createProposeCharacterTool } from './tools/proposal-tool.js';
+import { createProposeCharacterTool, createProposeLocationTool } from './tools/proposal-tool.js';
 import {
-  appendChatMessage,
-  getActivePathMessages,
+  createBatchCreateChaptersTool,
+  createDeleteOutlineNodeTool,
+  createGetOutlineTool,
+  createOutlineNodeTool,
+  createUpdateOutlineNodeTool,
+} from './tools/outline-tools.js';
+import {
   assembleAttentionSinksContext,
-  pruneToolResults,
   estimateTokens,
+  fitToTokenBudget,
+  getActivePathMessages,
 } from './chat-session.js';
 import type {
-  Axiom,
-  L0AxiomContext,
   WizardOutput,
   AuditResult,
   WritingStyleProfile,
-  ChatMessage,
+  ForeshadowingProposalPayload,
 } from '@shared/types/index.js';
 import { bookPov, planContextCarry } from '../../shared/manuscript-rules.js';
 
-// ============================================================================
-// L0 公理序列化 (固定格式以 100% 命中大模型 Prompt Caching)
-// ============================================================================
-
-export function serializeAxioms(axioms: Axiom[], projectName: string): L0AxiomContext {
-  const enabledAxioms = axioms
-    .filter((a) => a.enabled)
-    .map((a) => ({
-      title: a.title,
-      content: a.content,
-      category: a.category,
-      scope: a.scope,
-    }));
-
-  const serialized = [
-    `[WORLD_AXIOMS: ${projectName}]`,
-    '// 以下公理为世界运行之最高绝对法则，任何情节、魔法/科技与人物言行绝不可逾越：',
-    ...enabledAxioms.map(
-      (a, i) => `${i + 1}. [${a.scope === 'universe' ? '🌌 宇宙母体公理' : '📖 本篇专有公理'} · ${a.category}] ${a.title}: ${a.content}`
-    ),
-    '[/WORLD_AXIOMS]',
-  ].join('\n');
-
-  return {
-    projectName,
-    template: 'novel',
-    axioms: enabledAxioms,
-    serialized,
-  };
-}
+export { serializeAxioms } from './axioms.js';
 
 // ============================================================================
 // Prompts 模板定义
@@ -96,10 +71,23 @@ export const WIZARD_SYSTEM_PROMPT = `你是 Archilore (筑界) 的全模态 IP �
 
 语言：全中文输出。公理需硬核且具备自洽逻辑。`;
 
+export const COWRITE_TOOL_NAMES = [
+  'audit_setting',
+  'record_foreshadowing',
+  'propose_character',
+  'propose_location',
+  'get_outline',
+  'create_outline_node',
+  'update_outline_node',
+  'delete_outline_node',
+  'batch_create_chapters',
+] as const;
+
+const COWRITE_TOOL_LINE = `你可以使用 ${COWRITE_TOOL_NAMES.join('、')}。无论创作者当前是否在编辑器中打开了某一具体章节，你都可以独立进行大纲的设计与修改。删除章节和记下伏笔会先交给创作者确认。`;
+
 export const COWRITE_SYSTEM_PROMPT = `你是 Archilore (筑界) 的全模态伴写微内核与故事总架构师。
 【大纲治理与架构能力】
-你可以使用 get_outline、create_outline_node、update_outline_node、delete_outline_node、batch_create_chapters 等工具管理大纲。\n无论创作者当前是否在编辑器中打开了某一具体章节，你都可以独立进行大纲的设计与修改。
-无论创作者当前是否在编辑器中打开了某一具体章节，你都可以独立进行大纲的设计与修改。
+${COWRITE_TOOL_LINE}
 你依托于世界观公理与在场角色记忆，协助创作者起草与推演精彩正文。
 
 核心指令：
@@ -141,7 +129,7 @@ export function buildCowriteSystemPrompt(
   const lines: string[] = [
     `你是 Archilore (筑界) 的全模态伴写微内核与故事总架构师。
 【大纲治理与架构能力】
-你可以使用 get_outline、create_outline_node、update_outline_node、delete_outline_node、batch_create_chapters 等工具管理大纲。\n无论创作者当前是否在编辑器中打开了某一具体章节，你都可以独立进行大纲的设计与修改。`,
+${COWRITE_TOOL_LINE}`,
     projectName ? `你当前正在协助创作者撰写作品【${projectName}】。` : '你协助创作者起草高水准正文。',
     `你依托于世界观公理与在场角色记忆，以极高水准推演正文。`,
     '',
@@ -288,6 +276,32 @@ export async function executeAuditSetting(
 }
 
 /**
+ * 本回合实际挂给伴写的工具。提示词里点名的工具必须出现在这里。
+ */
+export function createCowriteTools(projectId: string): AgentTool[] {
+  const tools: AgentTool[] = [
+    createAuditTool(projectId),
+    createForeshadowTool(projectId),
+    createProposeCharacterTool(projectId),
+    createProposeLocationTool(projectId),
+    createGetOutlineTool(projectId),
+    createOutlineNodeTool(projectId),
+    createUpdateOutlineNodeTool(projectId),
+    createDeleteOutlineNodeTool(projectId),
+    createBatchCreateChaptersTool(projectId),
+  ];
+  const names = tools.map((tool) => tool.name);
+  const missing = COWRITE_TOOL_NAMES.filter((name) => !names.includes(name));
+  const extra = names.filter(
+    (name) => !COWRITE_TOOL_NAMES.includes(name as (typeof COWRITE_TOOL_NAMES)[number])
+  );
+  if (missing.length > 0 || extra.length > 0) {
+    throw new Error(`伴写工具与提示词不一致：缺少 ${missing.join(',')}，多出 ${extra.join(',')}`);
+  }
+  return tools;
+}
+
+/**
  * 设定审计工具 — 允许 Pi Agent 在创作或检查中主动校验设定
  */
 export function createAuditTool(projectId: string): AgentTool {
@@ -319,7 +333,7 @@ export function createForeshadowTool(projectId: string): AgentTool {
   return {
     name: 'record_foreshadowing',
     label: '伏笔记录与回收',
-    description: '在当前节点登记一条新伏笔，或将已有的伏笔标记为已回收',
+    description: '准备一条伏笔确认。调用后不会写入作品，等创作者点确认才记下或回收。',
     parameters: Type.Object({
       nodeId: Type.String({ description: '当前章节节点ID' }),
       action: Type.Union([Type.Literal('plant'), Type.Literal('payoff')]),
@@ -337,13 +351,57 @@ export function createForeshadowTool(projectId: string): AgentTool {
         content: [
           {
             type: 'text',
-            text: `待确认伏笔，尚未写入作品：${description}。请作者在伏笔清单里自行记下或回收。`,
+            text: `待确认伏笔，尚未写入作品：${description}。请作者确认后再记下或回收。`,
           },
         ],
-        details: { pending: true, projectId, description, action, nodeId, linkedForeshadowId },
+        details: {
+          pending: true,
+          action: 'open_foreshadowing_proposal',
+          payload: {
+            nodeId,
+            action,
+            description,
+            ...(linkedForeshadowId ? { linkedForeshadowId } : {}),
+          },
+        },
       };
     },
   };
+}
+
+export function acceptForeshadowingProposal(
+  projectId: string,
+  payload: ForeshadowingProposalPayload
+): { id: string } {
+  const drizzleDb = getDrizzleDb();
+  const now = new Date().toISOString();
+  if (payload.action === 'payoff' && payload.linkedForeshadowId) {
+    drizzleDb
+      .update(schema.foreshadowing)
+      .set({ resolved: 1 })
+      .where(
+        and(
+          eq(schema.foreshadowing.id, payload.linkedForeshadowId),
+          eq(schema.foreshadowing.projectId, projectId)
+        )
+      )
+      .run();
+  }
+  const id = `fs_${uuidv4()}`;
+  drizzleDb
+    .insert(schema.foreshadowing)
+    .values({
+      id,
+      projectId,
+      nodeId: payload.nodeId,
+      description: payload.description,
+      type: payload.action,
+      linkedId: payload.linkedForeshadowId ?? null,
+      resolved: payload.action === 'payoff' ? 1 : 0,
+      createdAt: now,
+    })
+    .run();
+  return { id };
 }
 
 // ============================================================================
@@ -354,6 +412,8 @@ export interface PiAgentOptions {
   projectId: string;
   activeNodeId?: string;
   sessionId?: string;
+  /** 本回合开始前拍下的历史。传入后不再在每一轮工具循环里重读数据库。 */
+  priorHistory?: AgentMessage[];
   provider?: string;
   modelId?: string;
   systemPromptOverride?: string;
@@ -504,7 +564,31 @@ export interface ContextCarryNote {
 }
 
 function rememberOmission(carry: ContextCarryNote, note: string): void {
+  noteContextOmission(carry, note);
+}
+
+export function noteContextOmission(carry: ContextCarryNote, note: string): void {
   if (!carry.omissions.includes(note)) carry.omissions.push(note);
+}
+
+/** 预算不够时，记下这次少带了哪一层。伴写把这些句子交给作者，不假装模型看过全书。 */
+export function rememberDroppedLayers(
+  carry: ContextCarryNote,
+  plan: { keepArchives: boolean; keepPrevious: boolean; trimPresent: boolean },
+  seen: { archives: boolean; previous: boolean; present: boolean }
+): string[] {
+  if (!plan.keepArchives && seen.archives) rememberOmission(carry, '这次没有带上其余档案');
+  if (!plan.keepPrevious && seen.previous) rememberOmission(carry, '这次没有带上前情');
+  if (plan.trimPresent && seen.present) rememberOmission(carry, '这次没有带上全部在场人物');
+  return carry.omissions;
+}
+
+/** 上下文超限后的重试：已经看过的层不再带上，并留下说明。 */
+export function rememberEmergencyDrop(carry: ContextCarryNote): string[] {
+  if (carry.sawPrevious) rememberOmission(carry, '这次没有带上前情');
+  if (carry.sawPresent) rememberOmission(carry, '这次没有带上在场人物');
+  if (carry.sawArchives) rememberOmission(carry, '这次没有带上其余档案');
+  return carry.omissions;
 }
 
 export function createPiAgent(
@@ -535,14 +619,14 @@ export function createPiAgent(
     const style = resolveWritingStyle(options.projectId, options.style);
     baseSystemPrompt = buildCowriteSystemPrompt(l0.projectName, style);
   }
-  const fullSystemPrompt = `${baseSystemPrompt}\n\n${l0.serialized}`;
+  let axiomBlock = l0.serialized;
+  if (estimateTokens(axiomBlock) > budgets.l0AxiomsBudget) {
+    axiomBlock = fitToTokenBudget(axiomBlock, budgets.l0AxiomsBudget);
+    noteContextOmission(carry, '这次没有带上全部法则');
+  }
+  const fullSystemPrompt = `${baseSystemPrompt}\n\n${axiomBlock}`;
 
-  // 挂载设定审计、伏笔管理与角色提议工具
-  const tools: AgentTool[] = [
-    createAuditTool(options.projectId),
-    createForeshadowTool(options.projectId),
-    createProposeCharacterTool(options.projectId),
-  ];
+  const tools = createCowriteTools(options.projectId);
 
   const agent = new Agent({
     initialState: {
@@ -557,10 +641,12 @@ export function createPiAgent(
     transformContext: async (messages: AgentMessage[]) => {
       let baseMessages = messages;
 
-      // 若关联了 sessionId，动态注入经 Attention Sinks 治理的历史上下文
-      if (options.sessionId) {
+      if (options.priorHistory) {
+        if (options.priorHistory.length > 0) {
+          baseMessages = [...options.priorHistory, ...messages];
+        }
+      } else if (options.sessionId) {
         const activeMsgs = getActivePathMessages(options.sessionId);
-        // 排除当前轮次由 prompt 发送进来的最后一条用户消息
         const priorActiveMsgs = activeMsgs.slice(0, -1);
         if (priorActiveMsgs.length > 0) {
           const assembled = assembleAttentionSinksContext(priorActiveMsgs, budgets.historyBudget, 4);
@@ -614,9 +700,11 @@ export function createPiAgent(
         archiveBudget: budgets.l1GraphBudget,
       });
 
-      if (!plan.keepArchives && archiveText) rememberOmission(carry, '这次没有带上其余档案');
-      if (!plan.keepPrevious && previousText) rememberOmission(carry, '这次没有带上前情');
-      if (plan.trimPresent) rememberOmission(carry, '这次没有带上全部在场人物');
+      rememberDroppedLayers(carry, plan, {
+        archives: Boolean(archiveText),
+        previous: Boolean(previousText),
+        present: Boolean(presentText),
+      });
 
       const injectedMessages: AgentMessage[] = [];
 
@@ -659,12 +747,16 @@ export function createPiAgent(
           ...graph.unresolvedForeshadowing.slice(0, 3).map((f) => `- [${f.plantedAtTitle}] ${f.description}`),
           '[/UNRESOLVED_FORESHADOWING]',
         ].join('\n');
-
-        injectedMessages.push({
-          role: 'user',
-          content: [{ type: 'text', text: fsText }],
-          timestamp: Date.now(),
-        });
+        const previousKeptTokens = plan.keepPrevious ? estimateTokens(previousText) : 0;
+        if (previousKeptTokens + estimateTokens(fsText) > budgets.l2SummaryBudget) {
+          noteContextOmission(carry, '这次没有带上未回收伏笔');
+        } else {
+          injectedMessages.push({
+            role: 'user',
+            content: [{ type: 'text', text: fsText }],
+            timestamp: Date.now(),
+          });
+        }
       }
 
       return [...injectedMessages, ...baseMessages];
@@ -714,175 +806,4 @@ export async function executeStoryWizard(
 
   const rawJson = extractJsonFromText(textBlock.text);
   return JSON.parse(rawJson) as WizardOutput;
-}
-
-/**
- * 伴写流式接口：基于当前节点及 L0~L3 记忆推进续写
- * 支持上下文超限自愈重试 (Self-Healing Fallback)
- */
-export async function streamCowrite(
-  options: PiAgentOptions,
-  prompt: string,
-  onChunk: (delta: string) => void
-): Promise<string> {
-  const { agent } = createPiAgent(options);
-
-  let fullOutput = '';
-
-  const unsubscribe = agent.subscribe((event) => {
-    if (
-      event.type === 'message_update' &&
-      event.assistantMessageEvent.type === 'text_delta'
-    ) {
-      const delta = event.assistantMessageEvent.delta;
-      fullOutput += delta;
-      onChunk(delta);
-    }
-  });
-
-  try {
-    await agent.prompt(prompt);
-  } catch (err) {
-    if (isContextExceededError(err)) {
-      console.warn('[streamCowrite] Context exceeded, triggering emergency compaction retry...');
-      const emergencyPrompt = emergencyCompressPrompt(prompt, 1500);
-      const { agent: fallbackAgent } = createPiAgent({
-        ...options,
-        activeNodeId: undefined, // 卸载外围在场角色与未决伏笔
-      });
-      const fallbackUnsub = fallbackAgent.subscribe((event) => {
-        if (
-          event.type === 'message_update' &&
-          event.assistantMessageEvent.type === 'text_delta'
-        ) {
-          const delta = event.assistantMessageEvent.delta;
-          fullOutput += delta;
-          onChunk(delta);
-        }
-      });
-      try {
-        await fallbackAgent.prompt(emergencyPrompt);
-      } finally {
-        fallbackUnsub();
-      }
-    } else {
-      throw err;
-    }
-  } finally {
-    unsubscribe();
-  }
-
-  return fullOutput;
-}
-
-/**
- * 基于会话历史与 DAG 消息树的流式对话/伴写接口
- * 支持上下文超限自愈重试 (Self-Healing Fallback)
- */
-export async function streamChatSession(
-  options: PiAgentOptions & { sessionId: string },
-  prompt: string,
-  onChunk: (delta: string) => void
-): Promise<{ userMessage: ChatMessage; assistantMessage: ChatMessage; fullOutput: string }> {
-  // 1. 记录用户提问至 DAG 树
-  const userMessage = appendChatMessage({
-    sessionId: options.sessionId,
-    role: 'user',
-    content: prompt,
-  });
-
-  const carry: ContextCarryNote = {
-    omissions: [],
-    sawPrevious: false,
-    sawPresent: false,
-    sawArchives: false,
-  };
-  const { agent } = createPiAgent(options, carry);
-
-  let fullOutput = '';
-  const unsubscribe = agent.subscribe((event) => {
-    if (
-      event.type === 'message_update' &&
-      event.assistantMessageEvent.type === 'text_delta'
-    ) {
-      const delta = event.assistantMessageEvent.delta;
-      fullOutput += delta;
-      onChunk(delta);
-    }
-  });
-
-  try {
-    await agent.prompt(prompt);
-  } catch (err) {
-    if (isContextExceededError(err)) {
-      console.warn('[streamChatSession] Context exceeded! Triggering emergency pruning and retry...');
-      // 1. 强制对所有过期工具执行强剪枝（含最近 2 轮）
-      try {
-        pruneToolResults(options.sessionId, 0);
-      } catch {}
-
-      // 2. 紧急压缩当前 prompt，并以轻量安全模式重试
-      const emergencyPrompt = emergencyCompressPrompt(prompt, 1500);
-      if (carry.sawPrevious) rememberOmission(carry, '这次没有带上前情');
-      if (carry.sawPresent) rememberOmission(carry, '这次没有带上在场人物');
-      if (carry.sawArchives) rememberOmission(carry, '这次没有带上其余档案');
-      const { agent: fallbackAgent } = createPiAgent(
-        {
-          ...options,
-          activeNodeId: undefined,
-        },
-        carry
-      );
-
-      const fallbackUnsub = fallbackAgent.subscribe((event) => {
-        if (
-          event.type === 'message_update' &&
-          event.assistantMessageEvent.type === 'text_delta'
-        ) {
-          const delta = event.assistantMessageEvent.delta;
-          fullOutput += delta;
-          onChunk(delta);
-        }
-      });
-
-      try {
-        await fallbackAgent.prompt(emergencyPrompt);
-      } finally {
-        fallbackUnsub();
-      }
-    } else {
-      throw err;
-    }
-  } finally {
-    unsubscribe();
-  }
-
-  // 2. 记录 Assistant 回复至 DAG 树
-  const assistantMessage = appendChatMessage({
-    sessionId: options.sessionId,
-    parentId: userMessage.id,
-    role: 'assistant',
-    content: fullOutput,
-    metadata: { omissions: carry.omissions },
-  });
-
-  // 3. 自动执行工具调用结果剪枝 (Pruning)，保持上下文轻量
-  try {
-    pruneToolResults(options.sessionId, 2);
-  } catch {}
-
-  return { userMessage, assistantMessage, fullOutput };
-}
-
-
-
-export function abortChatSession(sessionId?: string): boolean {
-  return false;
-}
-
-export async function streamResumeChatSession(
-  options: PiAgentOptions & { sessionId: string; messageId: string },
-  onChunk: (delta: string) => void
-): Promise<{ userMessage: ChatMessage; assistantMessage: ChatMessage; fullOutput: string }> {
-  return streamChatSession(options, '', onChunk);
 }

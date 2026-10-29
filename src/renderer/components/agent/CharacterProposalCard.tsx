@@ -9,12 +9,12 @@ import {
   Sparkles,
   Check,
   Edit3,
-  X,
   Copy,
   Shield,
   Loader2,
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
+import { useAgentStore } from '../../stores/agent.store';
 import { showToast } from '../../stores/toast.store';
 import type { CharacterProposalPayload } from '@shared/types/index.js';
 
@@ -28,12 +28,15 @@ export const CharacterProposalCard: React.FC<CharacterProposalCardProps> = ({
   onAccepted,
 }) => {
   const { currentProject, fetchCharacters, openCreateCharacterModal } = useProjectStore();
+  const dismissKey = `character:${proposal.name}`;
+  const dismissed = useAgentStore((state) => state.dismissedProposalKeys.includes(dismissKey));
+  const dismissProposal = useAgentStore((state) => state.dismissProposal);
   const [isAccepted, setIsAccepted] = useState(false);
   const [isDismissed, setIsDismissed] = useState(false);
   const [isAccepting, setIsAccepting] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
 
-  if (isDismissed) return null;
+  if (isDismissed || dismissed) return null;
 
   const handleAccept = async () => {
     if (!currentProject) return;
@@ -47,7 +50,7 @@ export const CharacterProposalCard: React.FC<CharacterProposalCardProps> = ({
 
       setIsAccepted(true);
       await fetchCharacters(currentProject.id);
-      showToast(`角色【${proposal.name}】已成功采纳入库`, 'success');
+      showToast(`已采纳「${proposal.name}」`, 'success');
       onAccepted?.(created.id);
     } catch (err) {
       console.error('Accept character proposal failed:', err);
@@ -79,7 +82,7 @@ export const CharacterProposalCard: React.FC<CharacterProposalCardProps> = ({
     navigator.clipboard.writeText(proposal.visualAnchorPrompt);
     setIsCopied(true);
     setTimeout(() => setIsCopied(false), 2000);
-    showToast('生图锚点已复制', 'success');
+    showToast('已复制外观描述', 'success');
   };
 
   const roleLabelMap: Record<string, string> = {
@@ -123,16 +126,18 @@ export const CharacterProposalCard: React.FC<CharacterProposalCardProps> = ({
         {isAccepted ? (
           <span className="flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-100/70 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
             <Check className="w-3 h-3" />
-            <span>已采纳入库</span>
+            <span>已采纳</span>
           </span>
         ) : (
           <button
             type="button"
-            onClick={() => setIsDismissed(true)}
-            className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 rounded cursor-pointer"
-            title="废弃此提议"
+            onClick={() => {
+              setIsDismissed(true);
+              dismissProposal(dismissKey);
+            }}
+            className="text-[11px] text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-pointer"
           >
-            <X className="w-3.5 h-3.5" />
+            丢弃
           </button>
         )}
       </div>
@@ -169,7 +174,7 @@ export const CharacterProposalCard: React.FC<CharacterProposalCardProps> = ({
             <div className="flex items-center justify-between text-[10px] font-semibold text-purple-700 dark:text-purple-300">
               <span className="flex items-center gap-1">
                 <Sparkles className="w-3 h-3" />
-                <span>生图锚点 Prompt</span>
+                <span>外观描述</span>
               </span>
               <button
                 type="button"
@@ -196,7 +201,7 @@ export const CharacterProposalCard: React.FC<CharacterProposalCardProps> = ({
             className="px-2.5 py-1 text-xs text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition flex items-center gap-1 cursor-pointer font-medium"
           >
             <Edit3 className="w-3 h-3" />
-            <span>编辑微调</span>
+            <span>修改后采纳</span>
           </button>
           <button
             type="button"
@@ -205,7 +210,7 @@ export const CharacterProposalCard: React.FC<CharacterProposalCardProps> = ({
             className="px-3 py-1 text-xs text-white bg-[#5671CB] hover:bg-[#4860b8] rounded-lg shadow-2xs transition flex items-center gap-1 cursor-pointer font-medium disabled:opacity-60"
           >
             {isAccepting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
-            <span>采纳入库</span>
+            <span>采纳</span>
           </button>
         </div>
       )}

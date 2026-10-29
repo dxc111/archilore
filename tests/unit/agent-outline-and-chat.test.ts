@@ -278,6 +278,28 @@ describe('Agent 大纲直接操作与无状态解耦测试 (Agent Outline Operat
     expect(prompt).toContain('delete_outline_node');
     expect(prompt).toContain('batch_create_chapters');
     expect(prompt).toContain('无论创作者当前是否在编辑器中打开了某一具体章节');
+    expect(prompt).toContain('删除章节和记下伏笔会先交给创作者确认');
+  });
+
+  it('delete_outline_node 只生成确认，不写入回收站', async () => {
+    mockState.outlineNodes.clear();
+    mockState.outlineNodes.set('ch-9', {
+      id: 'ch-9',
+      projectId: 'proj-1',
+      title: '第三章',
+      level: 'chapter',
+      deletedAt: null,
+      sortOrder: 1,
+    });
+    mockDrizzle.update.mockClear();
+    const tool = createDeleteOutlineNodeTool('proj-1');
+    const result = await tool.execute('call-1', { nodeId: 'ch-9' });
+    const details = result.details as { action?: string; payload?: { title?: string } };
+    expect(details.action).toBe('open_outline_delete');
+    expect(details.payload?.title).toBe('第三章');
+    expect(String(result.content[0].text)).toContain('尚未删除');
+    expect(mockDrizzle.update).not.toHaveBeenCalled();
+    expect(mockState.outlineNodes.get('ch-9').deletedAt).toBeNull();
   });
 });
 

@@ -28,6 +28,8 @@ import type {
   ImportTxtOptions,
   ChatSession,
   ChatMessage,
+  CowriteStreamEvent,
+  CowriteTurnResult,
   NamingRequestPayload,
   NamingResult,
   WizardOutput,
@@ -248,8 +250,8 @@ export interface WindowApi {
       prompt: string;
       provider?: string;
       modelId?: string;
-    }) => Promise<{ userMessage: ChatMessage; assistantMessage: ChatMessage; fullOutput: string }>;
-    onStream: (callback: (data: { sessionId: string; chunk: string }) => void) => () => void;
+    }) => Promise<CowriteTurnResult>;
+    onStream: (callback: (event: CowriteStreamEvent) => void) => () => void;
     abortMessage: (sessionId?: string) => Promise<{ success: boolean }>;
     resumeMessage: (data: {
       sessionId: string;
@@ -258,7 +260,7 @@ export interface WindowApi {
       activeNodeId?: string;
       provider?: string;
       modelId?: string;
-    }) => Promise<{ fullOutput: string; totalContent: string }>;
+    }) => Promise<CowriteTurnResult>;
     acceptCharacterProposal: (data: {
       projectId: string;
       proposal: unknown;
@@ -269,6 +271,16 @@ export interface WindowApi {
       proposal: unknown;
       workspaceId?: string;
     }) => Promise<Location>;
+    acceptForeshadowing: (data: {
+      projectId: string;
+      proposal: {
+        nodeId: string;
+        action: 'plant' | 'payoff';
+        description: string;
+        linkedForeshadowId?: string;
+      };
+    }) => Promise<{ id: string }>;
+    acceptOutlineDeletion: (data: { projectId: string; nodeId: string }) => Promise<{ deleted: boolean; title: string }>;
     metabolizeSession: (sessionId: string) => Promise<{ success: boolean; digest: unknown }>;
   };
   byok: {

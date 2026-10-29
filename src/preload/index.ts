@@ -3,6 +3,7 @@
 // ============================================================================
 
 import { contextBridge, ipcRenderer } from 'electron';
+import type { CowriteStreamEvent } from '../shared/types/chat.js';
 
 /**
  * 通过 contextBridge 安全地向渲染进程暴露 IPC API。
@@ -222,11 +223,8 @@ contextBridge.exposeInMainWorld('api', {
       provider?: string;
       modelId?: string;
     }) => ipcRenderer.invoke('chat:stream', data),
-    onStream: (callback: (data: { sessionId: string; chunk: string }) => void) => {
-      const listener = (
-        _event: unknown,
-        data: { sessionId: string; chunk: string }
-      ) => callback(data);
+    onStream: (callback: (event: CowriteStreamEvent) => void) => {
+      const listener = (_event: unknown, data: CowriteStreamEvent) => callback(data);
       ipcRenderer.on('chat:stream', listener);
       return () => ipcRenderer.removeListener('chat:stream', listener);
     },
@@ -250,6 +248,17 @@ contextBridge.exposeInMainWorld('api', {
       proposal: unknown;
       workspaceId?: string;
     }) => ipcRenderer.invoke('chat:accept-location-proposal', data),
+    acceptForeshadowing: (data: {
+      projectId: string;
+      proposal: {
+        nodeId: string;
+        action: 'plant' | 'payoff';
+        description: string;
+        linkedForeshadowId?: string;
+      };
+    }) => ipcRenderer.invoke('chat:accept-foreshadowing', data),
+    acceptOutlineDeletion: (data: { projectId: string; nodeId: string }) =>
+      ipcRenderer.invoke('chat:accept-outline-deletion', data),
     metabolizeSession: (sessionId: string) =>
       ipcRenderer.invoke('chat:metabolize-session', sessionId),
   },

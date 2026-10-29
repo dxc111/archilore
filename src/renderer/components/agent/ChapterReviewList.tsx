@@ -3,14 +3,22 @@ import { reviewChapter } from '@shared/manuscript-rules';
 import { useProjectStore } from '../../stores/project.store';
 import { useEditorStore } from '../../stores/editor.store';
 import { useOutlineStore } from '../../stores/outline.store';
+import { useAgentStore } from '../../stores/agent.store';
+import { showToast } from '../../stores/toast.store';
 import type { PlotHook } from '@shared/types/index.js';
 
 export const ChapterReviewList: React.FC = () => {
   const { currentProject, characters } = useProjectStore();
   const axioms = currentProject?.axioms || [];
+  const draftText = useEditorStore((state) => state.draftText);
   const blocks = useEditorStore((state) => state.blocks);
   const requestFocusSnippet = useEditorStore((state) => state.requestFocusSnippet);
   const activeNode = useOutlineStore((state) => state.activeNode);
+  const violations = useAgentStore((state) => state.violations);
+  const isAuditing = useAgentStore((state) => state.isAuditing);
+  const auditError = useAgentStore((state) => state.auditError);
+  const auditContent = useAgentStore((state) => state.auditContent);
+  const dismissViolation = useAgentStore((state) => state.dismissViolation);
   const [hooks, setHooks] = useState<PlotHook[]>([]);
 
   useEffect(() => {
@@ -30,10 +38,11 @@ export const ChapterReviewList: React.FC = () => {
   }, [currentProject?.id, activeNode?.id]);
 
   const text = useMemo(() => {
+    if (draftText.trim()) return draftText;
     return blocks
       .map((block) => (typeof block.content === 'string' ? block.content.replace(/<[^>]+>/g, ' ') : ''))
       .join('\n');
-  }, [blocks]);
+  }, [draftText, blocks]);
 
   const findings = useMemo(() => {
     return reviewChapter({
@@ -50,27 +59,74 @@ export const ChapterReviewList: React.FC = () => {
     });
   }, [text, characters, hooks, axioms]);
 
+  const noteName = (name: string) => {
+    if (!currentProject) return;
+    void window.api.mention
+      .note({ projectId: currentProject.id, nodeId: activeNode?.id, name })
+      .then((res) => {
+        showToast(res.success ? `「${name}」记入待确认` : '这个称呼已经在档案里', 'info');
+      });
+  };
+
+  const askModel = () => {
+    if (!currentProject) return;
+    const source = text.trim();
+    if (!source) {
+      showToast('这一章还没有正文', 'info');
+      return;
+    }
+    void auditContent(currentProject.id, source);
+  };
+
   return (
     <div className="space-y-2">
       <div>
         <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-100">本章核对</div>
-        <p className="text-[11px] text-zinc-400 mt-1">清单只供你自己改。打开它不会替换正文，也不会因为伏笔隔了几章就判失败。</p>
+        <p className="text-[11px] text-zinc-400 mt-1">清单只供你自己改。打开它不会替换正文。</p>
       </div>
       {findings.length === 0 ? (
         <p className="text-xs text-zinc-500">这一章暂时没有列出疑点。</p>
       ) : (
         findings.map((finding) => (
-          <button
-            key={finding.id}
-            type="button"
-            onClick={() => requestFocusSnippet(finding.snippet)}
-            className="w-full text-left px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-          >
-            <div className="text-xs font-medium text-zinc-800 dark:text-zinc-100">{finding.title}</div>
-            <div className="text-[11px] text-zinc-500 mt-0.5">{finding.detail}</div>
-          </button>
+          <div key={finding.id} className="px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-900">
+            <button
+              type="button"
+              onClick={() => requestFocusSnippet(finding.snippet)}
+              className="w-full text-left cursor-pointer"
+            >
+              <div className="text-xs font-medium text-zinc-800 dark:text-zinc-100">{finding.title}</div>
+              <div className="text-[11px] text-zinc-500 mt-0.5">{finding.detail}</div>
+            </button>
+            {finding.kind === 'name' && finding.snippet && (
+              <div className="mt-1.5 text-[11px]">
+                <button type="button" className="text-[#5671CB] cursor-pointer" onClick={() => noteName(finding.snippet)}>
+                  记入待确认
+                </button>
+              </div>
+            )}
+          </div>
         ))
       )}
+
+      {violations.map((violation, index) => (
+        <div key={`${violation.type}-${index}`} className="px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-900">
+          <div className="text-xs font-medium text-zinc-800 dark:text-zinc-100">模型记下的一处</div>
+          <div className="text-[11px] text-zinc-500 mt-0.5">{violation.message}</div>
+          <button
+            type="button"
+            className="mt-1.5 text-[11px] text-zinc-400 cursor-pointer"
+            onClick={() => dismissViolation(index)}
+          >
+            忽略
+          </button>
+        </div>
+      ))}
+
+      {isAuditing && <p className="text-[11px] text-zinc-500">正在看这一章…</p>}
+      {auditError && <p className="text-[11px] text-amber-700 dark:text-amber-300">{auditError}</p>}
+      <button type="button" onClick={askModel} className="text-[11px] text-zinc-400 hover:text-zinc-700 cursor-pointer">
+        让模型再看一遍这一章
+      </button>
     </div>
   );
 };

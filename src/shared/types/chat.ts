@@ -3,6 +3,7 @@
 // ============================================================================
 
 import type { AxiomCategory } from './project.js';
+import type { LocationProposalPayload } from './location.js';
 
 export type ChatRole = 'user' | 'assistant' | 'system' | 'tool';
 
@@ -101,6 +102,94 @@ export interface AxiomProposalResult {
 
 /**
  * 会话向长期记忆代谢产物
+ */
+export interface ForeshadowingProposalPayload {
+  nodeId: string;
+  action: 'plant' | 'payoff';
+  description: string;
+  linkedForeshadowId?: string;
+}
+
+export interface OutlineDeletionPayload {
+  nodeId: string;
+  title: string;
+}
+
+export type CowriteTurnStatus = 'completed' | 'paused' | 'error';
+
+export interface CowriteTurnUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
+
+export interface CowriteToolTrace {
+  name: string;
+  toolCallId: string;
+  durationMs: number;
+  isError: boolean;
+  summary: string;
+}
+
+export interface CowriteTurnRecord {
+  turnId: string;
+  provider: string;
+  modelId: string;
+  ttftMs: number | null;
+  totalMs: number;
+  usage: CowriteTurnUsage;
+  tools: CowriteToolTrace[];
+  omissions: string[];
+  retriedAfterContextExceeded: boolean;
+  status: CowriteTurnStatus;
+  error?: string;
+  proposals?: CharacterProposalPayload[];
+  locationProposals?: LocationProposalPayload[];
+  foreshadowingProposals?: ForeshadowingProposalPayload[];
+  outlineDeletions?: OutlineDeletionPayload[];
+}
+
+export interface CowriteMessageMetadata {
+  kind?: 'tool_turn' | 'tool_result';
+  omissions?: string[];
+  proposals?: CharacterProposalPayload[];
+  locationProposals?: LocationProposalPayload[];
+  foreshadowingProposals?: ForeshadowingProposalPayload[];
+  outlineDeletions?: OutlineDeletionPayload[];
+  retriedAfterContextExceeded?: boolean;
+  isPaused?: boolean;
+  toolLabel?: string;
+  turn?: CowriteTurnRecord;
+}
+
+export type CowriteStreamEvent =
+  | { type: 'text'; turnId: string; sessionId: string; delta: string }
+  | { type: 'reset'; turnId: string; sessionId: string; reason: 'context_retry' }
+  | { type: 'tool'; turnId: string; sessionId: string; label: string; phase: 'start' | 'end' }
+  | {
+      type: 'proposal';
+      turnId: string;
+      sessionId: string;
+      kind: 'character' | 'location' | 'foreshadowing' | 'outline_delete';
+      payload:
+        | CharacterProposalPayload
+        | LocationProposalPayload
+        | ForeshadowingProposalPayload
+        | OutlineDeletionPayload;
+    }
+  | { type: 'done'; turnId: string; sessionId: string; status: CowriteTurnStatus };
+
+export interface CowriteTurnResult {
+  status: CowriteTurnStatus;
+  userMessage: ChatMessage | null;
+  assistantMessage: ChatMessage | null;
+  fullOutput: string;
+  turn: CowriteTurnRecord;
+}
+
+/**
+ * 会话向长期记忆代谢产物。plantedForeshadowing 只是候选，确认后才写入伏笔表。
  */
 export interface MetabolismResult {
   sessionId: string;

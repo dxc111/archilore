@@ -53,6 +53,8 @@ describe('IPC 通道与数据接口完备性验证 (IPC Channel & Interface Comp
     expect(IPC_CHANNELS.CHAT_ABORT).toBe('chat:abort');
     expect(IPC_CHANNELS.CHAT_RESUME).toBe('chat:resume');
     expect(IPC_CHANNELS.CHAT_ACCEPT_CHARACTER_PROPOSAL).toBe('chat:accept-character-proposal');
+    expect(IPC_CHANNELS.CHAT_ACCEPT_FORESHADOWING).toBe('chat:accept-foreshadowing');
+    expect(IPC_CHANNELS.CHAT_ACCEPT_OUTLINE_DELETION).toBe('chat:accept-outline-deletion');
     expect(IPC_CHANNELS.CHAT_METABOLIZE_SESSION).toBe('chat:metabolize-session');
 
     // 系统与文件通道

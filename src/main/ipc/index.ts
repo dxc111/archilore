@@ -43,13 +43,17 @@ import {
 } from '../../shared/models.js';
 import {
   executeStoryWizard,
-  streamCowrite,
   createAuditTool,
   executeAuditSetting,
+  acceptForeshadowingProposal,
+} from '../agent/pi-agent.js';
+import {
+  streamCowrite,
   streamChatSession,
   streamResumeChatSession,
   abortChatSession,
-} from '../agent/pi-agent.js';
+} from '../agent/turn-runner.js';
+import { acceptOutlineDeletion } from '../agent/tools/outline-tools.js';
 import {
   createChatSession,
   getChatSession,
@@ -1681,8 +1685,8 @@ export function registerIpcHandlers(): void {
       return streamChatSession(
         { sessionId, projectId, activeNodeId, provider, modelId },
         prompt,
-        (chunk) => {
-          event.sender.send(IPC_CHANNELS.CHAT_STREAM, { sessionId, chunk });
+        (streamEvent) => {
+          event.sender.send(IPC_CHANNELS.CHAT_STREAM, streamEvent);
         }
       );
     }
@@ -1718,8 +1722,8 @@ export function registerIpcHandlers(): void {
     ) => {
       return streamResumeChatSession(
         { sessionId, messageId, projectId, activeNodeId, provider, modelId },
-        (chunk) => {
-          event.sender.send(IPC_CHANNELS.CHAT_STREAM, { sessionId, chunk });
+        (streamEvent) => {
+          event.sender.send(IPC_CHANNELS.CHAT_STREAM, streamEvent);
         }
       );
     }
@@ -1758,6 +1762,29 @@ export function registerIpcHandlers(): void {
       }
     ) => {
       return acceptLocationProposal(projectId, proposal, workspaceId);
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.CHAT_ACCEPT_FORESHADOWING,
+    async (
+      _,
+      {
+        projectId,
+        proposal,
+      }: {
+        projectId: string;
+        proposal: { nodeId: string; action: 'plant' | 'payoff'; description: string; linkedForeshadowId?: string };
+      }
+    ) => {
+      return acceptForeshadowingProposal(projectId, proposal);
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.CHAT_ACCEPT_OUTLINE_DELETION,
+    async (_, { projectId, nodeId }: { projectId: string; nodeId: string }) => {
+      return acceptOutlineDeletion(projectId, nodeId);
     }
   );
 

@@ -111,6 +111,15 @@ export type {
   AxiomProposalPayload,
   AxiomProposalResult,
   MetabolismResult,
+  ForeshadowingProposalPayload,
+  OutlineDeletionPayload,
+  CowriteTurnStatus,
+  CowriteTurnUsage,
+  CowriteToolTrace,
+  CowriteTurnRecord,
+  CowriteMessageMetadata,
+  CowriteStreamEvent,
+  CowriteTurnResult,
 } from './chat.js';
 
 export type {

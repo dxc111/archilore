@@ -9,7 +9,6 @@ import {
   Sparkles,
   Check,
   Edit3,
-  X,
   Copy,
   Layers,
   Building,
@@ -20,6 +19,7 @@ import {
 import { useLocationStore } from '../../stores/location.store';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
+import { useAgentStore } from '../../stores/agent.store';
 import { showToast } from '../../stores/toast.store';
 import type { LocationProposalPayload, LocationType } from '@shared/types/index.js';
 
@@ -35,13 +35,16 @@ export const LocationProposalCard: React.FC<LocationProposalCardProps> = ({
   const { currentProject } = useProjectStore();
   const { activeNode, updateNode } = useOutlineStore();
   const { fetchLocations, openCreateLocationModal } = useLocationStore();
+  const dismissKey = `location:${proposal.name}`;
+  const dismissed = useAgentStore((state) => state.dismissedProposalKeys.includes(dismissKey));
+  const dismissProposal = useAgentStore((state) => state.dismissProposal);
 
   const [isAccepted, setIsAccepted] = useState(false);
   const [isDismissed, setIsDismissed] = useState(false);
   const [isAccepting, setIsAccepting] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
 
-  if (isDismissed) return null;
+  if (isDismissed || dismissed) return null;
 
   const handleAccept = async () => {
     if (!currentProject) return;
@@ -55,7 +58,7 @@ export const LocationProposalCard: React.FC<LocationProposalCardProps> = ({
 
       setIsAccepted(true);
       await fetchLocations(currentProject.id);
-      showToast(`场景【${proposal.name}】已成功采纳入库`, 'success');
+      showToast(`已采纳「${proposal.name}」`, 'success');
       onAccepted?.(created.id);
     } catch (err) {
       console.error('Accept location proposal failed:', err);
@@ -72,10 +75,7 @@ export const LocationProposalCard: React.FC<LocationProposalCardProps> = ({
         projectId: currentProject.id,
         location: proposal.name,
       });
-      showToast(`已将当前章节【${activeNode.title}】的地点设为【${proposal.name}】`, 'success');
-      if (!isAccepted) {
-        await handleAccept();
-      }
+      showToast(`这一章的地点记为「${proposal.name}」`, 'success');
     } catch {
       showToast('设置章节地点失败', 'error');
     }
@@ -98,7 +98,7 @@ export const LocationProposalCard: React.FC<LocationProposalCardProps> = ({
     navigator.clipboard.writeText(proposal.visualAnchorPrompt);
     setIsCopied(true);
     setTimeout(() => setIsCopied(false), 2000);
-    showToast('生图锚点已复制', 'success');
+    showToast('已复制外观描述', 'success');
   };
 
   const typeLabelMap: Record<LocationType, { label: string; icon: any }> = {
@@ -140,16 +140,18 @@ export const LocationProposalCard: React.FC<LocationProposalCardProps> = ({
         {isAccepted ? (
           <span className="flex items-center gap-1 text-[11px] font-semibold text-teal-600 dark:text-teal-400 bg-teal-100/70 dark:bg-teal-950/60 px-2 py-0.5 rounded-full">
             <Check className="w-3 h-3" />
-            <span>已采纳入库</span>
+            <span>已采纳</span>
           </span>
         ) : (
           <button
             type="button"
-            onClick={() => setIsDismissed(true)}
-            className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 rounded cursor-pointer"
-            title="废弃此提议"
+            onClick={() => {
+              setIsDismissed(true);
+              dismissProposal(dismissKey);
+            }}
+            className="text-[11px] text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-pointer"
           >
-            <X className="w-3.5 h-3.5" />
+            丢弃
           </button>
         )}
       </div>
@@ -186,7 +188,7 @@ export const LocationProposalCard: React.FC<LocationProposalCardProps> = ({
             <div className="flex items-center justify-between text-[10px] font-semibold text-purple-700 dark:text-purple-300">
               <span className="flex items-center gap-1">
                 <Sparkles className="w-3 h-3" />
-                <span>场景生图锚点 Prompt</span>
+                <span>外观描述</span>
               </span>
               <button
                 type="button"
@@ -213,10 +215,10 @@ export const LocationProposalCard: React.FC<LocationProposalCardProps> = ({
                 type="button"
                 onClick={handleSetToCurrentChapter}
                 className="text-xs text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1 cursor-pointer font-medium"
-                title="采纳并将当前正在写的一章设为此地点"
+                title="只改这一章的地点，不写入地点档案"
               >
                 <MapPin className="w-3 h-3" />
-                <span>采纳并设为本章地点</span>
+                <span>设为本章</span>
               </button>
             )}
           </div>
@@ -228,7 +230,7 @@ export const LocationProposalCard: React.FC<LocationProposalCardProps> = ({
               className="px-2.5 py-1 text-xs text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition flex items-center gap-1 cursor-pointer font-medium"
             >
               <Edit3 className="w-3 h-3" />
-              <span>编辑微调</span>
+              <span>修改后采纳</span>
             </button>
             <button
               type="button"
@@ -237,7 +239,7 @@ export const LocationProposalCard: React.FC<LocationProposalCardProps> = ({
               className="px-3 py-1 text-xs text-white bg-teal-600 hover:bg-teal-700 rounded-lg shadow-2xs transition flex items-center gap-1 cursor-pointer font-medium disabled:opacity-60"
             >
               {isAccepting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
-              <span>采纳入库</span>
+              <span>采纳</span>
             </button>
           </div>
         </div>

@@ -1,14 +1,9 @@
 import { extractJsonFromText } from '../json-extractor.js';
-// ============================================================================
-// Archilore — 长期记忆代谢引擎 (Memory Metabolism)
-// ============================================================================
-
 import { eq } from 'drizzle-orm';
 import { getDrizzleDb, schema } from '../../storage/database.js';
 import { getActivePathMessages, getChatSession } from '../chat-session.js';
 import { getPiModels, resolvePiModel, getProviderCallAuth } from '../llm-client.js';
 import type { MetabolismResult } from '@shared/types/index.js';
-import { v4 as uuidv4 } from 'uuid';
 
 export const METABOLISM_SYSTEM_PROMPT = `你是 Archilore 的叙事记忆代谢引擎。
 你的任务是将创作者与伴写 Agent 在一段会话中的推演和对话历史，消化提炼为结构化长期记忆：
@@ -171,25 +166,6 @@ export async function metabolizeChatSession(
       })
       .where(eq(schema.outlineNodes.id, session.nodeId))
       .run();
-  }
-
-  // 3. 将新提炼出的伏笔写入 foreshadowing 表
-  if (result.plantedForeshadowing && result.plantedForeshadowing.length > 0 && session.nodeId) {
-    for (const fs of result.plantedForeshadowing) {
-      if (fs.description) {
-        drizzleDb
-          .insert(schema.foreshadowing)
-          .values({
-            id: `fs_${uuidv4()}`,
-            projectId: session.projectId,
-            nodeId: session.nodeId,
-            description: fs.description,
-            type: 'plant',
-            resolved: 0,
-          })
-          .run();
-      }
-    }
   }
 
   return result;

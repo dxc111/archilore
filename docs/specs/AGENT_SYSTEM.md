@@ -35,7 +35,7 @@ flowchart TB
 
     subgraph Tools ["专属叙事工具集 (Narrative Tools)"]
         ToolAudit["设定与公理审计 (audit_lore)"]
-        ToolForeshadow["伏笔编织 (manage_foreshadowing)"]
+        ToolForeshadow["伏笔确认 (record_foreshadowing)"]
         ToolProposal["角色提议卡 (propose_character)"]
         ToolPacing["节奏与留白评估 (evaluate_pacing)"]
         ToolDeAI["祛 AI 味润色 (clean_de_ai)"]
@@ -218,7 +218,8 @@ CREATE TABLE chat_messages (
 | 工具名 | 显示标签 | 功能职责 | 执行安全策略 |
 |:---|:---|:---|:---|
 | **`audit_lore`** | 世界观审计 | 对拟写入的正文片段核对 L0 公理与 L1 角色设定，拦截战力失衡与死者复生等冲突 | 只读查询，生成审计报告与修改建议 |
-| **`manage_foreshadowing`** | 伏笔编织 | 在指定大纲节点埋下暗线（`plant`）、增补线索暗示（`hint`）或彻底解明回收（`resolve`） | 写入 SQLite `foreshadowing` 表 |
+| **`record_foreshadowing`** | 伏笔确认 | 生成埋设或回收草案 | 不直接写入；创作者确认后才写入 `foreshadowing` |
+| **`delete_outline_node`** | 删除确认 | 准备把章节或分卷移入回收站 | 不直接软删；创作者确认后才写入 `deleted_at` |
 | **`propose_character`** | 角色提议卡 | 在会话中自动识别新登场人物，执行实体消歧，生成带 AI 绘图视觉锚点的提议草案 | **不直接写入角色库**，触发前端提议卡，经由创作者一键采纳 |
 | **`evaluate_pacing`** | 节奏分析 | 分析当前场景的动作/对话/心理描写比例、感官丰富度与剧情张力 | 只读评估，输出雷达图指标与留白建议 |
 | **`clean_de_ai`** | 祛 AI 味润色 | 检测并剔除“不难看出”、“宛如...一般”等公式化 AI 翻译腔，增强中文语感与白描质感 | 纯文本重写与差异对比 |
@@ -329,8 +330,12 @@ chat:prune-tools                (sessionId, keepRecentTurns?) => { prunedCount, 
 chat:accept-character-proposal  (projectId, proposal, workspaceId?) => Character
 chat:metabolize                 (sessionId, provider?, modelId?) => MetabolismResult
 
-// 实时流式伴写
-agent:stream-chat-session       (sessionId, prompt, provider, modelId) => ReadableStream
+// 实时流式伴写。chat:stream 的推送载荷是 CowriteStreamEvent，不是纯文本分片。
+// chat:abort 调用正在跑的 Agent.abort()。暂停草稿写回同一条助手消息，续写不另插用户消息。
+// 每回合另在本地 userData/logs/agent.ndjson 记一行，不含密钥。
+agent:stream-chat-session       (sessionId, prompt, provider, modelId) => CowriteTurnResult
+chat:accept-foreshadowing       (projectId, proposal) => { id }
+chat:accept-outline-deletion    (projectId, nodeId) => { deleted, title }
 ```
 
 ---

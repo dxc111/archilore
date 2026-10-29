@@ -100,6 +100,8 @@ export const IPC_CHANNELS = {
   CHAT_RESUME: 'chat:resume',
   CHAT_ACCEPT_CHARACTER_PROPOSAL: 'chat:accept-character-proposal',
   CHAT_ACCEPT_LOCATION_PROPOSAL: 'chat:accept-location-proposal',
+  CHAT_ACCEPT_FORESHADOWING: 'chat:accept-foreshadowing',
+  CHAT_ACCEPT_OUTLINE_DELETION: 'chat:accept-outline-deletion',
   CHAT_METABOLIZE_SESSION: 'chat:metabolize-session',
 
 

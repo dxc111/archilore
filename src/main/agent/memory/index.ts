@@ -4,7 +4,7 @@
 
 import { eq, and, or, inArray, notInArray, asc, desc, lt, like, sql } from 'drizzle-orm';
 import { getDrizzleDb, schema } from '../../storage/database.js';
-import { serializeAxioms } from '../pi-agent.js';
+import { serializeAxioms } from '../axioms.js';
 import { estimateTokens } from '../chat-session.js';
 import { planContextCarry } from '../../../shared/manuscript-rules.js';
 import type {

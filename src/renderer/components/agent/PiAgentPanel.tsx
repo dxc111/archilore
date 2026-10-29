@@ -11,7 +11,7 @@ import {
   Users,
   ShieldAlert,
   ShieldCheck,
-  ChevronRight,
+  PanelRightClose,
   ArrowDownToLine,
   Copy,
   Check,
@@ -53,8 +53,8 @@ import {
 import { useAgentStore } from '../../stores/agent.store';
 import { useProjectStore } from '../../stores/project.store';
 import { ChapterReviewList } from './ChapterReviewList';
-import { PendingMentions } from './PendingMentions';
-import { MANUSCRIPT_LEAVES_NOTICE, bookPov } from '@shared/manuscript-rules';
+import { OutlineDraftList } from './OutlineDraftList';
+import { MANUSCRIPT_LEAVES_NOTICE, bookPov, draftFailureNote, insertableDraft } from '@shared/manuscript-rules';
 import { useLocationStore } from '../../stores/location.store';
 import { useWorkspaceStore } from '../../stores/workspace.store';
 import { useOutlineStore } from '../../stores/outline.store';
@@ -73,7 +73,16 @@ import { STYLE_PRESETS } from '@shared/style-presets';
 import { WritingStylePanel } from './WritingStylePanel';
 import { CharacterProposalCard } from './CharacterProposalCard';
 import { LocationProposalCard } from './LocationProposalCard';
+import { ForeshadowConfirm, OutlineDeletionConfirm } from './PendingConfirmCard';
 import type { LocationType, CharacterRole, Axiom, AxiomCategory } from '@shared/types/index.js';
+
+function draftPaused(metadata: Record<string, unknown> | undefined, content: string): boolean {
+  if (!metadata) return content.includes('创作者已暂停推演');
+  if (metadata.isPaused === true) return true;
+  const turn = metadata.turn;
+  if (turn && typeof turn === 'object' && (turn as { status?: string }).status === 'paused') return true;
+  return content.includes('创作者已暂停推演');
+}
 
 const CATEGORY_MAP: Record<string, { label: string; color: string }> = {
   power: { label: '力量体系', color: 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400' },
@@ -149,15 +158,11 @@ export const PiAgentPanel: React.FC = () => {
   } = useLocationStore();
   const { workspaces, activeWorkspaceId } = useWorkspaceStore();
   const { activeNode, updateNode } = useOutlineStore();
-  const { insertTextToEditor, blocks } = useEditorStore();
+  const { insertTextToEditor } = useEditorStore();
   const {
     isGenerating,
-    isAuditing,
-    auditContent,
     messages,
-    violations,
     generateCowrite,
-    clearViolations,
     activeProvider,
     activeModelId,
     setActiveModel,
@@ -188,6 +193,7 @@ export const PiAgentPanel: React.FC = () => {
 
   const currentSession = sessions.find((s) => s.id === currentSessionId);
 
+  const [extraDraftId, setExtraDraftId] = useState<string | null>(null);
   const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
   const [isCustomModelInput, setIsCustomModelInput] = useState(false);
   const [customModelInput, setCustomModelInput] = useState('');
@@ -566,9 +572,6 @@ export const PiAgentPanel: React.FC = () => {
       setDeletingCharacterId(null);
     } else {
       setDeletingCharacterId(charId);
-      setTimeout(() => {
-        setDeletingCharacterId((curr) => (curr === charId ? null : curr));
-      }, 4000);
     }
   };
 
@@ -578,9 +581,6 @@ export const PiAgentPanel: React.FC = () => {
       setDeletingLocationId(null);
     } else {
       setDeletingLocationId(locId);
-      setTimeout(() => {
-        setDeletingLocationId((curr) => (curr === locId ? null : curr));
-      }, 4000);
     }
   };
 
@@ -592,65 +592,42 @@ export const PiAgentPanel: React.FC = () => {
   };
 
   const handleInsertProse = (text: string) => {
-    insertTextToEditor(`\n\n${text}\n\n`);
-    showToast('已将内容插入正文光标处', 'success');
-  };
-
-  const handleClearViolations = () => {
-    clearViolations();
-    showToast('已清空这次核对记录', 'info');
-  };
-
-  const handleRunAudit = async () => {
-    if (!currentProject) return;
-    const fullText = blocks.map((b) => b.content).join('\n').trim();
-    if (!fullText) {
-      showToast('这一章还没有正文', 'info');
-      return;
-    }
-    showToast('正在对照这一章。正文不会被改掉。', 'info');
-    await auditContent(currentProject.id, fullText);
+    insertTextToEditor(text);
+    showToast('已插入这一章', 'success');
   };
 
   return (
-    <aside className="w-full h-full border-l border-[#d4d4d8] dark:border-[#3F3F3F]/60 bg-white dark:bg-[#0A0B0B] flex flex-col select-none text-xs">
-      {/* 顶部 Tab 切换与收起按钮 (统一 h-11 栏头高度) */}
-      <div className="h-11 flex items-center border-b border-[#e4e4e7] dark:border-[#3F3F3F]/60 bg-[#EFEFEF]/50 dark:bg-[#141517]/90 px-2 gap-1 shrink-0 backdrop-blur-md">
-        {TABS.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex-1 py-1.5 rounded-md font-medium transition relative z-10 flex items-center justify-center gap-1 text-[11px] cursor-pointer ${
-                isActive
-                  ? 'text-[#5671CB] dark:text-[#9cb1f7] font-semibold'
-                  : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
-              }`}
-            >
-              {isActive && (
-                <motion.div
-                  layoutId="activeTabPill"
-                  className="absolute inset-0 bg-white dark:bg-[#1c1d21] border border-transparent dark:border-[#3F3F3F]/70 shadow-xs rounded-md -z-10"
-                  transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-                />
-              )}
-              <Icon className="w-3.5 h-3.5" />
-              <span>{tab.label}</span>
-              {tab.id === 'audit' && violations.length > 0 && (
-                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse ml-0.5" />
-              )}
-            </button>
-          );
-        })}
+    <aside className="inspector w-full h-full flex flex-col select-none text-[13px]">
+      <div className="h-11 flex items-center px-2 gap-2 shrink-0 border-b border-[var(--separator)]">
+        <div className="segmented flex-1 min-w-0" role="tablist" aria-label="伴写">
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveTab(tab.id)}
+                className={`segmented-item flex-1 min-w-0 text-[12px] ${isActive ? 'is-on' : ''}`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
 
+        <div className="w-px h-4 bg-[var(--separator)] shrink-0" aria-hidden="true" />
         <Tooltip content="收起伴写面板" shortcut="⌘+Shift+R" side="left">
           <button
+            type="button"
             onClick={toggleRightSidebar}
-            className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200/50 dark:hover:bg-zinc-700/50 rounded-md transition cursor-pointer"
+            aria-label="收起伴写面板"
+            className="toolbar-btn shrink-0"
           >
-            <ChevronRight className="w-3.5 h-3.5" />
+            <PanelRightClose className="w-3.5 h-3.5" />
           </button>
         </Tooltip>
       </div>
@@ -659,7 +636,7 @@ export const PiAgentPanel: React.FC = () => {
       {activeTab === 'chat' && (
         <div className="flex-1 flex flex-col h-full overflow-hidden relative">
           {/* 顶部单行会话与历史管理条 (Refactoring UI 紧凑单行无遮挡设计) */}
-          <div className="px-2.5 py-1.5 bg-zinc-100/70 dark:bg-[#121316] border-b border-zinc-200/60 dark:border-zinc-800/60 flex items-center justify-between gap-1.5 relative select-none">
+          <div className="px-2.5 py-1.5 border-b border-[var(--separator)] flex items-center justify-between gap-1.5 relative select-none">
             {/* 左侧：当前会话与历史列表切换 */}
             <div className="flex items-center gap-1.5 min-w-0">
               <button
@@ -672,7 +649,7 @@ export const PiAgentPanel: React.FC = () => {
                 className="flex items-center gap-1 px-1.5 py-0.5 rounded text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition cursor-pointer"
                 title="查看与切换历史对话存档"
               >
-                <History className="w-3.5 h-3.5 text-[#5671CB] shrink-0" />
+                <History className="w-3.5 h-3.5 shrink-0" />
                 <span className="font-medium text-[11px] truncate max-w-[110px]">
                   {currentSession?.title || '新对话'}
                 </span>
@@ -950,7 +927,7 @@ export const PiAgentPanel: React.FC = () => {
                   setIsModelMenuOpen(false);
                 }}
                 className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 hover:text-[#5671CB] dark:hover:text-[#9cb1f7] transition truncate max-w-[155px] cursor-pointer"
-                title="点击微调当前宇宙文风与叙事视角"
+                title="调整这个系列的文风和人称"
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-[#5671CB] shrink-0" />
                 <span className="truncate">{activeStylePresetTitle} · {povShortLabel}</span>
@@ -975,18 +952,18 @@ export const PiAgentPanel: React.FC = () => {
               <div className="p-3.5 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 rounded-xl space-y-2 mb-2 shadow-2xs">
                 <div className="flex items-center gap-1.5 text-zinc-900 dark:text-zinc-100 font-bold text-xs">
                   <Sparkles className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300" />
-                  <span>筑界写作助手 · 随身创作智囊已就绪</span>
+                  <span>还没有打开作品</span>
                 </div>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                  当前处于自由构思模式。你可以向助手咨询题材脑洞、故事走向或世界观设定，随时开启全新篇章：
+                  从欢迎页继续写作，或在这里生成一份待确认的草稿。
                 </p>
                 <div className="flex items-center gap-1.5 pt-1">
                   <button
                     onClick={() => useProjectStore.getState().setIsWizardOpen(true)}
-                    className="btn-primary px-3 py-1 rounded-md text-[10px] font-medium flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-1 rounded-md text-[10px] font-medium flex items-center gap-1 cursor-pointer text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800"
                   >
                     <Sparkles className="w-3 h-3" />
-                    <span>一句话智能创世</span>
+                    <span>生成待确认的草稿</span>
                   </button>
                   <button
                     onClick={() => useProjectStore.getState().createBlankProject('未命名小说', 'novel')}
@@ -1017,7 +994,7 @@ export const PiAgentPanel: React.FC = () => {
                   ) : isGenerating ? (
                     <div className="flex items-center gap-2 text-zinc-500 dark:text-zinc-400 py-0.5">
                       <Sparkles className="w-3.5 h-3.5 animate-spin text-[#5671CB] dark:text-[#9cb1f7]" />
-                      <span>正在推演中...</span>
+                      <span>正在写…</span>
                     </div>
                   ) : (
                     <span className="text-zinc-400 italic">（已取消）</span>
@@ -1029,6 +1006,12 @@ export const PiAgentPanel: React.FC = () => {
                       {((m.metadata as { omissions: string[] }).omissions).join('。')}
                     </p>
                   )}
+                {m.role === 'assistant' && Boolean((m.metadata as { retriedAfterContextExceeded?: boolean } | undefined)?.retriedAfterContextExceeded) && (
+                  <p className="max-w-[95%] mt-1 text-[11px] text-zinc-500">这轮上下文过长，已自动压缩后重试</p>
+                )}
+                {m.role === 'assistant' && isGenerating && (m.metadata as { toolLabel?: string } | undefined)?.toolLabel && (
+                  <p className="max-w-[95%] mt-1 text-[11px] text-zinc-500">{(m.metadata as { toolLabel: string }).toolLabel}</p>
+                )}
 
                 {/* 角色提议卡 (Character Proposals) */}
                 {m.role === 'assistant' && (m.metadata as any)?.proposals && Array.isArray((m.metadata as any).proposals) && (
@@ -1053,106 +1036,99 @@ export const PiAgentPanel: React.FC = () => {
                     ))}
                   </div>
                 )}
+                {m.role === 'assistant' && Array.isArray((m.metadata as { foreshadowingProposals?: unknown[] } | undefined)?.foreshadowingProposals) &&
+                  ((m.metadata as { foreshadowingProposals: Array<{ nodeId: string; action: 'plant' | 'payoff'; description: string; linkedForeshadowId?: string }> }).foreshadowingProposals).map((prop) => (
+                    <ForeshadowConfirm key={`fs_${m.id}_${prop.nodeId}_${prop.description}`} proposal={prop} />
+                  ))}
+                {m.role === 'assistant' && Array.isArray((m.metadata as { outlineDeletions?: unknown[] } | undefined)?.outlineDeletions) &&
+                  ((m.metadata as { outlineDeletions: Array<{ nodeId: string; title: string }> }).outlineDeletions).map((prop) => (
+                    <OutlineDeletionConfirm key={`del_${m.id}_${prop.nodeId}`} proposal={prop} />
+                  ))}
 
-                {/* 设定/大纲自动同步标记 */}
-                {(m.content.includes('成功在大纲中创建') ||
-                  m.content.includes('批量创建') ||
-                  m.content.includes('已成功更新大纲节点') ||
-                  (m.content.includes('成功将') && m.content.includes('移入回收站'))) && (
-                  <div className="flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200/80 dark:border-emerald-800/60 mt-1 self-start">
-                    <Check className="w-2.5 h-2.5 text-emerald-500" />
-                    <span>大纲树已实时同步存盘</span>
-                  </div>
-                )}
+                {m.role === 'assistant' && <OutlineDraftList text={m.content} />}
 
                 {/* 暂停状态标记 */}
                 {m.role === 'assistant' &&
-                  (Boolean((m.metadata as any)?.isPaused) ||
-                    m.content.includes('创作者已暂停推演')) && (
+                  draftPaused(m.metadata as Record<string, unknown> | undefined, m.content) && (
                     <div className="flex items-center gap-1 text-[10px] text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded border border-amber-200/80 dark:border-amber-800/60 mt-1 self-start">
                       <Pause className="w-2.5 h-2.5 text-amber-500" />
-                      <span>推演已暂停</span>
+                      <span>已暂停</span>
                     </div>
                   )}
 
                 {/* Assistant 消息操作栏：恢复推演 + 采纳插入/以此创世 + 复制 + 重新推演 (仅在有内容且未生成时显示) */}
                 {m.role === 'assistant' && m.id !== 'init' && Boolean(m.content?.trim()) && !isGenerating && (
                   <div className="flex items-center gap-2 mt-1.5 px-1 text-[11px] text-zinc-400">
-                    {(Boolean((m.metadata as any)?.isPaused) ||
-                      m.content.includes('创作者已暂停推演')) && (
+                    {draftPaused(m.metadata as Record<string, unknown> | undefined, m.content) && (
                       <>
                         <button
                           onClick={() => resumeCowrite(m.id)}
                           disabled={isGenerating}
-                          className="text-[#5671CB] dark:text-[#9cb1f7] hover:text-[#4860b8] flex items-center gap-1 transition font-bold cursor-pointer"
-                          title="紧接上一段中断处无缝继续推演"
+                          className="hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center gap-1 transition cursor-pointer"
+                          title="接着写刚才停下的草稿"
                         >
                           <Play className="w-3 h-3 fill-current" />
-                          <span>恢复推演</span>
+                          <span>继续写草稿</span>
                         </button>
                         <span>·</span>
                       </>
                     )}
-                    {currentProject && activeNode ? (
-                      <button
-                        onClick={() => handleInsertProse(m.content)}
-                        className="hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center gap-1 transition font-medium text-zinc-600 dark:text-zinc-400 cursor-pointer"
-                        title="插入到当前光标所在正文位置"
-                      >
-                        <ArrowDownToLine className="w-3 h-3" />
-                        <span>插入正文</span>
-                      </button>
-                    ) : currentProject ? (
-                      <button
-                        onClick={async () => {
-                          const titleMatch = m.content.match(/第[一二三四五六七八九十\d]+章[：:\s]*([^\n]+)/);
-                          const title = titleMatch ? titleMatch[0].slice(0, 20) : '新规划章节';
-                          await useOutlineStore.getState().createNode(currentProject.id, title, null, 'chapter');
-                          showToast(`已创建章节【${title}】`, 'success');
-                        }}
-                        className="hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center gap-1 transition font-medium text-[#5671CB] dark:text-[#9cb1f7] cursor-pointer"
-                        title="将此段灵感提炼创建为大纲新章节"
-                      >
-                        <Plus className="w-3 h-3" />
-                        <span>建为新章节</span>
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => useProjectStore.getState().setIsWizardOpen(true)}
-                        className="hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center gap-1 transition font-medium text-zinc-600 dark:text-zinc-400 cursor-pointer"
-                        title="基于此灵感开启一句话创世向导"
-                      >
-                        <Sparkles className="w-3 h-3" />
-                        <span>以此创世</span>
-                      </button>
+                    {(() => {
+                      const prose = insertableDraft(m.content);
+                      if (prose && currentProject && activeNode) {
+                        return (
+                          <button
+                            onClick={() => handleInsertProse(prose)}
+                            className="btn-primary px-2.5 py-1 rounded-lg flex items-center gap-1 font-medium cursor-pointer"
+                            title="插入到当前光标所在正文位置"
+                          >
+                            <ArrowDownToLine className="w-3 h-3" />
+                            <span>插入正文</span>
+                          </button>
+                        );
+                      }
+                      const failure = draftFailureNote(m.content);
+                      if (failure) {
+                        return <span className="text-zinc-500">{failure}</span>;
+                      }
+                      return null;
+                    })()}
+                    <button
+                      type="button"
+                      onClick={() => setExtraDraftId((current) => (current === m.id ? null : m.id))}
+                      className="text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                    >
+                      {extraDraftId === m.id ? '收起' : '更多'}
+                    </button>
+                    {extraDraftId === m.id && (
+                      <>
+                        <button
+                          onClick={() => handleCopy(m.id, m.content)}
+                          className="hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center gap-1 transition cursor-pointer"
+                        >
+                          {copiedId === m.id ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-500" />
+                              <span className="text-emerald-500">已复制</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>复制</span>
+                            </>
+                          )}
+                        </button>
+                        <button
+                          onClick={() => handleRegenerate(messages.indexOf(m))}
+                          disabled={isGenerating}
+                          className="hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center gap-1 transition disabled:opacity-40 cursor-pointer"
+                          title="换一种写法"
+                        >
+                          <RotateCw className={`w-3 h-3 ${isGenerating ? 'animate-spin' : ''}`} />
+                          <span>换一种写法</span>
+                        </button>
+                      </>
                     )}
-                    <span>·</span>
-                    <button
-                      onClick={() => handleCopy(m.id, m.content)}
-                      className="hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center gap-1 transition cursor-pointer"
-                    >
-                      {copiedId === m.id ? (
-                        <>
-                          <Check className="w-3 h-3 text-emerald-500" />
-                          <span className="text-emerald-500">已复制</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3 h-3" />
-                          <span>复制</span>
-                        </>
-                      )}
-                    </button>
-                    <span>·</span>
-                    <button
-                      onClick={() => handleRegenerate(messages.indexOf(m))}
-                      disabled={isGenerating}
-                      className="hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center gap-1 transition disabled:opacity-40 cursor-pointer"
-                      title="换一个角度重新推演此段剧情"
-                    >
-                      <RotateCw className={`w-3 h-3 ${isGenerating ? 'animate-spin' : ''}`} />
-                      <span>推演分叉</span>
-                    </button>
                   </div>
                 )}
               </div>
@@ -1170,16 +1146,16 @@ export const PiAgentPanel: React.FC = () => {
                 <div className="flex items-center justify-between p-2 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/80 text-[11px] text-amber-800 dark:text-amber-300 shadow-2xs">
                   <div className="flex items-center gap-2 truncate mr-2">
                     <Pause className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                    <span className="truncate">上一轮推演已暂停（已保留前文）</span>
+                    <span className="truncate">上一轮已暂停，前文还在</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => resumeCowrite(lastMsg.id)}
-                    className="px-2.5 py-1 rounded-lg bg-[#5671CB] hover:bg-[#4860b8] text-white flex items-center gap-1 font-semibold transition cursor-pointer shadow-xs text-xs shrink-0"
-                    title="紧接上一段中断处无缝续写"
+                    className="btn-secondary px-2.5 py-1 rounded-lg flex items-center gap-1 font-medium transition cursor-pointer text-xs shrink-0"
+                    title="接着写刚才停下的草稿"
                   >
                     <Play className="w-3 h-3 fill-current" />
-                    <span>接着写 / 恢复推演</span>
+                    <span>继续写草稿</span>
                   </button>
                 </div>
               );
@@ -1188,16 +1164,16 @@ export const PiAgentPanel: React.FC = () => {
               <div className="flex items-center justify-between p-2 rounded-xl bg-zinc-50/90 dark:bg-[#141517]/90 border border-zinc-200/80 dark:border-[#3F3F3F]/80 text-[11px] text-zinc-600 dark:text-zinc-300 shadow-2xs">
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-3.5 h-3.5 animate-spin text-[#5671CB] dark:text-[#9cb1f7]" />
-                  <span>写作助手正在推演剧情...</span>
+                  <span>草稿写在这里，还没进入这一章</span>
                 </div>
                 <button
                   type="button"
                   onClick={abortCowrite}
                   className="px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 flex items-center gap-1 font-medium transition cursor-pointer text-[10px]"
-                  title="暂停或停止当前推演"
+                  title="停止这一轮"
                 >
                   <Square className="w-2.5 h-2.5 fill-current" />
-                  <span>停止推演</span>
+                  <span>停止</span>
                 </button>
               </div>
             )}
@@ -1206,14 +1182,13 @@ export const PiAgentPanel: React.FC = () => {
 
           <p className="px-3 pt-2 text-[11px] leading-relaxed text-zinc-500">{MANUSCRIPT_LEAVES_NOTICE}</p>
           {/* 快捷灵感芯片槽 (根据当前是否有激活章节动态展示 正文芯片 vs 大纲架构芯片) */}
-          <div className="px-2 py-1.5 border-t border-zinc-200/80 dark:border-[#3F3F3F]/60 bg-zinc-50/70 dark:bg-[#141517]/80 overflow-x-auto flex items-center gap-1.5 scrollbar-none text-[10px]">
+          <div className="px-2 py-1.5 border-t border-zinc-200/80 dark:border-[#3F3F3F]/60 bg-zinc-50/70 dark:bg-[#141517]/80 overflow-x-auto overflow-y-hidden flex items-center gap-1.5 scrollbar-none text-[10px]">
             {(activeNode ? PROSE_INSPIRATION_CHIPS : OUTLINE_INSPIRATION_CHIPS).map((chip) => {
               const Icon = chip.icon;
               return (
                 <motion.button
                   key={chip.label}
-                  whileHover={{ y: -1 }}
-                  whileTap={{ scale: 0.95 }}
+                  whileTap={{ scale: 0.98 }}
                   onClick={() => setInputText(chip.prompt)}
                   className="px-2.5 py-1 rounded-md bg-white dark:bg-[#1c1d21] border border-zinc-200/80 dark:border-[#3F3F3F]/70 hover:border-[#5671CB] hover:text-[#5671CB] dark:hover:border-[#5671CB] dark:hover:text-[#8fa2eb] text-zinc-700 dark:text-zinc-300 transition shrink-0 whitespace-nowrap shadow-2xs flex items-center gap-1 font-medium cursor-pointer"
                 >
@@ -1235,36 +1210,35 @@ export const PiAgentPanel: React.FC = () => {
                   if (e.key === 'Enter' && !isGenerating) handleSendMessage();
                 }}
                 disabled={isGenerating}
+                aria-label="告诉助手这一段要写什么"
                 placeholder={
                   isGenerating
-                    ? '写作助手推演中，可随时点击停止...'
+                    ? '正在写，可以随时停止…'
                     : activeNode
-                    ? '输入创作需求或情节构想 (Enter 发送)...'
-                    : '咨询故事架构、要求生成新章节大纲或推演剧情 (Enter 发送)...'
+                    ? '说说这一段要发生什么，按 Enter 发送…'
+                    : '说说要写的故事，按 Enter 发送…'
                 }
                 className="flex-1 px-3 py-1.5 text-xs bg-white dark:bg-[#0A0B0B] border border-zinc-200 dark:border-[#3F3F3F] rounded-md focus:outline-none focus:ring-1 focus:ring-[#5671CB]"
               />
               {isGenerating ? (
                 <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.96 }}
+                  whileTap={{ scale: 0.98 }}
                   onClick={abortCowrite}
                   className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-medium transition shrink-0 flex items-center gap-1.5 cursor-pointer shadow-xs"
-                  title="停止当前推演"
+                  title="停止"
                 >
                   <Square className="w-3 h-3 fill-current" />
                   <span>停止</span>
                 </motion.button>
               ) : (
                 <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.96 }}
+                  whileTap={{ scale: 0.98 }}
                   onClick={handleSendMessage}
                   disabled={!inputText.trim()}
                   className="btn-primary px-3.5 py-1.5 rounded-lg font-medium disabled:opacity-50 transition shrink-0 flex items-center gap-1 cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>推演</span>
+                  <span>发送</span>
                 </motion.button>
               )}
             </div>
@@ -1608,7 +1582,7 @@ export const PiAgentPanel: React.FC = () => {
                             <button
                               onClick={() => toggleAxiomScope(ax.id)}
                               className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition cursor-pointer shrink-0 whitespace-nowrap"
-                              title={ax.scope === 'universe' ? '降级为仅本书生效' : '升格为当前宇宙所有作品共享'}
+                              title={ax.scope === 'universe' ? '只在这本书里使用' : '这个系列里的书都能用'}
                             >
                               {ax.scope === 'universe' ? '转专属' : '升共享'}
                             </button>
@@ -1675,7 +1649,6 @@ export const PiAgentPanel: React.FC = () => {
             </div>
           ) : (
             <>
-              <PendingMentions />
               {/* 头部操作栏 */}
               <div className="flex justify-between items-center min-w-0">
                 <span className="text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold flex items-center gap-1.5 shrink-0 whitespace-nowrap">
@@ -1895,7 +1868,7 @@ export const PiAgentPanel: React.FC = () => {
                           <div className="flex justify-between items-center">
                             <div className="text-[9.5px] text-zinc-400 font-semibold flex items-center gap-1 font-mono uppercase">
                               <Sparkles className="w-3 h-3 text-[#5671CB]" />
-                              <span>生图 Prompt:</span>
+                              <span>外观描述</span>
                             </div>
                             <button
                               onClick={() => handleCopy(char.id, char.visualAnchorPrompt!)}
@@ -1932,7 +1905,7 @@ export const PiAgentPanel: React.FC = () => {
                           </button>
                           <button
                             onClick={() => toggleCharacterScope(char.id)}
-                            title={char.scope === 'universe' ? '降级为仅本书专属角色' : '提升为当前宇宙跨书共享人物'}
+                            title={char.scope === 'universe' ? '只在这本书里使用' : '这个系列里的书都能用'}
                             className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition cursor-pointer"
                           >
                             {char.scope === 'universe' ? '转专属' : '升共享'}
@@ -2236,7 +2209,7 @@ export const PiAgentPanel: React.FC = () => {
                           <div className="flex justify-between items-center">
                             <div className="text-[9.5px] text-zinc-400 font-semibold flex items-center gap-1 font-mono uppercase">
                               <Sparkles className="w-3 h-3 text-[#5671CB]" />
-                              <span>生图 Prompt:</span>
+                              <span>外观描述</span>
                             </div>
                             <button
                               onClick={() => handleCopy(loc.id, loc.visualAnchorPrompt!)}
@@ -2273,7 +2246,7 @@ export const PiAgentPanel: React.FC = () => {
                           </button>
                           <button
                             onClick={() => toggleLocationScope(loc.id)}
-                            title={loc.scope === 'universe' ? '降级为仅本书专属场景' : '提升为当前宇宙跨书共享空间'}
+                            title={loc.scope === 'universe' ? '只在这本书里使用' : '这个系列里的书都能用'}
                             className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition cursor-pointer"
                           >
                             {loc.scope === 'universe' ? '转专属' : '升共享'}
@@ -2340,150 +2313,12 @@ export const PiAgentPanel: React.FC = () => {
         </div>
       )}
 
-      {/* Tab 4: 人设与设定审查报告 (依据 Refactoring UI 全面升级) */}
       {activeTab === 'audit' && (
-        <div className="flex-1 overflow-y-auto p-3 space-y-3">
-          {!currentProject ? (
-            <div className="p-8 text-center text-zinc-400 space-y-3">
-              <ShieldCheck className="w-10 h-10 text-emerald-500 mx-auto opacity-70" />
-              <p className="font-semibold text-zinc-700 dark:text-zinc-300 text-xs">设定一致性审查就绪</p>
-              <p className="text-[11px] text-zinc-500 leading-relaxed">
-                进入具体作品编辑时，助手将依据世界观法则与登场角色档案，实时审查吃书与性格偏离。
-              </p>
-            </div>
+        <div className="flex-1 overflow-y-auto p-3">
+          {currentProject ? (
+            <ChapterReviewList />
           ) : (
-            <>
-              <ChapterReviewList />
-              {/* 审查顶栏与即时触发操作 */}
-              <div className="flex items-center justify-between gap-2 pb-1 border-b border-zinc-100 dark:border-zinc-800/60">
-                <div>
-                  <span className="text-zinc-700 dark:text-zinc-300 text-xs font-semibold">
-                    设定与人设审查
-                  </span>
-                  <p className="text-[10px] text-zinc-400">核对法则冲突与人设偏离</p>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {violations.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleClearViolations}
-                      className="px-2 py-1 text-zinc-400 hover:text-rose-500 text-[11px] flex items-center gap-1 transition cursor-pointer"
-                      title="清空当前审查报告"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                      <span>清空</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleRunAudit}
-                    disabled={isAuditing}
-                    className="btn-primary px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5 shadow-xs transition cursor-pointer disabled:opacity-60"
-                  >
-                    <RefreshCw className={`w-3 h-3 ${isAuditing ? 'animate-spin' : ''}`} />
-                    <span>{isAuditing ? '审查中...' : '审查本章'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* 审查中动态脉冲卡片 */}
-              {isAuditing && (
-                <div className="p-3.5 bg-zinc-50 dark:bg-zinc-850/60 border border-zinc-200/80 dark:border-zinc-800 rounded-xl flex items-center gap-3 animate-pulse">
-                  <div className="w-8 h-8 rounded-lg bg-[#5671CB]/10 flex items-center justify-center text-[#5671CB] shrink-0">
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                  </div>
-                  <div className="text-xs">
-                    <div className="font-semibold text-zinc-800 dark:text-zinc-200">
-                      正在逐句审查世界观法则与在场人物...
-                    </div>
-                    <div className="text-[10px] text-zinc-400 mt-0.5">
-                      严格检索战力浮动、性格漂移与逻辑冲突
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* 审查结果列表 */}
-              {!isAuditing && violations.length === 0 ? (
-                <div className="p-8 text-center text-zinc-400 space-y-3">
-                  <div className="w-12 h-12 rounded-full bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center mx-auto text-emerald-500">
-                    <ShieldCheck className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <p className="font-semibold text-zinc-700 dark:text-zinc-300 text-xs">
-                      上面是这一章的核对清单
-                    </p>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">
-                      模型复查是可选的。没有列出疑点，也不等于整本书没有矛盾。
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleRunAudit}
-                    className="text-xs text-[#5671CB] dark:text-[#9cb1f7] hover:underline font-medium cursor-pointer"
-                  >
-                    让模型再看一遍这一章
-                  </button>
-                </div>
-              ) : !isAuditing && (
-                <div className="space-y-2.5">
-                  <div className="text-[11px] text-zinc-500 px-0.5 flex items-center justify-between">
-                    <span>
-                      共发现 <strong className="text-zinc-800 dark:text-zinc-200">{violations.length}</strong> 处潜在冲突建议
-                    </span>
-                    <span className="text-[10px] text-zinc-400 truncate max-w-[120px]">
-                      {activeNode?.title || '当前章节'}
-                    </span>
-                  </div>
-
-                  {violations.map((v, idx) => (
-                    <div
-                      key={idx}
-                      className="bg-white dark:bg-[#16171b] border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-3.5 space-y-2.5 shadow-xs border-l-3 border-l-[#5671CB]"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                          <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                          <span>{v.type === 'axiom' ? '世界观法则冲突' : '角色人设偏离'}</span>
-                        </div>
-                        <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 font-medium">
-                          {v.type === 'axiom' ? '铁律法则' : '人物性格'}
-                        </span>
-                      </div>
-
-                      <p className="text-zinc-700 dark:text-zinc-300 text-[11.5px] leading-relaxed">
-                        {v.message}
-                      </p>
-
-                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-850/60 p-2 rounded-lg border border-zinc-100 dark:border-zinc-800">
-                        <span className="font-semibold text-zinc-600 dark:text-zinc-300">依据设定: </span>
-                        <span>{v.rule}</span>
-                      </div>
-
-                      <div className="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-900/40 p-2.5 rounded-lg flex items-start justify-between gap-2 text-xs">
-                        <div className="space-y-0.5">
-                          <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
-                            <Sparkles className="w-3 h-3" />
-                            <span>修复建议</span>
-                          </div>
-                          <p className="text-emerald-900 dark:text-emerald-200 text-[11px] leading-relaxed">
-                            {v.suggestion}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleInsertProse(v.suggestion)}
-                          className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold shrink-0 shadow-2xs transition cursor-pointer"
-                        >
-                          采纳
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
+            <p className="text-xs text-zinc-500 p-6 text-center">先打开一本书，再看这一章的核对清单。</p>
           )}
         </div>
       )}
