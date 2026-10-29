@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-chat-session-delete"
+description = "Enables the chat_session_delete command without any pre-configured scope."
+commands.allow = ["chat_session_delete"]
+
+[[permission]]
+identifier = "deny-chat-session-delete"
+description = "Denies the chat_session_delete command without any pre-configured scope."
+commands.deny = ["chat_session_delete"]

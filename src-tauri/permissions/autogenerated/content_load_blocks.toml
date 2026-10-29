@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-content-load-blocks"
+description = "Enables the content_load_blocks command without any pre-configured scope."
+commands.allow = ["content_load_blocks"]
+
+[[permission]]
+identifier = "deny-content-load-blocks"
+description = "Denies the content_load_blocks command without any pre-configured scope."
+commands.deny = ["content_load_blocks"]

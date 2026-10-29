@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-chat-all-messages"
+description = "Enables the chat_all_messages command without any pre-configured scope."
+commands.allow = ["chat_all_messages"]
+
+[[permission]]
+identifier = "deny-chat-all-messages"
+description = "Denies the chat_all_messages command without any pre-configured scope."
+commands.deny = ["chat_all_messages"]

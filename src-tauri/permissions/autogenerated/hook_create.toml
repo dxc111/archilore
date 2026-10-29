@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-hook-create"
+description = "Enables the hook_create command without any pre-configured scope."
+commands.allow = ["hook_create"]
+
+[[permission]]
+identifier = "deny-hook-create"
+description = "Denies the hook_create command without any pre-configured scope."
+commands.deny = ["hook_create"]

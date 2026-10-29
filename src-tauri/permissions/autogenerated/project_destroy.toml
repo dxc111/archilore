@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-project-destroy"
+description = "Enables the project_destroy command without any pre-configured scope."
+commands.allow = ["project_destroy"]
+
+[[permission]]
+identifier = "deny-project-destroy"
+description = "Denies the project_destroy command without any pre-configured scope."
+commands.deny = ["project_destroy"]

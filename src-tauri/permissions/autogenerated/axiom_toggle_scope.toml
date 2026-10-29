@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-axiom-toggle-scope"
+description = "Enables the axiom_toggle_scope command without any pre-configured scope."
+commands.allow = ["axiom_toggle_scope"]
+
+[[permission]]
+identifier = "deny-axiom-toggle-scope"
+description = "Denies the axiom_toggle_scope command without any pre-configured scope."
+commands.deny = ["axiom_toggle_scope"]

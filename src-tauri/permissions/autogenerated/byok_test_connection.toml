@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-byok-test-connection"
+description = "Enables the byok_test_connection command without any pre-configured scope."
+commands.allow = ["byok_test_connection"]
+
+[[permission]]
+identifier = "deny-byok-test-connection"
+description = "Denies the byok_test_connection command without any pre-configured scope."
+commands.deny = ["byok_test_connection"]

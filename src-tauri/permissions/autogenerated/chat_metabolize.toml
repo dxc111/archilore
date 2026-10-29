@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-chat-metabolize"
+description = "Enables the chat_metabolize command without any pre-configured scope."
+commands.allow = ["chat_metabolize"]
+
+[[permission]]
+identifier = "deny-chat-metabolize"
+description = "Denies the chat_metabolize command without any pre-configured scope."
+commands.deny = ["chat_metabolize"]

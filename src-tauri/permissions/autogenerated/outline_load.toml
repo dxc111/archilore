@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-outline-load"
+description = "Enables the outline_load command without any pre-configured scope."
+commands.allow = ["outline_load"]
+
+[[permission]]
+identifier = "deny-outline-load"
+description = "Denies the outline_load command without any pre-configured scope."
+commands.deny = ["outline_load"]

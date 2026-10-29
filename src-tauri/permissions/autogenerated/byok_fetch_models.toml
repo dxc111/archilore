@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-byok-fetch-models"
+description = "Enables the byok_fetch_models command without any pre-configured scope."
+commands.allow = ["byok_fetch_models"]
+
+[[permission]]
+identifier = "deny-byok-fetch-models"
+description = "Denies the byok_fetch_models command without any pre-configured scope."
+commands.deny = ["byok_fetch_models"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-content-save-blocks"
+description = "Enables the content_save_blocks command without any pre-configured scope."
+commands.allow = ["content_save_blocks"]
+
+[[permission]]
+identifier = "deny-content-save-blocks"
+description = "Denies the content_save_blocks command without any pre-configured scope."
+commands.deny = ["content_save_blocks"]

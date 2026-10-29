@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-location-list"
+description = "Enables the location_list command without any pre-configured scope."
+commands.allow = ["location_list"]
+
+[[permission]]
+identifier = "deny-location-list"
+description = "Denies the location_list command without any pre-configured scope."
+commands.deny = ["location_list"]

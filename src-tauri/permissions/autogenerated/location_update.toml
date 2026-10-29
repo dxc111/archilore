@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-location-update"
+description = "Enables the location_update command without any pre-configured scope."
+commands.allow = ["location_update"]
+
+[[permission]]
+identifier = "deny-location-update"
+description = "Denies the location_update command without any pre-configured scope."
+commands.deny = ["location_update"]

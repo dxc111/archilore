@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-byok-get-default-model"
+description = "Enables the byok_get_default_model command without any pre-configured scope."
+commands.allow = ["byok_get_default_model"]
+
+[[permission]]
+identifier = "deny-byok-get-default-model"
+description = "Denies the byok_get_default_model command without any pre-configured scope."
+commands.deny = ["byok_get_default_model"]

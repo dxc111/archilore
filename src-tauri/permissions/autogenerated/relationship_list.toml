@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-relationship-list"
+description = "Enables the relationship_list command without any pre-configured scope."
+commands.allow = ["relationship_list"]
+
+[[permission]]
+identifier = "deny-relationship-list"
+description = "Denies the relationship_list command without any pre-configured scope."
+commands.deny = ["relationship_list"]

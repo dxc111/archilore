@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-axiom-update"
+description = "Enables the axiom_update command without any pre-configured scope."
+commands.allow = ["axiom_update"]
+
+[[permission]]
+identifier = "deny-axiom-update"
+description = "Denies the axiom_update command without any pre-configured scope."
+commands.deny = ["axiom_update"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-agent-chapter-titles"
+description = "Enables the agent_chapter_titles command without any pre-configured scope."
+commands.allow = ["agent_chapter_titles"]
+
+[[permission]]
+identifier = "deny-agent-chapter-titles"
+description = "Denies the agent_chapter_titles command without any pre-configured scope."
+commands.deny = ["agent_chapter_titles"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-character-delete"
+description = "Enables the character_delete command without any pre-configured scope."
+commands.allow = ["character_delete"]
+
+[[permission]]
+identifier = "deny-character-delete"
+description = "Denies the character_delete command without any pre-configured scope."
+commands.deny = ["character_delete"]

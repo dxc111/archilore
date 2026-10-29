@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-project-clear-trash"
+description = "Enables the project_clear_trash command without any pre-configured scope."
+commands.allow = ["project_clear_trash"]
+
+[[permission]]
+identifier = "deny-project-clear-trash"
+description = "Denies the project_clear_trash command without any pre-configured scope."
+commands.deny = ["project_clear_trash"]

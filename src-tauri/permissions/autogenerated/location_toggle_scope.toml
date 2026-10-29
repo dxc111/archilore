@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-location-toggle-scope"
+description = "Enables the location_toggle_scope command without any pre-configured scope."
+commands.allow = ["location_toggle_scope"]
+
+[[permission]]
+identifier = "deny-location-toggle-scope"
+description = "Denies the location_toggle_scope command without any pre-configured scope."
+commands.deny = ["location_toggle_scope"]

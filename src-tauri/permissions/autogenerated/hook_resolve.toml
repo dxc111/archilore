@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-hook-resolve"
+description = "Enables the hook_resolve command without any pre-configured scope."
+commands.allow = ["hook_resolve"]
+
+[[permission]]
+identifier = "deny-hook-resolve"
+description = "Denies the hook_resolve command without any pre-configured scope."
+commands.deny = ["hook_resolve"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-import-txt-analyze"
+description = "Enables the import_txt_analyze command without any pre-configured scope."
+commands.allow = ["import_txt_analyze"]
+
+[[permission]]
+identifier = "deny-import-txt-analyze"
+description = "Denies the import_txt_analyze command without any pre-configured scope."
+commands.deny = ["import_txt_analyze"]

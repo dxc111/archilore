@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-agent-axiom"
+description = "Enables the agent_axiom command without any pre-configured scope."
+commands.allow = ["agent_axiom"]
+
+[[permission]]
+identifier = "deny-agent-axiom"
+description = "Denies the agent_axiom command without any pre-configured scope."
+commands.deny = ["agent_axiom"]

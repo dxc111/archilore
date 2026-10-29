@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-agent-character"
+description = "Enables the agent_character command without any pre-configured scope."
+commands.allow = ["agent_character"]
+
+[[permission]]
+identifier = "deny-agent-character"
+description = "Denies the agent_character command without any pre-configured scope."
+commands.deny = ["agent_character"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-axiom-list"
+description = "Enables the axiom_list command without any pre-configured scope."
+commands.allow = ["axiom_list"]
+
+[[permission]]
+identifier = "deny-axiom-list"
+description = "Denies the axiom_list command without any pre-configured scope."
+commands.deny = ["axiom_list"]

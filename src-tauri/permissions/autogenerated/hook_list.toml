@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-hook-list"
+description = "Enables the hook_list command without any pre-configured scope."
+commands.allow = ["hook_list"]
+
+[[permission]]
+identifier = "deny-hook-list"
+description = "Denies the hook_list command without any pre-configured scope."
+commands.deny = ["hook_list"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-deai-lint"
+description = "Enables the deai_lint command without any pre-configured scope."
+commands.allow = ["deai_lint"]
+
+[[permission]]
+identifier = "deny-deai-lint"
+description = "Denies the deai_lint command without any pre-configured scope."
+commands.deny = ["deai_lint"]

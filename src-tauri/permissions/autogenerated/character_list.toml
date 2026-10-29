@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-character-list"
+description = "Enables the character_list command without any pre-configured scope."
+commands.allow = ["character_list"]
+
+[[permission]]
+identifier = "deny-character-list"
+description = "Denies the character_list command without any pre-configured scope."
+commands.deny = ["character_list"]

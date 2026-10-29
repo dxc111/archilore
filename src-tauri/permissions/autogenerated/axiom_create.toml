@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-axiom-create"
+description = "Enables the axiom_create command without any pre-configured scope."
+commands.allow = ["axiom_create"]
+
+[[permission]]
+identifier = "deny-axiom-create"
+description = "Denies the axiom_create command without any pre-configured scope."
+commands.deny = ["axiom_create"]

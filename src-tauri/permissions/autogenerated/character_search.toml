@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-character-search"
+description = "Enables the character_search command without any pre-configured scope."
+commands.allow = ["character_search"]
+
+[[permission]]
+identifier = "deny-character-search"
+description = "Denies the character_search command without any pre-configured scope."
+commands.deny = ["character_search"]

@@ -4,6 +4,9 @@ node_modules/
 # Build output
 out/
 dist/
+target/
+src-tauri/target/
+src-tauri/gen/
 
 # IDE
 .vscode/
@@ -31,5 +34,6 @@ test-results/
 *.log
 npm-debug.log*
 
-# Electron
+# Local artifacts
+.tmp/
 release/

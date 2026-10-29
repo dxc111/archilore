@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-byok-get-providers"
+description = "Enables the byok_get_providers command without any pre-configured scope."
+commands.allow = ["byok_get_providers"]
+
+[[permission]]
+identifier = "deny-byok-get-providers"
+description = "Denies the byok_get_providers command without any pre-configured scope."
+commands.deny = ["byok_get_providers"]

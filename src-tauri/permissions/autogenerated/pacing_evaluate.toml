@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pacing-evaluate"
+description = "Enables the pacing_evaluate command without any pre-configured scope."
+commands.allow = ["pacing_evaluate"]
+
+[[permission]]
+identifier = "deny-pacing-evaluate"
+description = "Denies the pacing_evaluate command without any pre-configured scope."
+commands.deny = ["pacing_evaluate"]

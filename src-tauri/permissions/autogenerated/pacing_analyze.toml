@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pacing-analyze"
+description = "Enables the pacing_analyze command without any pre-configured scope."
+commands.allow = ["pacing_analyze"]
+
+[[permission]]
+identifier = "deny-pacing-analyze"
+description = "Denies the pacing_analyze command without any pre-configured scope."
+commands.deny = ["pacing_analyze"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-byok-save-base-url"
+description = "Enables the byok_save_base_url command without any pre-configured scope."
+commands.allow = ["byok_save_base_url"]
+
+[[permission]]
+identifier = "deny-byok-save-base-url"
+description = "Denies the byok_save_base_url command without any pre-configured scope."
+commands.deny = ["byok_save_base_url"]

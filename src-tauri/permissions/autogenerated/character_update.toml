@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-character-update"
+description = "Enables the character_update command without any pre-configured scope."
+commands.allow = ["character_update"]
+
+[[permission]]
+identifier = "deny-character-update"
+description = "Denies the character_update command without any pre-configured scope."
+commands.deny = ["character_update"]
