@@ -8,7 +8,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { eq, asc, and, isNull } from 'drizzle-orm';
 import { getDrizzleDb, schema } from '../storage/database.js';
 import { loadBlocks } from '../storage/block-store.js';
-import { chaptersForExport } from '../../shared/manuscript-rules.js';
+import { proseText } from '../../shared/manuscript-rules.js';
 
 export interface EpubExportOptions {
   projectId: string;
@@ -122,9 +122,12 @@ p {
   let totalWords = 0;
   let chapIndex = 1;
 
-  for (const node of chaptersForExport(nodes)) {
+  for (const node of nodes) {
+    if (node.level !== 'chapter') continue;
     const blocks = loadBlocks(projectId, node.id);
     let bodyHtml = '';
+    let plain = '';
+    let chapterWords = 0;
 
     for (const block of blocks) {
       const rawContent =
@@ -132,14 +135,17 @@ p {
           ? block.content
           : JSON.stringify(block.content);
 
-      // 如果是原生 HTML，保持段落；如果是纯文本，包装为 <p>
+      plain += ` ${proseText(rawContent)}`;
       if (rawContent.includes('<p>') || rawContent.includes('<h1>') || rawContent.includes('<h2>')) {
         bodyHtml += rawContent;
       } else {
         bodyHtml += `<p>${escapeXml(rawContent.replace(/<[^>]+>/g, ''))}</p>`;
       }
-      totalWords += block.wordCount || 0;
+      chapterWords += block.wordCount || 0;
     }
+
+    if (!proseText(plain)) continue;
+    totalWords += chapterWords;
 
     const chapId = `chapter_${chapIndex++}`;
     const chapFileName = `${chapId}.xhtml`;

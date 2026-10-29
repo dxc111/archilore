@@ -15,7 +15,9 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
+import { useOutlineStore } from '../../stores/outline.store';
 import { showToast } from '../../stores/toast.store';
+import type { OutlineNode } from '@shared/types/index.js';
 
 interface ExportModalProps {
   isOpen: boolean;
@@ -24,8 +26,10 @@ interface ExportModalProps {
 
 export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => {
   const { currentProject } = useProjectStore();
+  const roots = useOutlineStore((state) => state.roots);
+  const exportableCount = countChaptersWithProse(roots);
   const [format, setFormat] = useState<'epub' | 'txt'>('epub');
-  const [author, setAuthor] = useState('筑界作者');
+  const [author, setAuthor] = useState(() => readExportAuthor());
   const [isExporting, setIsExporting] = useState(false);
   const [exportResult, setExportResult] = useState<{ path: string; words: number } | null>(null);
 
@@ -59,6 +63,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
         filters,
       })) as string | null;
 
+      rememberExportAuthor(author);
       const res = (await window.api.export.start({
         projectId: currentProject.id,
         format,
@@ -103,7 +108,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
                   <span>出版物与成品导出</span>
                 </h2>
                 <p className="text-[11px] text-zinc-500 mt-0.5">
-                  将【{currentProject.name}】按工业级标准导出为成品文件
+                  将导出 {exportableCount} 章。只含已经写进章节的正文，不含伴写草稿。
                 </p>
               </div>
               <button
@@ -135,7 +140,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
                       <span>EPUB 电子书</span>
                     </div>
                     <div className="text-[10px] text-zinc-400 mt-1 leading-relaxed">
-                      EPUB 3.0 标准、移动端阅读器 & 微信读书兼容
+                      给编辑或自己在阅读器里打开
                     </div>
                   </button>
 
@@ -153,7 +158,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
                       <span>TXT 纯文本</span>
                     </div>
                     <div className="text-[10px] text-zinc-400 mt-1 leading-relaxed">
-                      UTF-8 纯文本、包含目录与世界观法则附录
+                      纯文本，同样不含没有正文的章节
                     </div>
                   </button>
                 </div>
@@ -217,7 +222,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
                 {isExporting ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>正在生成出版物...</span>
+                    <span>正在导出…</span>
                   </>
                 ) : (
                   <>
@@ -233,3 +238,31 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
     </AnimatePresence>
   );
 };
+
+const EXPORT_AUTHOR_KEY = 'archilore_export_author';
+
+function readExportAuthor(): string {
+  try {
+    return localStorage.getItem(EXPORT_AUTHOR_KEY) || '筑界作者';
+  } catch {
+    return '筑界作者';
+  }
+}
+
+function rememberExportAuthor(author: string): void {
+  const name = author.trim() || '筑界作者';
+  try {
+    localStorage.setItem(EXPORT_AUTHOR_KEY, name);
+  } catch {
+    // 记住署名失败时，这次导出仍使用输入框里的名字。
+  }
+}
+
+function countChaptersWithProse(nodes: OutlineNode[]): number {
+  let count = 0;
+  for (const node of nodes) {
+    if (node.level === 'chapter' && node.wordCount > 0) count += 1;
+    count += countChaptersWithProse(node.children || []);
+  }
+  return count;
+}

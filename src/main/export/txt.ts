@@ -6,6 +6,7 @@ import { writeFileSync } from 'fs';
 import { eq, and, asc, isNull } from 'drizzle-orm';
 import { getDrizzleDb, schema } from '../storage/database.js';
 import { loadBlocks } from '../storage/block-store.js';
+import { proseText } from '../../shared/manuscript-rules.js';
 
 export interface TxtExportOptions {
   projectId: string;
@@ -97,23 +98,26 @@ export async function exportToTxt(
     }
 
     const blocks = loadBlocks(projectId, node.id);
+    const chapterLines: string[] = [];
     for (const block of blocks) {
       const rawContent =
         typeof block.content === 'string'
           ? block.content
           : JSON.stringify(block.content);
-
-      // 去除 HTML 标签提取纯文本
-      const cleanText = rawContent
-        .replace(/<[^>]+>/g, '')
-        .replace(/&nbsp;/g, ' ')
-        .trim();
-
+      const cleanText = proseText(rawContent);
       if (cleanText) {
-        lines.push(`  ${cleanText}\n`);
+        chapterLines.push(`  ${cleanText}\n`);
         totalWords += block.wordCount || cleanText.length;
       }
     }
+
+    if (!isVolume && chapterLines.length === 0) {
+      lines.pop();
+      lines.pop();
+      lines.pop();
+      continue;
+    }
+    lines.push(...chapterLines);
   }
 
   lines.push('');
