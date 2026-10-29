@@ -1,6 +1,6 @@
 # Archilore (筑界) — 组件开发、样式、依赖和无障碍规范
 
-> 本文档整合自 `docs/DESIGN_SYSTEM.md` 组件交互规范与 `docs/DEVELOPMENT.md` 编码规范，为前端组件开发提供统一指引。
+> 本文描述当前 React 界面的组件、桌面调用和交互规范。视觉规范见 [DESIGN.md](../DESIGN.md)，开发检查见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 ---
 
@@ -14,7 +14,7 @@
 | **文件扩展名** | 所有含 JSX 的文件使用 `.tsx` |
 | **文件组织** | 一个文件一个组件（紧密关联的小组件可例外） |
 | **Props 类型** | 使用 `interface` 定义 Props 类型 |
-| **默认导出** | 每个组件文件提供命名导出 |
+| **组件导出** | 每个组件文件提供命名导出 |
 
 ```typescript
 // ✅ 推荐写法
@@ -35,11 +35,14 @@ export function OutlineSidebar({ workspaceId, onNodeSelect }: OutlineSidebarProp
 ```
 src/renderer/components/
 ├── agent/          # AI 伴写面板与提议卡
+├── character/      # 人物档案
 ├── common/         # 公共复用组件 (Logo, Tooltip, StatusBar, PanelResizer...)
 ├── editor/         # TipTap 正文编辑器与排版工具
 ├── export/         # 导出功能弹窗
 ├── graph/          # 世界观关系图谱可视化
 ├── hooks/          # 伏笔看板
+├── location/       # 地点档案
+├── naming/         # 起名工坊
 ├── outline/        # 篇卷大纲树
 ├── pacing/         # 剧情节奏曲线
 ├── project/        # 作品管理（新建、导入、回收站）
@@ -55,25 +58,25 @@ src/renderer/components/
 
 ### 2.1 Store 切片一览
 
-| Store 文件 | Hook 名称 | 职责 | 持久化 |
+| Store 文件 | Hook 名称 | 职责 | 数据去向 |
 |:---|:---|:---|:---|
-| `agent.store.ts` | `useAgentStore` | AI 伴写会话状态、流式输出 | ❌ |
-| `de-ai.store.ts` | `useDeAiStore` | 去 AI 味处理状态 | ❌ |
-| `editor.store.ts` | `useEditorStore` | 编辑器内容、光标位置、TipTap 实例 | ❌ |
-| `hook.store.ts` | `useHookStore` | 伏笔状态管理 | ❌ |
-| `outline.store.ts` | `useOutlineStore` | 大纲树节点与选中状态 | ❌ |
-| `pacing.store.ts` | `usePacingStore` | 节奏分析数据 | ❌ |
-| `project.store.ts` | `useProjectStore` | 作品列表与当前作品 | ❌ |
-| `toast.store.ts` | `useToastStore` | 提示通知队列 | ❌ |
-| `ui.store.ts` | `useUIStore` | 主题、排版偏好、面板状态 | 🔄 IPC |
-| `workspace.store.ts` | `useWorkspaceStore` | IP 宇宙列表与切换 | ❌ |
+| `agent.store.ts` | `useAgentStore` | 会话和流式状态 | Rust 作品库保存会话，界面缓存当前分支 |
+| `de-ai.store.ts` | `useDeAiStore` | 润色提议与采纳回调 | 临时状态，采纳后由编辑器保存 |
+| `editor.store.ts` | `useEditorStore` | 正文缓存、待保存队列和字数 | Rust 正文文件；每日目标/字数使用本地偏好 |
+| `hook.store.ts` | `useHookStore` | 伏笔状态 | Rust 作品库 |
+| `outline.store.ts` | `useOutlineStore` | 大纲树与选中状态 | Rust 作品库，选中状态在界面 |
+| `pacing.store.ts` | `usePacingStore` | 节奏分析结果 | 临时状态 |
+| `project.store.ts` | `useProjectStore` | 作品与档案缓存 | Rust 作品库 |
+| `toast.store.ts` | `useToastStore` | 提示通知队列 | 临时状态 |
+| `ui.store.ts` | `useUIStore` | 主题、排版偏好、面板状态 | 本地偏好存储 |
+| `workspace.store.ts` | `useWorkspaceStore` | IP 宇宙列表与切换 | Rust 作品库及选中宇宙的本地偏好 |
 
 ### 2.2 命名规范
 
 - Store 文件：`<domain>.store.ts`
 - Hook 命名：`use<Domain>Store`
 - Action 命名：动词开头，如 `setActiveNode`、`togglePanel`、`loadProjects`
-- 异步数据统一通过 IPC 从主进程获取后写入 Store
+- 异步数据通过 `window.api` 取回后写入 Store
 
 ---
 
@@ -81,30 +84,29 @@ src/renderer/components/
 
 ### 3.1 通道管理
 
-- 所有 IPC 通道名**必须**在 `src/shared/constants.ts` 集中定义
-- 渲染进程仅通过 `window.api.*` 强类型接口调用
-- 主进程 Handler 中必须校验参数类型，返回标准化响应
+- 请求名称集中在 `src/shared/constants.ts` 的 `TAURI_COMMANDS`，事件名称集中在 `DESKTOP_EVENTS`
+- 界面通过 `window.api.*` 调用，类型定义在 `src/renderer/types/desktop.d.ts`
+- Tauri 命令用 Serde 和服务校验参数，失败返回可读错误；监听注册完成后才发送流式请求
 
 ```typescript
 // src/shared/constants.ts
-export const IPC_CHANNELS = {
-  PROJECT_LIST: 'project:list',
-  PROJECT_CREATE: 'project:create',
-  AGENT_STREAM: 'agent:stream',
+export const TAURI_COMMANDS = {
+  PROJECT_LIST: 'project_list',
+  PROJECT_CREATE: 'project_create',
+  CHAT_STREAM: 'chat_stream',
   // ...
 } as const;
+export const DESKTOP_EVENTS = { CHAT_STREAM: 'chat:stream', BEFORE_EXIT: 'app:before-exit' } as const;
 ```
 
 ### 3.2 数据流方向
 
 ```
-渲染进程 (React)
-  ↓ window.api.project.list()
-Preload (contextBridge)
-  ↓ ipcRenderer.invoke(channel, args)
-主进程 (Node.js IPC Handler)
-  ↓ Drizzle ORM 查询
-SQLite 数据库
+界面
+  ↓ window.api
+Tauri 命令
+  ↓ crates/archilore-library 的具名函数
+SQLite
 ```
 
 ---
@@ -222,7 +224,7 @@ SQLite 数据库
 | ❌ 固定宽度面板导致内容截断 | 使用 `PanelResizer` 支持拖拽调整 |
 | ❌ 删除确认远离操作目标 | `ConfirmPopover` 就近弹出确认 |
 | ❌ 使用 `any` 类型 | 使用 `unknown` + 类型守卫 / Zod / TypeBox |
-| ❌ 手写原生 SQL 字符串 | 统一使用 Drizzle ORM 查询构建器 |
+| ❌ 在界面里打开数据库或拼接 SQL | 查询放在 `archilore-library`，参数绑定 |
 | ❌ 主色散布在每个控件上 | 每个视图仅一个 Primary CTA 使用 Iris 蓝 |
 
 ---

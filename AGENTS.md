@@ -10,9 +10,9 @@
 1. [项目愿景与定位](#1-项目愿景与定位)
 2. [不可违背的历史约束清单 (Non-Negotiable Constraints)](#2-不可违背的历史约束清单-non-negotiable-constraints)
 3. [UI/UX 与创作者交互法则 (Refactoring UI)](#3-uiux-与创作者交互法则-refactoring-ui)
-4. [双层空间与三级文风体系](#4-双层空间与三级文风体系)
+4. [双层空间与文风体系](#4-双层空间与文风体系)
 5. [AI Agent 微内核与叙事工具链](#5-ai-agent-微内核与叙事工具链)
-6. [数据持久层与 ORM 规范 (Drizzle ORM)](#6-数据持久层与-orm-规范-drizzle-orm)
+6. [数据持久层](#6-数据持久层)
 7. [技术栈与代码质量守则](#7-技术栈与代码质量守则)
 8. [反模式与历史陷阱黑名单 (Never Do List)](#8-反模式与历史陷阱黑名单-never-do-list)
 9. [目录结构与核心导航地图](#9-目录结构与核心导航地图)
@@ -22,13 +22,13 @@
 
 ## 1. 项目愿景与定位
 
-**Archilore (筑界)** 是一个 **Local-First (本地优先)** 的全模态 IP 创世工坊与长篇叙事创作工作站（基于 Electron + React + TipTap + Node.js 构建）。
+**Archilore (筑界)** 是一个 **Local-First (本地优先)** 的全模态 IP 创世工坊与长篇叙事创作工作站（Tauri 2 + React + TipTap，服务在 Rust）。
 
 - **使命**：为虚拟写作提供沉浸式创作环境，对象是长篇虚构文学、网络小说连载、电影/短剧分镜剧本及世界观架构。不做学术论文、学位论文和期刊投稿。
 - **核心基石**：
-  - **Local-First & BYOK (Bring Your Own Key)**：创作者创作资产 100% 留存在本地，API Key 本地硬件级加密，直连大模型厂商端点，无中间商。
-  - **分层记忆治理 (L0~L3)**：通过绝对公理（L0）、实体图谱（L1）、滚动级联摘要（L2）与工作区在场网络（L3），解决百万字长篇创作中的战力崩溃、人物性格漂移与剧情自相矛盾。
-  - **Pi Agent 叙事微内核**：基于 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 构建，定位为“创作者协同伴写者 (Co-writer) + 设定守门人 (Lorekeeper)”，坚持**创作者终审制 (Human-in-the-Loop)**。
+  - **Local-First & BYOK (Bring Your Own Key)**：稿件文件留存在本地，API Key 使用系统钥匙串保存，模型请求从本机直连所选端点；使用云端模型时，选入请求的正文和设定会发送给厂商。
+  - **分层记忆治理 (L0~L3)**：通过法则（L0）、档案与关系（L1）、滚动摘要（L2）和当前场景（L3），辅助长篇设定核对；不保证模型识别所有冲突，多级摘要级联尚未实现。
+  - **叙事伴写**：基于 Rig 0.45，定位为“创作者协同伴写者 (Co-writer) + 设定守门人 (Lorekeeper)”，坚持**创作者终审制 (Human-in-the-Loop)**。
 
 ---
 
@@ -48,10 +48,10 @@
 2. **聚焦核心动线**：欢迎中心（Welcome Hub）默认仅展示两大最直接的行动点：**[继续上次写作]** 与 **[开启新作品]**。高级设置与模型配置平滑折叠，不喧宾夺主。
 3. **防注意力发散**：主界面避免繁杂控件堆砌，坚持渐进式呈现（Progressive Disclosure），80% 的日常写作时间保持极简通透。
 
-### 2.3 数据库全面统一 ORM
-1. **全面使用 Drizzle ORM (durrize)**：所有数据库增删改查必须统一使用 Drizzle ORM 链式 API，**坚决禁止在业务逻辑中编写原生裸露的 SQL 拼接字符串**。
-2. **未发布期无历史兼容包袱**：创作者明确裁决——*“未正式发布前不需要考虑旧实现等兼容”*。优先追求代码架构的纯粹性、强类型与严密性，不写冗余的打补丁式向后兼容代码，但数据库初始化 `initializeSchema` 须支持平滑增量补齐。
-3. **软删除规范**：核心业务表（`projects`、`outline_nodes`、`workspaces` 等）统一提供 `deleted_at` 字段，支持回收站与安全撤回，业务查询默认增加 `isNull(table.deletedAt)` 过滤。
+### 2.3 作品库只在 Rust
+1. **单一引擎**：作品、大纲、正文索引只经过 `crates/archilore-library` 的具名函数。界面不打开数据库，不把 SQL 发到 WebView。查询使用绑定参数，不拼接未转义的字符串。
+2. **未发布期无历史兼容包袱**：创作者明确裁决——*“未正式发布前不需要考虑旧实现等兼容”*。不恢复 Electron、Drizzle 或 WebView 里的 sql.js。表结构变更写在 `rusqlite_migration` 里，启动时递增 `user_version`。
+3. **软删除规范**：`projects` 与 `outline_nodes` 使用 `deleted_at`。回收站与业务列表默认过滤已删除行。删除分卷时级联其子章节。
 
 ### 2.4 模型与 Provider 治理
 1. **严禁硬编码模型**：模型必须是动态选择列表，支持从各厂商端点远程实时获取与过滤噪点，并支持用户自定义自由输入。
@@ -108,7 +108,7 @@
 ### 4.1 Workspace (IP 宇宙) vs Project (单本作品)
 - **Workspace (IP 宇宙 / 创作集)**：
   - 世界观架构的最高自治单元；
-  - 拥有共享的 **L0 绝对法则 (Axioms)**、**L1 共享人物与势力图谱**、**独立向量记忆库** 以及 **宇宙专属文笔设置**；
+  - 拥有共享的 **L0 绝对法则 (Axioms)**、**L1 共享人物与关系图谱** 以及 **宇宙专属文笔设置**；向量检索尚未实现，见 [TODO.md](TODO.md)；
   - 严格物理与逻辑隔离：不同宇宙之间的公理与文风绝不混淆（例如硬科幻宇宙的“冷峻白描”绝不能污染修真宇宙的“古典空灵”）。
 - **Project (单本作品 / 故事)**：
   - 挂靠于特定 Workspace；
@@ -127,68 +127,41 @@ $$\text{Writing Style} \in \text{Workspace (IP 宇宙)}$$
 ## 5. AI Agent 微内核与叙事工具链
 
 ### 5.1 运行时选型与生命周期
-- 内核库：`@earendil-works/pi-agent-core`（状态机与生命周期）+ `@earendil-works/pi-ai`（统一模型驱动与 TypeBox Schema 校验）。
-- 会话生命周期：`transformContext`（组装）➔ LLM 流式输出（`text_delta`, `thinking_delta`）➔ 工具调用（沙盒执行）➔ Tool Result 剪枝 ➔ 记忆沉淀。
+- 内核库：Rig 0.45。每个命名厂商走自己的客户端；只有自定义端点按 OpenAI 协议。同一套工具循环。
+- 会话生命周期：组装提示 ➔ 流式正文 ➔ 工具调用（Rust 服务）➔ 工具结果剪枝 ➔ 记忆沉淀。
 
 ### 5.2 Attention Sinks 上下文动态装配
 针对长篇创作多轮交互防发散：
-1. **Head Anchor (头部锚点)**：永远锁定第 1 轮创作者核心诉求，防止 5 轮以上交互后出现意图漂移。
+1. **Head Anchor (头部锚点)**：保留第 1 轮创作者核心诉求，为多轮协商提供参照。
 2. **Tail Window (活跃尾部窗)**：保留最近 $K$ 轮（默认 4 条）最新对白，保证当下语境连贯。
-3. **Middle Folding (中间协商折叠)**：将中间轮次的冗长推演压缩为结构化共识备忘要点（Bullet Points），大幅节约 Token。
+3. **Middle Folding (中间协商折叠)**：将中间轮次的冗长推演压缩为紧凑备忘，减少重复上下文。
 
 ### 5.3 Tool Result 动态剪枝 (Pruning)
-- 审计或查询工具返回的大型 JSON 在 2 轮之后丧失原始阅读价值。
-- 引擎自动将 2 轮前的工具结果剪枝替换为高密度单行摘要（如 `[设定审计: 发现 2 处冲突]`），在单次长会话中降低 **70%~90%** 的无效 Token 浪费。
+- 引擎自动将 2 轮前的工具结果剪枝替换为高密度单行摘要（如 `[设定审计: 发现 2 处冲突]`），减少重复材料；具体节省量取决于会话，不声明固定比例。
 
 ### 5.4 专属叙事工具集 (Narrative Tools)
-所有工具必须使用 `@earendil-works/pi-ai` 的 `Type` 强类型定义并在主进程沙盒安全执行：
+叙事工具实现在 `crates/archilore-narrative`，由伴写服务按需构造，共享 `Arc<Library>`：
 - `audit_lore`: 世界观合规性与战力逻辑只读审计；
-- `manage_foreshadowing`: 伏笔编织（埋设 `plant`、暗示 `hint`、回收 `resolve`）；
-- `propose_character`: 触发实体消歧并弹出前端角色提议卡（禁止直接落盘）；
-- `evaluate_pacing`: 动作/对白/心理描写比例及张力雷达图评估；
-- `clean_de_ai`: 白描化、短句提速、剔除套话与翻译腔润色。
+- `propose_character`、`propose_location`: 消歧后返回人物/地点提议卡，未采纳不写入档案；
+- `record_foreshadowing`: 返回伏笔确认卡，未确认不落盘；
+- `get_outline`、`create_outline_node`、`update_outline_node`、`batch_create_chapters`: 查询和管理当前作品的大纲；
+- `delete_outline_node`: 返回删除确认卡，不直接删除。
+
+节奏分析与润色由独立命令调用 Rust 服务，不作为当前伴写工具注册。工具及回合行为见 [AGENT_SYSTEM.md](docs/specs/AGENT_SYSTEM.md)。
 
 ### 5.5 双轨记忆代谢 (Memory Metabolism)
-会话结束或章节定稿后，触发双轨记忆沉淀：
+切换或新建会话时，对旧的非生成中会话提取摘要；章节定稿时提取章节摘要。两者使用双轨记忆沉淀：
 1. **主通道**：LLM 结构化提取剧情推进摘要、关键事件、人物状态变迁、好感度流转与潜伏暗线；
 2. **保底通道**：无网络或 API 异常时，自动回退至规则启发式提取，保证单机本地创作永不中断；
 3. **沉淀回写**：更新 L2 滚动摘要（`rolling_summaries`）与大纲节点摘要（`outline_nodes.ai_summary`）。
 
 ---
 
-## 6. 数据持久层与 ORM 规范 (Drizzle ORM)
+## 6. 数据持久层
 
-### 6.1 Schema 目录与定义
-所有表定义置于 `src/main/storage/schema/` 下：
-- `workspaces.ts`: IP 宇宙实体与配置；
-- `projects.ts`: 作品实体、模板与软删除标记；
-- `outline.ts`: 卷/章树状节点与正文关联；
-- `characters.ts` & `relations.ts`: 人物档案、立绘与网状关系；
-- `axioms.ts` & `knowledge.ts`: L0 绝对公理与 L1 实体图谱；
-- `summaries.ts`: L2 滚动摘要与伏笔追踪；
-- `chat.ts`: DAG 消息树与伴写会话；
-- `settings.ts`: BYOK 凭据元数据与排版偏好。
+作品库在 `crates/archilore-library`。表结构是 `rusqlite_migration` 的迁移序列，打开库时执行。正文块在 `crates/archilore-blocks`，路径由作品库解析。API Key 在系统钥匙串（`crates/archilore-secrets`），不进 SQLite。
 
-### 6.2 编写规范
-```typescript
-// 推荐规范：一律使用 drizzle-orm 强类型查询构建器
-import { eq, and, isNull } from 'drizzle-orm';
-import { projects } from './schema/projects';
-
-// ✅ 正确：类型安全，防注入，统一软删除过滤
-const activeProjects = await db
-  .select()
-  .from(projects)
-  .where(and(eq(projects.workspaceId, currentWorkspaceId), isNull(projects.deletedAt)));
-
-// ❌ 严禁：手写原生 SQL 拼接
-// db.prepare(`SELECT * FROM projects WHERE workspace_id = '${currentWorkspaceId}'`).all();
-```
-
-### 6.3 数据库平滑升级与自动化迁移
-在 `src/main/storage/database.ts` 的 `initializeSchema(sqliteDb)` 中：
-- 新增表必须通过 `schema` 文件声明；
-- 对历史版本可能缺失的列（如 `deleted_at`、`settings`、`workspace_id`）与新索引，采用 `PRAGMA table_info` 探测并在启动时无感增量补齐，绝不允许因字段缺失导致应用启动崩溃。
+新增表或列时追加一条迁移，不要在界面或命令层另开数据库。查询放在库 crate 的具名函数里，参数用绑定。界面只调用 Tauri 命令。
 
 ---
 
@@ -198,8 +171,10 @@ const activeProjects = await db
 - **包管理器**：必须使用 **`pnpm`**（严禁使用 npm 或 yarn）；
 - **Node.js**：`>= 20.0.0`；
 - **前端核心**：React 19, TipTap (ProseMirror), Tailwind CSS, Zustand, Lucide React；
-- **桌面核心**：Electron 31+, Vite (electron-vite), better-sqlite3, Drizzle ORM；
-- **AI 内核**：`@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`。
+- **桌面入口**：Tauri 2。`pnpm dev` 启动桌面；`pnpm build` 只构建前端；安装包是 `pnpm build:tauri`。
+- **桌面服务**：`src-tauri/` + `crates/archilore-{library,blocks,secrets,models,narrative,agent}`。禁止恢复 Electron、Node sidecar、WebView + sql.js。编译需要 rustc 1.97 或更新。
+- **手机**：iOS / Android 另开里程碑，不放进日常 `pnpm dev`。
+- **伴写内核**：Rig 0.45。每个命名厂商用自己的客户端（OpenAI、DeepSeek、Groq、Ollama、智谱、OpenRouter、Anthropic、Gemini）。只有「自定义端点」按 OpenAI 协议。这些客户端共用角色提议工具。
 
 ### 7.2 TypeScript 严格零容忍
 - `strict: true`，编译无任何 warning；
@@ -208,8 +183,8 @@ const activeProjects = await db
 - 所有 IPC 通信必须双向类型化，通道名在 `src/shared/constants.ts` 集中定义。
 
 ### 7.3 单元测试规范 (Vitest)
-- 单元测试置于 `tests/unit/*.test.ts`；
-- **架构隔离注意**：由于 Apple Silicon (arm64) 与部分 x86_64 Node.js 运行时混合环境下，C++ 原生模块（`better-sqlite3.node`）可能产生架构不兼容报错。单元测试中推荐对 SQLite 状态机提供轻量纯内存 Map 模拟（如 `chat-governance.test.ts`），或在需要真实运行原生测试时执行 `pnpm rebuild better-sqlite3`。
+- 界面与共享类型的单元测试置于 `tests/unit/*.test.ts`。
+- 作品库、伴写和叙事工具的行为测试放在对应 crate 的 `cargo test`。
 
 ---
 
@@ -225,7 +200,7 @@ const activeProjects = await db
 | ❌ 大纲与正文使用假数据 (Mock) 占位 | 误导创作者，数据无法持久化 | 所有视图严格连通 Zustand Store 与真实的 IPC 数据持久层 |
 | ❌ API Key 密钥输入框无测试按钮直接保存 | 创作者不知道 Key 是否填写正确或额度耗尽 | 必须配备 `[测试连接]` 按钮，返回真实厂商的测通状态 |
 | ❌ AI Agent 在推演时直接将构思角色写进数据库 | 产生大量由于模型幻觉或代称误解带来的垃圾实体 | 实行 Proposal 提议卡模式，创作者手动点击确认才入库 |
-| ❌ 频繁在代码中手写 `db.prepare("SELECT ...")` | 代码风格割裂，失去类型保护，字段更名时极易发生隐式崩溃 | 全面迁移并统一为 Drizzle ORM 查询语法 |
+| ❌ 在界面或 WebView 里打开 SQLite、拼接 SQL | 第二套数据库，和作品库分叉 | 查询只放在 `archilore-library` 的具名函数里，参数绑定 |
 | ❌ 文风设置搞多层嵌套继承导致设置繁琐易混淆 | 创作者面对全局/宇宙/作品多级覆盖与词库并集心智负担极大 | 彻底收敛为分宇宙独立设置，一屏直观配置 |
 
 ---
@@ -240,43 +215,32 @@ archilore/
 ├── docs/                                  # 架构与设计权威文档
 │   ├── PROJECT-SPEC.md                   # 项目定位、产品目标和功能范围
 │   ├── ARCHITECTURE.md                    # 系统上下文、进程拓扑与 C4 架构
+│   ├── MIGRATION.md                       # 桌面迁移契约对照
+│   ├── MIGRATION-ACCEPTANCE.md            # 原生与自动化验收结果、待验边界
 │   ├── COMPONENT-GUIDELINES.md            # 组件开发、样式、依赖和无障碍规范
 │   ├── PAGE-STRUCTURE.md                  # 页面和组件详情页结构说明
-│   ├── DEVELOPMENT.md                     # 项目开发和组件发布流程
+│   ├── DEVELOPMENT.md                     # 开发环境、检查与隔离验收
 │   ├── REGISTRY.md                        # 构建、校验和分发说明
 │   ├── DEPLOYMENT.md                      # 项目构建与部署说明
-│   ├── specs/                             # 深度技术子规范
-│   │   ├── AGENT_SYSTEM.md               # Pi Agent 微内核、Attention Sinks 与会话治理
-│   │   ├── CONTEXT_WINDOW_GOVERNANCE.md  # 上下文窗口不足治理与自愈降级
-│   │   ├── MEMORY_SYSTEM.md              # L0~L3 分层记忆治理体系
-│   │   └── SECURITY.md                   # BYOK 与 E2EE 安全架构
-│   └── archive/                           # 历史评估报告归档
-│       ├── BRAND_STRATEGY.md             # 品牌战略全景规划 (已提取至 PROJECT-SPEC.md)
-│       ├── Text_And_Style_Settings_Evaluation.md # 文本排版与文风设置评估
-│       └── Workspace_Architecture_Evaluation.md  # 多宇宙架构评估
+│   └── specs/                             # 当前实现说明
+│       ├── AGENT_SYSTEM.md               # Rig 回合、工具与会话治理
+│       ├── CONTEXT_WINDOW_GOVERNANCE.md  # 预算、折叠与超限重试
+│       ├── MEMORY_SYSTEM.md              # 记忆来源、摘要与写回边界
+│       └── SECURITY.md                   # 密钥、请求数据与权限边界
+├── src-tauri/                             # Tauri 壳：窗口与具名命令，启动时不打开库
+├── crates/                                # library, blocks, secrets, models, narrative, agent
 ├── src/
-│   ├── main/                              # Electron 主进程 (Node.js)
-│   │   ├── agent/                         # Pi Agent 微内核、工具链与模型驱动
-│   │   │   ├── tools/                     # 叙事工具集 (audit, pacing, de-ai, etc.)
-│   │   │   ├── memory/                    # 记忆组装与双轨代谢
-│   │   │   ├── llm-client.ts              # 统一模型调用与连接测试
-│   │   │   └── pi-agent.ts                # Agent 运行时入口
-│   │   ├── storage/                       # 本地数据持久化
-│   │   │   ├── schema/                    # Drizzle ORM 表结构与关系定义
-│   │   │   ├── database.ts                # 数据库初始化、增量迁移与 Drizzle 实例
-│   │   │   └── vault.ts                   # 物理本地保管库 (Vault) 管理
-│   │   ├── security/                      # safeStorage 密钥加密与 E2EE
-│   │   └── ipc/                           # 类型安全 IPC 路由与分发网关
-│   ├── renderer/                          # Electron 渲染进程 (React 19)
+│   ├── renderer/                          # React 19 界面，经 Tauri adapter 调命令
 │   │   ├── components/                    # 创作者界面组件
 │   │   │   ├── editor/                    # TipTap 正文编辑、排版与去 AI 味
 │   │   │   ├── outline/                   # 篇卷大纲树与伏笔标记
 │   │   │   ├── agent/                     # 伴写面板、DAG 分支树与角色提议卡
 │   │   │   ├── workspace/                 # IP 宇宙切换与创作集管理
 │   │   │   └── settings/                  # 综合设置中心 (模型、排版、文风)
+│   │   ├── platform/                      # window.api 的 Tauri 实现
+│   │   ├── types/desktop.d.ts             # WindowApi 桌面接口
 │   │   └── stores/                        # Zustand 状态切片
-│   ├── preload/                           # contextBridge 安全白名单桥接
-│   └── shared/                            # 主/渲染进程共享类型与常量
+│   └── shared/                            # 界面与命令共用的类型与常量
 └── tests/                                 # 单元测试与质量验证套件
 ```
 
@@ -287,14 +251,18 @@ archilore/
 在任何代码修改或功能提交前，**必须且至少执行以下质量验证**，且必须 100% 成功：
 
 ```bash
-# 1. 严格类型检查 (Node 主进程端与 Web 渲染进程端双向零错误)
+# 1. TypeScript（共享类型与界面）
 pnpm run typecheck
 
-# 2. 单元测试套件全量通过
+# 2. 界面单元测试
 pnpm test
 
-# 3. 生产环境构建校验 (确保打包无丢失依赖或语法异常)
+# 3. 前端生产构建
 pnpm run build
+
+# 4. 改过 Rust 时，再跑对应 crate
+cargo check -p archilore
+cargo test -p <touched-crate>
 ```
 
 ---

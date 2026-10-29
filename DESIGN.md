@@ -1,6 +1,6 @@
 # Archilore (筑界) — 设计规范总纲 (Design Specification)
 
-> 整合自 `docs/DESIGN_SYSTEM.md` 与 `docs/BRAND_STRATEGY.md` 品牌视觉章节。
+> 当前视觉与交互规范。组件实现约束见 [COMPONENT-GUIDELINES.md](docs/COMPONENT-GUIDELINES.md)，产品范围见 [PROJECT-SPEC.md](docs/PROJECT-SPEC.md)。
 
 ---
 
