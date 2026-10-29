@@ -22,6 +22,7 @@ import {
   BookOpen,
 } from 'lucide-react';
 import { usePacingStore } from '../../stores/pacing.store';
+import { useDialog } from '../common/useDialog';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import type {
@@ -125,16 +126,28 @@ export const PacingCurveModal: React.FC = () => {
     return `${linePath} L ${lastX} ${bottomY} L ${firstX} ${bottomY} Z`;
   }, [metrics]);
 
+  const closePacing = () => setIsPacingModalOpen(false);
+  const dialogRef = useDialog(isPacingModalOpen, closePacing);
+
   if (!isPacingModalOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 select-none">
+    <div
+      onClick={closePacing}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 select-none"
+    >
       <motion.div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pacing-dialog-title"
+        tabIndex={-1}
         initial={{ opacity: 0, scale: 0.96, y: 15 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 15 }}
         transition={{ duration: 0.2 }}
-        className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl shadow-2xl w-full max-w-5xl h-[88vh] flex flex-col overflow-hidden"
+        onClick={(event) => event.stopPropagation()}
+        className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl w-full max-w-5xl h-[88vh] flex flex-col overflow-hidden overscroll-contain outline-none"
       >
         {/* 顶部标题栏 */}
         <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between bg-gray-50/50 dark:bg-gray-800/40">
@@ -144,8 +157,8 @@ export const PacingCurveModal: React.FC = () => {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-gray-900 dark:text-gray-100">
-                  情节心流与节奏评估
+                <h2 id="pacing-dialog-title" className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                  情节节奏
                 </h2>
                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 font-semibold border border-amber-200 dark:border-amber-800">
                   心流曲线
@@ -164,11 +177,13 @@ export const PacingCurveModal: React.FC = () => {
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-xs font-medium text-gray-700 dark:text-gray-300 transition shadow-xs disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isAnalyzing ? 'animate-spin text-amber-500' : ''}`} />
-              <span>{isAnalyzing ? '分析中...' : '重新评估全书'}</span>
+              <span>{isAnalyzing ? '分析中…' : '重新评估全书'}</span>
             </button>
             <button
-              onClick={() => setIsPacingModalOpen(false)}
-              className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+              type="button"
+              aria-label="关闭"
+              onClick={closePacing}
+              className="p-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>

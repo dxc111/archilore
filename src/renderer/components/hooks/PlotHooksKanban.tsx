@@ -29,6 +29,7 @@ import { usePacingStore } from '../../stores/pacing.store';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { ConfirmPopover } from '../common/ConfirmPopover';
+import { useDialog } from '../common/useDialog';
 import type {
   PlotHook,
   HookCategory,
@@ -105,6 +106,23 @@ export const PlotHooksKanban: React.FC = () => {
 
   const [resolveNotes, setResolveNotes] = useState('');
   const [resolveNodeId, setResolveNodeId] = useState('');
+
+  const closeTopLayer = () => {
+    if (isCreateModalOpen) {
+      setIsCreateModalOpen(false);
+      return;
+    }
+    if (isBreadcrumbModalOpen) {
+      setIsBreadcrumbModalOpen(false);
+      return;
+    }
+    if (isResolveModalOpen) {
+      setIsResolveModalOpen(false);
+      return;
+    }
+    setIsKanbanOpen(false);
+  };
+  const dialogRef = useDialog(isKanbanOpen, closeTopLayer);
 
   if (!isKanbanOpen) return null;
 
@@ -184,17 +202,26 @@ export const PlotHooksKanban: React.FC = () => {
   return (
     <AnimatePresence>
       <motion.div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="hooks-dialog-title"
+        tabIndex={-1}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 text-xs"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setIsKanbanOpen(false);
+        }}
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 text-xs overscroll-contain outline-none"
       >
         <motion.div
           initial={{ opacity: 0, scale: 0.96, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.96, y: 12 }}
           transition={{ type: 'spring', duration: 0.24, bounce: 0.12 }}
-          className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-6xl h-[90vh] flex flex-col overflow-hidden"
+          onClick={(event) => event.stopPropagation()}
+          className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl w-full max-w-6xl h-[90vh] flex flex-col overflow-hidden"
         >
           {/* 顶栏控制条 */}
           <div className="p-4 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center shrink-0 bg-gray-50/50 dark:bg-gray-800/30">
@@ -203,8 +230,8 @@ export const PlotHooksKanban: React.FC = () => {
                 <Anchor className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-sm font-bold flex items-center gap-2">
-                  <span>伏笔暗线与埋坑填坑看板</span>
+                <h2 id="hooks-dialog-title" className="text-sm font-semibold flex items-center gap-2">
+                  <span>伏笔</span>
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 font-medium">
                     伏笔暗线跟踪
                   </span>
@@ -262,8 +289,10 @@ export const PlotHooksKanban: React.FC = () => {
               </button>
 
               <button
+                type="button"
+                aria-label="关闭"
                 onClick={() => setIsKanbanOpen(false)}
-                className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-lg hover:bg-gray-200/60 dark:hover:bg-gray-800 transition"
+                className="p-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -416,11 +445,20 @@ export const PlotHooksKanban: React.FC = () => {
 
         {/* 弹窗 1：埋下新伏笔 */}
         {isCreateModalOpen && (
-          <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/50 p-4">
-            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 w-full max-w-md shadow-2xl">
-              <h3 className="text-sm font-bold flex items-center gap-2 mb-3">
+          <div
+            className="fixed inset-0 z-60 flex items-center justify-center bg-black/50 p-4"
+            onClick={() => setIsCreateModalOpen(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="埋下伏笔"
+              onClick={(event) => event.stopPropagation()}
+              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 w-full max-w-md shadow-2xl"
+            >
+              <h3 className="text-sm font-semibold flex items-center gap-2 mb-3">
                 <Anchor className="w-4 h-4 text-amber-500" />
-                <span>埋下一处剧情伏笔 / 暗线坑位</span>
+                <span>埋下一处伏笔</span>
               </h3>
 
               <form onSubmit={handleCreateSubmit} className="space-y-3 text-xs">
@@ -533,11 +571,20 @@ export const PlotHooksKanban: React.FC = () => {
 
         {/* 弹窗 2：投喂线索 (Add Breadcrumb) */}
         {isBreadcrumbModalOpen && activeHookForAction && (
-          <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/50 p-4">
-            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 w-full max-w-md shadow-2xl">
-              <h3 className="text-sm font-bold flex items-center gap-2 mb-2">
+          <div
+            className="fixed inset-0 z-60 flex items-center justify-center bg-black/50 p-4"
+            onClick={() => setIsBreadcrumbModalOpen(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="追加线索"
+              onClick={(event) => event.stopPropagation()}
+              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 w-full max-w-md shadow-2xl"
+            >
+              <h3 className="text-sm font-semibold flex items-center gap-2 mb-2">
                 <Link className="w-4 h-4 text-blue-500" />
-                <span>追加线索佐证 (投喂递进)</span>
+                <span>追加线索</span>
               </h3>
               <p className="text-[11px] text-gray-500 mb-3">
                 为【{activeHookForAction.title}】登记一次情节推进，刷新沉睡计时，维持读者期待感。
@@ -593,11 +640,20 @@ export const PlotHooksKanban: React.FC = () => {
 
         {/* 弹窗 3：填坑收束 (Resolve Hook) */}
         {isResolveModalOpen && activeHookForAction && (
-          <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/50 p-4">
-            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 w-full max-w-md shadow-2xl">
-              <h3 className="text-sm font-bold flex items-center gap-2 mb-2 text-emerald-600 dark:text-emerald-400">
+          <div
+            className="fixed inset-0 z-60 flex items-center justify-center bg-black/50 p-4"
+            onClick={() => setIsResolveModalOpen(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="收束伏笔"
+              onClick={(event) => event.stopPropagation()}
+              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 w-full max-w-md shadow-2xl"
+            >
+              <h3 className="text-sm font-semibold flex items-center gap-2 mb-2 text-emerald-600 dark:text-emerald-400">
                 <CheckCircle2 className="w-4 h-4" />
-                <span>收束并完满填坑 (Payoff Settlement)</span>
+                <span>收束这处伏笔</span>
               </h3>
               <p className="text-[11px] text-gray-500 mb-3">
                 兑现【{activeHookForAction.title}】的伏笔契约，给读者以超预期的认知或战力爽感爆发。

@@ -6,7 +6,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  Key,
   Lock,
   Check,
   X,
@@ -45,6 +44,7 @@ import {
   type EditorMaxWidth,
 } from '../../stores/ui.store';
 import { showToast } from '../../stores/toast.store';
+import { useDialog } from '../common/useDialog';
 import {
   getModelsForProvider,
   getDefaultModelForProvider,
@@ -179,18 +179,8 @@ export const SettingsModal: React.FC = () => {
     toggleFocusMode,
   } = useUIStore();
 
-  // 快捷键 Escape 监听
-  useEffect(() => {
-    if (!isSettingsOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setIsSettingsOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isSettingsOpen, setIsSettingsOpen]);
+  const closeSettings = () => setIsSettingsOpen(false);
+  const dialogRef = useDialog(isSettingsOpen, closeSettings);
 
   const loadModelsForProvider = async (p: string) => {
     try {
@@ -352,39 +342,47 @@ export const SettingsModal: React.FC = () => {
       {isSettingsOpen && (
         <div
           onClick={(e) => {
-            if (e.target === e.currentTarget) setIsSettingsOpen(false);
+            if (e.target === e.currentTarget) closeSettings();
           }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 select-none"
         >
           <motion.div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="settings-dialog-title"
+            tabIndex={-1}
             initial={{ opacity: 0, scale: 0.96, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
             transition={{ type: 'spring', duration: 0.22, bounce: 0.15 }}
-            className="bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col h-[650px]"
+            onClick={(event) => event.stopPropagation()}
+            className="bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col h-[650px] overscroll-contain outline-none"
           >
             {/* 顶栏与 Tab 切换器 */}
-            <div className="px-6 py-3.5 border-b border-zinc-100 dark:border-zinc-800 flex justify-between items-center shrink-0 bg-zinc-50/50 dark:bg-zinc-800/30">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 shadow-xs">
-                  {activeTab === 'models' && <Key className="w-4 h-4" />}
-                  {activeTab === 'typography' && <Type className="w-4 h-4" />}
-                </div>
-                <div>
-                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-                    {activeTab === 'models' && <span>模型与 API 密钥设置</span>}
-                    {activeTab === 'typography' && <span>文本排版与阅读偏好</span>}
+            <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 shrink-0 bg-zinc-50 dark:bg-zinc-900">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <h2 id="settings-dialog-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                    {activeTab === 'models' ? '模型与密钥' : '排版与阅读'}
                   </h2>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    {activeTab === 'models' &&
-                      '稿件文件在本机。使用云端模型时，这次发送的正文和设定会离开电脑；只有本地模型不离开这台电脑。密钥保存在系统钥匙串里。'}
-                    {activeTab === 'typography' && '定制字号、行距、中文字体与护眼纸张底色'}
+                  <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                    {activeTab === 'models'
+                      ? '稿件文件在本机。使用云端模型时，这次发送的正文和设定会离开电脑；只有本地模型不离开这台电脑。密钥保存在系统钥匙串里。'
+                      : '调整字号、行距、中文字体和纸张底色。'}
                   </p>
                 </div>
+                <button
+                  type="button"
+                  aria-label="关闭"
+                  onClick={closeSettings}
+                  className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1.5 rounded-xl transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
 
-              {/* 中间 Tab 切换胶囊 */}
-              <div className="flex items-center gap-1 bg-zinc-200/70 dark:bg-zinc-800 p-1 rounded-xl">
+              <div className="mt-3 inline-flex items-center gap-1 bg-zinc-200/70 dark:bg-zinc-800 p-1 rounded-xl">
                 <button
                   type="button"
                   onClick={() => setActiveTab('models')}
@@ -410,13 +408,6 @@ export const SettingsModal: React.FC = () => {
                   <span>排版与阅读</span>
                 </button>
               </div>
-
-              <button
-                onClick={() => setIsSettingsOpen(false)}
-                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1.5 rounded-xl transition hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
             </div>
 
             {/* ================================================================
@@ -524,8 +515,8 @@ export const SettingsModal: React.FC = () => {
 
                     {/* API Key 输入框 */}
                     <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 flex items-center justify-between">
-                        <span>API 访问凭据 (Key)</span>
+                      <label htmlFor="provider-api-key" className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 flex items-center justify-between">
+                        <span>密钥</span>
                         {providers.find((item) => item.provider === selectedProvider)?.hasKey && (
                           <span className="text-[10px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                             <CheckCircle2 className="w-3 h-3" /> 系统钥匙串已保存
@@ -534,18 +525,23 @@ export const SettingsModal: React.FC = () => {
                       </label>
                       <div className="relative">
                         <input
+                          id="provider-api-key"
+                          name="provider-api-key"
                           type={showKeyPassword ? 'text' : 'password'}
                           value={inputKey}
                           onChange={(e) => setInputKey(e.target.value)}
+                          autoComplete="off"
+                          spellCheck={false}
                           placeholder={
                             providers.find((item) => item.provider === selectedProvider)?.hasKey
-                              ? '•••••••••••••••••••••••• (已配置，填写将覆盖)'
-                              : 'sk-...'
+                              ? '已保存，填写后覆盖'
+                              : 'sk-…'
                           }
                           className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-2xl outline-none focus:ring-2 focus:ring-[#5671CB] text-xs font-mono pr-10"
                         />
                         <button
                           type="button"
+                          aria-label={showKeyPassword ? '隐藏密钥' : '显示密钥'}
                           onClick={() => setShowKeyPassword(!showKeyPassword)}
                           className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
                         >
@@ -558,7 +554,7 @@ export const SettingsModal: React.FC = () => {
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
                         <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                          默认使用模型 (Model ID)
+                          默认模型
                         </label>
                         <div className="flex items-center gap-2 text-xs">
                           <button
@@ -612,7 +608,7 @@ export const SettingsModal: React.FC = () => {
                         className="flex items-center gap-1 text-xs font-semibold text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
                       >
                         <ChevronRight className={`w-3.5 h-3.5 transition-transform ${isAdvancedExpanded ? 'rotate-90' : ''}`} />
-                        <span>高级网络端点 (Base URL)</span>
+                        <span>接口地址</span>
                       </button>
 
                       {isAdvancedExpanded && (

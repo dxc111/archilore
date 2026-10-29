@@ -20,6 +20,7 @@ import { useOutlineStore } from '../../stores/outline.store';
 import { useProjectStore } from '../../stores/project.store';
 import { useAgentStore } from '../../stores/agent.store';
 import { showToast } from '../../stores/toast.store';
+import { useDialog } from '../common/useDialog';
 import type { ChapterTitleCandidate } from '@shared/types/index.js';
 
 interface ChapterTitleModalProps {
@@ -41,6 +42,7 @@ export const ChapterTitleModal: React.FC<ChapterTitleModalProps> = ({
   volumeTitle,
   onApplyTitle,
 }) => {
+  const dialogRef = useDialog(isOpen, onClose);
   const { updateNode } = useOutlineStore();
   const { currentProject } = useProjectStore();
   const { activeProvider, activeModelId } = useAgentStore();
@@ -112,13 +114,22 @@ export const ChapterTitleModal: React.FC<ChapterTitleModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-150">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-150"
+    >
       <motion.div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="chapter-title-dialog"
+        tabIndex={-1}
         initial={{ opacity: 0, scale: 0.96, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 10 }}
         transition={{ duration: 0.15 }}
-        className="w-full max-w-lg bg-white dark:bg-[#18181B] rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 flex flex-col overflow-hidden text-xs select-none"
+        onClick={(event) => event.stopPropagation()}
+        className="w-full max-w-lg bg-white dark:bg-[#18181B] rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 flex flex-col overflow-hidden text-xs select-none overscroll-contain outline-none"
       >
         {/* 顶部标题栏 */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40">
@@ -127,8 +138,8 @@ export const ChapterTitleModal: React.FC<ChapterTitleModalProps> = ({
               <Sparkles className="w-3.5 h-3.5" />
             </div>
             <div>
-              <h3 className="font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-                <span>章节起名助手与标题编辑</span>
+              <h3 id="chapter-title-dialog" className="font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                <span>章节标题</span>
               </h3>
               <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
                 基于正文高潮、转折与伏笔，多风格提炼吸睛章节名
@@ -136,8 +147,10 @@ export const ChapterTitleModal: React.FC<ChapterTitleModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
+            aria-label="关闭"
             onClick={onClose}
-            className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition"
+            className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -146,12 +159,14 @@ export const ChapterTitleModal: React.FC<ChapterTitleModalProps> = ({
         {/* 当前编辑与输入框 */}
         <div className="p-5 space-y-4">
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-              章节标题
+            <label htmlFor="chapter-title-input" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              这一章叫什么
             </label>
             <div className="relative">
               <Heading2 className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
               <input
+                id="chapter-title-input"
+                name="chapter-title"
                 type="text"
                 value={titleInput}
                 onChange={(e) => setTitleInput(e.target.value)}

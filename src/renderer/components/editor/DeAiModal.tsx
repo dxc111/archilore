@@ -25,6 +25,7 @@ import { useProjectStore } from '../../stores/project.store';
 import { useWorkspaceStore } from '../../stores/workspace.store';
 import type { DeAiPolishStyle } from '@shared/types/index.js';
 import { bookPov, povMismatchNote } from '@shared/manuscript-rules';
+import { useDialog } from '../common/useDialog';
 
 const STYLE_OPTIONS: Array<{
   id: DeAiPolishStyle;
@@ -82,6 +83,7 @@ export const DeAiModal: React.FC = () => {
   );
   const povNote = rewriteResult ? povMismatchNote(rewriteResult.polishedText, pov) : null;
   const [copied, setCopied] = useState(false);
+  const dialogRef = useDialog(isModalOpen, closeModal);
 
   // 打开弹窗后自动触发一次快速润色
   useEffect(() => {
@@ -101,27 +103,36 @@ export const DeAiModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 select-none">
+    <div
+      onClick={closeModal}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 select-none"
+    >
       <motion.div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="deai-dialog-title"
+        tabIndex={-1}
         initial={{ opacity: 0, scale: 0.96, y: 15 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 15 }}
         transition={{ duration: 0.2 }}
-        className="bg-white dark:bg-[#141517] border border-zinc-200 dark:border-[#3F3F3F] rounded-3xl shadow-2xl w-full max-w-4xl h-[86vh] flex flex-col overflow-hidden"
+        onClick={(event) => event.stopPropagation()}
+        className="bg-white dark:bg-[#141517] border border-zinc-200 dark:border-[#3F3F3F] rounded-3xl shadow-2xl w-full max-w-4xl h-[86vh] flex flex-col overflow-hidden overscroll-contain outline-none"
       >
         {/* 顶部标题栏 */}
         <div className="px-6 py-4 border-b border-zinc-200/80 dark:border-[#3F3F3F] flex items-center justify-between bg-zinc-50/50 dark:bg-[#0A0B0B]/60">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-[#5671CB] text-white shadow-[0_0_12px_rgba(86,113,203,0.35)]">
+            <div className="p-2 rounded-xl bg-[#5671CB] text-white">
               <Eraser className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+                <h2 id="deai-dialog-title" className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
                   文字润色 · 去除套话与动作白描
                 </h2>
                 <span className="text-[11px] px-2 py-0.5 rounded-full badge-subtle font-medium">
-                  去AI味
+                  去套话
                 </span>
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -131,8 +142,10 @@ export const DeAiModal: React.FC = () => {
           </div>
 
           <button
+            type="button"
+            aria-label="关闭"
             onClick={closeModal}
-            className="p-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-xl hover:bg-zinc-100 dark:hover:bg-[#1c1d21] transition cursor-pointer"
+            className="p-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-xl hover:bg-zinc-100 dark:hover:bg-[#1c1d21] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>

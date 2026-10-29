@@ -40,6 +40,7 @@ import { useLocationStore } from '../../stores/location.store';
 import { useUIStore } from '../../stores/ui.store';
 import { useEditorStore } from '../../stores/editor.store';
 import { showToast } from '../../stores/toast.store';
+import { useDialog } from '../common/useDialog';
 import type { Character, Axiom, Location } from '@shared/types/index.js';
 
 // 自定义人物节点组件
@@ -295,18 +296,8 @@ export const WorldGraphModal: React.FC = () => {
     };
   }, [isGraphModalOpen, currentProject?.id]);
 
-  // Escape 键快速关闭
-  useEffect(() => {
-    if (!isGraphModalOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setIsGraphModalOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isGraphModalOpen, setIsGraphModalOpen]);
+  const closeGraph = () => setIsGraphModalOpen(false);
+  const dialogRef = useDialog(isGraphModalOpen, closeGraph);
 
   const handleCiteCharacter = (name: string) => {
     insertTextToEditor(` @${name} `);
@@ -521,14 +512,21 @@ export const WorldGraphModal: React.FC = () => {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          onClick={closeGraph}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-6 select-none"
         >
           <motion.div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="graph-dialog-title"
+            tabIndex={-1}
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
             transition={{ type: 'spring', duration: 0.25, bounce: 0.1 }}
-            className="w-full h-full bg-zinc-50 dark:bg-[#121214] rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col overflow-hidden relative"
+            onClick={(event) => event.stopPropagation()}
+            className="w-full h-full bg-zinc-50 dark:bg-[#121214] rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col overflow-hidden relative overscroll-contain outline-none"
           >
             {/* 顶栏控制条 */}
             <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-[#18181B]/80 backdrop-blur-md flex justify-between items-center z-10 shrink-0">
@@ -537,8 +535,8 @@ export const WorldGraphModal: React.FC = () => {
                   <Network className="w-4 h-4" />
                 </div>
                 <div>
-                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-                    <span>世界观与人物势力关系图谱</span>
+                  <h2 id="graph-dialog-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                    <span>人物与故事</span>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-300 font-mono">
                       人物与势力图谱
                     </span>
@@ -573,9 +571,11 @@ export const WorldGraphModal: React.FC = () => {
                   <span>滚轮缩放画布</span>
                 </div>
                 <button
-                  onClick={() => setIsGraphModalOpen(false)}
-                  className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-                  title="关闭 (Esc)"
+                  type="button"
+                  aria-label="关闭"
+                  onClick={closeGraph}
+                  className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  title="关闭"
                 >
                   <X className="w-5 h-5" />
                 </button>
