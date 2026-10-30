@@ -136,8 +136,8 @@ const OUTLINE_INSPIRATION_CHIPS = [
 const TABS = [
   { id: 'chat', label: '助手', icon: Bot },
   { id: 'axioms', label: '设定', icon: ScrollText },
-  { id: 'characters', label: '角色', icon: Users },
-  { id: 'locations', label: '场景', icon: MapPin },
+  { id: 'characters', label: '人物', icon: Users },
+  { id: 'locations', label: '地点', icon: MapPin },
   { id: 'audit', label: '核对', icon: ShieldAlert },
 ] as const;
 
@@ -668,7 +668,7 @@ export const AgentPanel: React.FC = () => {
                 </span>
                 <ChevronDown
                   className={`w-3 h-3 shrink-0 text-zinc-400 transition-transform ${
-                    isHistoryOpen ? 'rotate-180 text-[#5671CB]' : ''
+                    isHistoryOpen ? 'rotate-180 text-accent' : ''
                   }`}
                 />
               </button>
@@ -690,7 +690,7 @@ export const AgentPanel: React.FC = () => {
                   >
                     <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 pb-1 border-b border-zinc-100 dark:border-zinc-800">
                       <span className="flex items-center gap-1">
-                        <MessageSquare className="w-3.5 h-3.5 text-[#5671CB]" />
+                        <MessageSquare className="w-3.5 h-3.5 text-accent" />
                         <span>对话历史记录 ({sessions.length})</span>
                       </span>
                       <button
@@ -701,7 +701,7 @@ export const AgentPanel: React.FC = () => {
                             showToast('已开启新会话', 'info');
                           }
                         }}
-                        className="text-[#5671CB] dark:text-[#9cb1f7] text-[10px] hover:underline flex items-center gap-0.5 cursor-pointer"
+                        className="text-accent dark:text-accent-ink text-[10px] hover:underline flex items-center gap-0.5 cursor-pointer"
                       >
                         <Plus className="w-2.5 h-2.5" />
                         <span>新建</span>
@@ -721,7 +721,7 @@ export const AgentPanel: React.FC = () => {
                               key={s.id}
                               className={`flex items-center justify-between p-2 rounded-lg text-xs transition cursor-pointer group ${
                                 isActive
-                                  ? 'bg-[#5671CB]/10 text-[#5671CB] dark:text-[#9cb1f7] font-semibold border border-[#5671CB]/20'
+                                  ? 'bg-accent/10 text-accent dark:text-accent-ink font-semibold border border-accent/20'
                                   : 'hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
                               }`}
                             >
@@ -729,7 +729,7 @@ export const AgentPanel: React.FC = () => {
                                 type="button"
                                 onClick={() => selectSession(s.id)}
                                 aria-current={isActive ? 'true' : undefined}
-                                className="min-w-0 flex-1 rounded text-left pr-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5671CB]"
+                                className="min-w-0 flex-1 rounded text-left pr-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
                               >
                                 <span className="block truncate text-[11px] font-medium">
                                   {s.title || '灵感会话'}
@@ -926,8 +926,8 @@ export const AgentPanel: React.FC = () => {
                       <div role="alert" className="space-y-2 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-300">
                         <p>未能获取{activeProvider === 'ollama' ? ' Ollama ' : ''}模型列表。{activeProvider === 'ollama' ? '请确认 Ollama 已启动，再重试。' : '可以重试，或检查这个服务商的配置。'}</p>
                         <div className="flex gap-3">
-                          <button type="button" disabled={isSyncingModels} onClick={handleSyncModels} className="text-[#5671CB] disabled:opacity-50">重试</button>
-                          <button type="button" onClick={() => { setIsModelMenuOpen(false); setIsSettingsOpen(true, activeProvider); }} className="text-[#5671CB]">检查配置</button>
+                          <button type="button" disabled={isSyncingModels} onClick={handleSyncModels} className="text-accent disabled:opacity-50">重试</button>
+                          <button type="button" onClick={() => { setIsModelMenuOpen(false); setIsSettingsOpen(true, activeProvider); }} className="text-accent">检查配置</button>
                         </div>
                         <details>
                           <summary className="cursor-pointer text-zinc-500">错误详情</summary>
@@ -979,14 +979,14 @@ export const AgentPanel: React.FC = () => {
                   setIsWritingStylePanelOpen(!isWritingStylePanelOpen);
                   setIsModelMenuOpen(false);
                 }}
-                className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 hover:text-[#5671CB] dark:hover:text-[#9cb1f7] transition min-w-0 max-w-full cursor-pointer"
+                className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 hover:text-accent dark:hover:text-accent-ink transition min-w-0 max-w-full cursor-pointer"
                 title="调整这个系列的文风和人称"
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-[#5671CB] shrink-0" />
+                <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" />
                 <span className="truncate">{activeStylePresetTitle} · {povShortLabel}</span>
                 <ChevronDown
                   className={`w-3 h-3 text-zinc-400 shrink-0 transition-transform ${
-                    isWritingStylePanelOpen ? 'rotate-180 text-[#5671CB]' : ''
+                    isWritingStylePanelOpen ? 'rotate-180 text-accent' : ''
                   }`}
                 />
               </button>
@@ -1041,7 +1041,7 @@ export const AgentPanel: React.FC = () => {
                     m.content
                   ) : isGenerating && m === messages[messages.length - 1] ? (
                     <div className="flex items-center gap-2 text-zinc-500 dark:text-zinc-400 py-0.5">
-                      <Sparkles className="w-3.5 h-3.5 animate-spin text-[#5671CB] dark:text-[#9cb1f7]" />
+                      <Sparkles className="w-3.5 h-3.5 animate-spin text-accent dark:text-accent-ink" />
                       <span>正在写…</span>
                     </div>
                   ) : (
@@ -1051,7 +1051,7 @@ export const AgentPanel: React.FC = () => {
                 {turnError(m) && (
                   <div className="w-full mt-1 space-y-2 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-300" role="status">
                     <p>{m.content ? '这次生成未完成，已有草稿已保留。' : '这次未能生成草稿。'}可以检查模型后重试。</p>
-                    <button type="button" onClick={() => setIsModelMenuOpen(true)} className="text-[#5671CB]">检查模型</button>
+                    <button type="button" onClick={() => setIsModelMenuOpen(true)} className="text-accent">检查模型</button>
                     <details>
                       <summary className="cursor-pointer text-zinc-500">错误详情</summary>
                       <p className="mt-1 break-words select-text">{turnError(m)}</p>
@@ -1154,7 +1154,7 @@ export const AgentPanel: React.FC = () => {
           </div>
 
           <div className="shrink-0 border-t border-[var(--separator)] p-2.5">
-            <div className="rounded-xl bg-[var(--content)] p-2 shadow-sm ring-1 ring-inset ring-[var(--separator)] focus-within:ring-[#5671CB]">
+            <div className="rounded-xl bg-[var(--content)] p-2 shadow-sm ring-1 ring-inset ring-[var(--separator)] focus-within:ring-accent">
               <textarea
                 ref={inputRef}
                 rows={2}
@@ -1262,53 +1262,26 @@ export const AgentPanel: React.FC = () => {
                       setIsAxiomPromptOpen(false);
                     }
                   }}
-                  className="text-zinc-800 dark:text-zinc-200 font-semibold hover:text-[#5671CB] text-xs flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                  className="text-zinc-800 dark:text-zinc-200 font-semibold hover:text-accent text-xs flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5 shrink-0" />
                   <span>{isAddingAxiom && !editingAxiomId ? '收起录入' : '新增设定'}</span>
                 </button>
               </div>
 
-              {/* 快捷工具栏 (AI 构想 / 起名工坊 / 设定排查) */}
-              <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5">
-                <button
-                  onClick={() => {
+              <div className="flex justify-end">
+                <AgentActionMenu label="设定工具" items={[
+                  { label: 'AI 构思设定', icon: Sparkles, active: isAxiomPromptOpen, onSelect: () => {
                     setIsAxiomPromptOpen(!isAxiomPromptOpen);
-                    if (!isAxiomPromptOpen) {
-                      setIsAddingAxiom(false);
-                      setEditingAxiomId(null);
-                    }
-                  }}
-                  className={`text-xs font-medium flex items-center gap-1 cursor-pointer px-2 py-1 rounded-md transition shrink-0 whitespace-nowrap ${
-                    isAxiomPromptOpen
-                      ? 'bg-[#5671CB] text-white shadow-2xs'
-                      : 'text-[#5671CB] dark:text-[#9cb1f7] bg-[#5671CB]/10 hover:bg-[#5671CB]/20'
-                  }`}
-                  title="智能推演并构思世界观设定与法则"
-                >
-                  <Sparkles className="w-3 h-3 shrink-0" />
-                  <span>AI 构想</span>
-                </button>
-                <button
-                  onClick={() => useNamingStore.getState().openNamingForge('technique')}
-                  className="text-zinc-600 dark:text-zinc-300 hover:text-[#5671CB] text-xs flex items-center gap-1 cursor-pointer px-2 py-1 rounded-md bg-zinc-100/80 dark:bg-zinc-800/80 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 transition shrink-0 whitespace-nowrap"
-                  title="打开宇宙万物灵感起名工坊 (功法/法宝/势力)"
-                >
-                  <Sparkles className="w-3 h-3 text-[#5671CB] shrink-0" />
-                  <span>起名工坊</span>
-                </button>
-                <button
-                  onClick={() => setActiveTab('audit')}
-                  className="text-zinc-600 dark:text-zinc-300 hover:text-[#5671CB] text-xs flex items-center gap-1 cursor-pointer px-2 py-1 rounded-md bg-zinc-100/80 dark:bg-zinc-800/80 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 transition shrink-0 whitespace-nowrap"
-                  title="切换至设定与人设审查报告"
-                >
-                  <ShieldAlert className="w-3 h-3 text-[#5671CB] shrink-0" />
-                  <span>核对</span>
-                </button>
+                    if (!isAxiomPromptOpen) { setIsAddingAxiom(false); setEditingAxiomId(null); }
+                  } },
+                  { label: '帮忙起名', icon: Sparkles, onSelect: () => useNamingStore.getState().openNamingForge('technique') },
+                  { label: '核对设定', icon: ShieldAlert, onSelect: () => setActiveTab('audit') },
+                ]}>更多工具</AgentActionMenu>
               </div>
 
               {/* 设定搜索与分类过滤 */}
-              <div className="space-y-1.5 pb-1">
+              {currentProject.axioms.length > 0 && <div className="space-y-1.5 pb-1">
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-2" />
                   <input
@@ -1316,7 +1289,7 @@ export const AgentPanel: React.FC = () => {
                     placeholder="搜索世界设定..."
                     value={axiomSearchQuery}
                     onChange={(e) => setAxiomSearchQuery(e.target.value)}
-                    className="w-full pl-8 pr-2.5 py-1 text-xs bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-md outline-none focus:ring-1 focus:ring-[#5671CB]"
+                    className="w-full pl-8 pr-2.5 py-1 text-xs bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-md outline-none focus:ring-1 focus:ring-accent"
                   />
                 </div>
                 <div className="flex items-center gap-1 overflow-x-auto py-0.5 scrollbar-none text-[10px]">
@@ -1334,7 +1307,7 @@ export const AgentPanel: React.FC = () => {
                     </button>
                   ))}
                 </div>
-              </div>
+              </div>}
 
               {/* AI 世界设定智能构想展开面板 */}
               <AnimatePresence>
@@ -1347,7 +1320,7 @@ export const AgentPanel: React.FC = () => {
                   >
                     <div className="flex items-center justify-between text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                       <span className="flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-[#5671CB] shrink-0" />
+                        <Sparkles className="w-3.5 h-3.5 text-accent shrink-0" />
                         <span>AI 智能构想世界设定</span>
                       </span>
                       <button
@@ -1362,7 +1335,7 @@ export const AgentPanel: React.FC = () => {
                       placeholder="输入设定构思灵感（如：修真渡劫雷罚机制），或留空自由推演..."
                       value={axiomPromptSeed}
                       onChange={(e) => setAxiomPromptSeed(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs outline-none focus:ring-1 focus:ring-[#5671CB]"
+                      className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs outline-none focus:ring-1 focus:ring-accent"
                     />
                     <div className="grid grid-cols-2 gap-2">
                       <select
@@ -1420,7 +1393,7 @@ export const AgentPanel: React.FC = () => {
                   >
                     <div className="flex items-center justify-between text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                       <span className="flex items-center gap-1.5">
-                        <ScrollText className="w-3.5 h-3.5 text-[#5671CB] shrink-0" />
+                        <ScrollText className="w-3.5 h-3.5 text-accent shrink-0" />
                         <span>{editingAxiomId ? '编辑世界设定' : '新增世界设定'}</span>
                       </span>
                       <button
@@ -1438,14 +1411,14 @@ export const AgentPanel: React.FC = () => {
                       placeholder="设定名称 (如: 魔法能量守恒)"
                       value={newAxiomTitle}
                       onChange={(e) => setNewAxiomTitle(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs outline-none focus:ring-1 focus:ring-[#5671CB]"
+                      className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs outline-none focus:ring-1 focus:ring-accent"
                     />
                     <textarea
                       rows={3}
                       placeholder="具体不可违背的法则、设定细节、边界限制与触碰反噬代价..."
                       value={newAxiomContent}
                       onChange={(e) => setNewAxiomContent(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs resize-none outline-none focus:ring-1 focus:ring-[#5671CB]"
+                      className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs resize-none outline-none focus:ring-1 focus:ring-accent"
                     />
                     <div className="grid grid-cols-2 gap-2">
                       <select
@@ -1473,7 +1446,7 @@ export const AgentPanel: React.FC = () => {
                         type="button"
                         onClick={handleAiPolishAxiom}
                         disabled={isGeneratingAxiom}
-                        className="text-[#5671CB] dark:text-[#9cb1f7] hover:bg-[#5671CB]/10 px-2 py-1 rounded text-xs flex items-center gap-1 font-medium cursor-pointer transition shrink-0 whitespace-nowrap disabled:opacity-50"
+                        className="text-accent dark:text-accent-ink hover:bg-accent/10 px-2 py-1 rounded text-xs flex items-center gap-1 font-medium cursor-pointer transition shrink-0 whitespace-nowrap disabled:opacity-50"
                         title="基于已有名称或草案，由 AI 智能扩写充实法则机制与红线代价"
                       >
                         {isGeneratingAxiom ? (
@@ -1550,7 +1523,7 @@ export const AgentPanel: React.FC = () => {
                           <div className="flex items-center gap-2 shrink-0">
                             <button
                               onClick={() => handleStartEditAxiom(ax)}
-                              className="text-[#5671CB] dark:text-[#9cb1f7] hover:underline font-medium flex items-center gap-0.5 cursor-pointer shrink-0 whitespace-nowrap"
+                              className="text-accent dark:text-accent-ink hover:underline font-medium flex items-center gap-0.5 cursor-pointer shrink-0 whitespace-nowrap"
                             >
                               <Edit3 className="w-2.5 h-2.5 shrink-0" />
                               <span>编辑</span>
@@ -1560,7 +1533,7 @@ export const AgentPanel: React.FC = () => {
                               className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition cursor-pointer shrink-0 whitespace-nowrap"
                               title={ax.scope === 'universe' ? '只在这本书里使用' : '这个系列里的书都能用'}
                             >
-                              {ax.scope === 'universe' ? '转专属' : '升共享'}
+                              {ax.scope === 'universe' ? '仅本作使用' : '系列共享'}
                             </button>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
@@ -1605,7 +1578,7 @@ export const AgentPanel: React.FC = () => {
                     );
                   })
               ) : (
-                <div className="text-center text-zinc-400 p-6 text-xs">暂无世界观法则设定</div>
+                <div className="material-empty material-empty--story"><ScrollText aria-hidden="true" /><p>记下这个世界的特别之处</p><span>例如一条规则、一段历史。点击「新增设定」即可开始。</span></div>
               )}
             </>
           )}
@@ -1634,48 +1607,24 @@ export const AgentPanel: React.FC = () => {
                   </span>
                 </span>
                 <button
-                  onClick={() => openCreateCharacterModal()}
-                  className="text-zinc-800 dark:text-zinc-200 font-semibold hover:text-[#5671CB] text-xs flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                  onClick={(event) => { event.currentTarget.focus(); openCreateCharacterModal(); }}
+                  className="text-zinc-800 dark:text-zinc-200 font-semibold hover:text-accent text-xs flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5 shrink-0" />
                   <span>新增人物</span>
                 </button>
               </div>
 
-              {/* 快捷工具栏 (AI 构想 / 正文提取 / 起名工坊) */}
-              <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5">
-                <button
-                  onClick={() => setIsCharPromptOpen(!isCharPromptOpen)}
-                  className={`text-xs font-medium flex items-center gap-1 cursor-pointer px-2 py-1 rounded-md transition shrink-0 whitespace-nowrap ${
-                    isCharPromptOpen
-                      ? 'bg-[#5671CB] text-white shadow-2xs'
-                      : 'text-[#5671CB] dark:text-[#9cb1f7] bg-[#5671CB]/10 hover:bg-[#5671CB]/20'
-                  }`}
-                  title="由 AI 智能构思人设"
-                >
-                  <Sparkles className="w-3 h-3 shrink-0" />
-                  <span>AI 构想</span>
-                </button>
-                <button
-                  onClick={() => setIsEntityExtractorOpen(true)}
-                  className="text-zinc-600 dark:text-zinc-300 hover:text-[#5671CB] text-xs flex items-center gap-1 cursor-pointer px-2 py-1 rounded-md bg-zinc-100/80 dark:bg-zinc-800/80 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 transition shrink-0 whitespace-nowrap"
-                  title="从当前章节正文中扫描并批量提取人物与场景"
-                >
-                  <Search className="w-3 h-3 text-[#5671CB] shrink-0" />
-                  <span>正文提取</span>
-                </button>
-                <button
-                  onClick={() => useNamingStore.getState().openNamingForge('character')}
-                  className="text-zinc-600 dark:text-zinc-300 hover:text-[#5671CB] text-xs flex items-center gap-1 cursor-pointer px-2 py-1 rounded-md bg-zinc-100/80 dark:bg-zinc-800/80 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 transition shrink-0 whitespace-nowrap"
-                  title="打开宇宙万物灵感起名工坊"
-                >
-                  <Sparkles className="w-3 h-3 text-[#5671CB] shrink-0" />
-                  <span>起名工坊</span>
-                </button>
+              <div className="flex justify-end">
+                <AgentActionMenu label="人物工具" items={[
+                  { label: 'AI 构思人物', icon: Sparkles, active: isCharPromptOpen, onSelect: () => setIsCharPromptOpen(!isCharPromptOpen) },
+                  { label: '从正文提取', icon: Search, onSelect: () => setIsEntityExtractorOpen(true) },
+                  { label: '帮忙起名', icon: Sparkles, onSelect: () => useNamingStore.getState().openNamingForge('character') },
+                ]}>更多工具</AgentActionMenu>
               </div>
 
               {/* 角色搜索与角色定位筛选 */}
-              <div className="space-y-1.5 pb-1">
+              {characters.length > 0 && <div className="space-y-1.5 pb-1">
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-2" />
                   <input
@@ -1683,7 +1632,7 @@ export const AgentPanel: React.FC = () => {
                     placeholder="搜索人物姓名、特征或性格..."
                     value={characterSearchQuery}
                     onChange={(e) => setCharacterSearchQuery(e.target.value)}
-                    className="w-full pl-8 pr-2.5 py-1 text-xs bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-md outline-none focus:ring-1 focus:ring-[#5671CB]"
+                    className="w-full pl-8 pr-2.5 py-1 text-xs bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-md outline-none focus:ring-1 focus:ring-accent"
                   />
                 </div>
                 <div className="flex items-center gap-1 overflow-x-auto py-0.5 scrollbar-none text-[10px]">
@@ -1707,7 +1656,7 @@ export const AgentPanel: React.FC = () => {
                     </button>
                   ))}
                 </div>
-              </div>
+              </div>}
 
               {/* AI 智能构想展开面板 */}
               <AnimatePresence>
@@ -1720,7 +1669,7 @@ export const AgentPanel: React.FC = () => {
                   >
                     <div className="flex items-center justify-between text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                       <span className="flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-[#5671CB]" />
+                        <Sparkles className="w-3.5 h-3.5 text-accent" />
                         <span>AI 智能构想新人物</span>
                       </span>
                       <button
@@ -1735,7 +1684,7 @@ export const AgentPanel: React.FC = () => {
                       placeholder="输入人设灵感或留空由 AI 基于当前世界观与剧情自由发散..."
                       value={charPromptSeed}
                       onChange={(e) => setCharPromptSeed(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs outline-none focus:ring-1 focus:ring-[#5671CB]"
+                      className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs outline-none focus:ring-1 focus:ring-accent"
                     />
                     <div className="flex justify-between items-center gap-2 pt-1 border-t border-zinc-200/60 dark:border-zinc-700/60">
                       <select
@@ -1843,7 +1792,7 @@ export const AgentPanel: React.FC = () => {
                         <div className="p-2 bg-white dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-800 space-y-1">
                           <div className="flex justify-between items-center">
                             <div className="text-[9.5px] text-zinc-400 font-semibold flex items-center gap-1 font-mono uppercase">
-                              <Sparkles className="w-3 h-3 text-[#5671CB]" />
+                              <Sparkles className="w-3 h-3 text-accent" />
                               <span>外观描述</span>
                             </div>
                             <button
@@ -1874,7 +1823,7 @@ export const AgentPanel: React.FC = () => {
                         <div className="flex items-center gap-2">
                           <button
                             onClick={() => openEditCharacterModal(char)}
-                            className="text-[#5671CB] dark:text-[#9cb1f7] hover:underline font-medium flex items-center gap-0.5 cursor-pointer"
+                            className="text-accent dark:text-accent-ink hover:underline font-medium flex items-center gap-0.5 cursor-pointer"
                           >
                             <Edit3 className="w-2.5 h-2.5" />
                             <span>编辑档案</span>
@@ -1884,7 +1833,7 @@ export const AgentPanel: React.FC = () => {
                             title={char.scope === 'universe' ? '只在这本书里使用' : '这个系列里的书都能用'}
                             className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition cursor-pointer"
                           >
-                            {char.scope === 'universe' ? '转专属' : '升共享'}
+                            {char.scope === 'universe' ? '仅本作使用' : '系列共享'}
                           </button>
                         </div>
 
@@ -1929,9 +1878,7 @@ export const AgentPanel: React.FC = () => {
                 })}
 
               {characters.length === 0 && (
-                <div className="text-center text-zinc-400 p-6 text-xs">
-                  暂无登场角色，可点击「新增」或「AI 构想」快速生成
-                </div>
+                <div className="material-empty material-empty--character"><Users aria-hidden="true" /><p>让故事里的人物留下名字</p><span>点击「新增人物」，先记下一句介绍，写作时随时查阅。</span></div>
               )}
             </>
           )}
@@ -1954,54 +1901,30 @@ export const AgentPanel: React.FC = () => {
               {/* 头部操作栏 */}
               <div className="flex justify-between items-center min-w-0">
                 <span className="text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold flex items-center gap-1.5 shrink-0 whitespace-nowrap">
-                  <span>场景与地理空间</span>
+                  <span>故事地点</span>
                   <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 font-mono">
                     {locations.length}
                   </span>
                 </span>
                 <button
-                  onClick={() => openCreateLocationModal()}
-                  className="text-zinc-800 dark:text-zinc-200 font-semibold hover:text-[#5671CB] text-xs flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                  onClick={(event) => { event.currentTarget.focus(); openCreateLocationModal(); }}
+                  className="text-zinc-800 dark:text-zinc-200 font-semibold hover:text-accent text-xs flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5 shrink-0" />
-                  <span>新增场景</span>
+                  <span>新增地点</span>
                 </button>
               </div>
 
-              {/* 快捷工具栏 (AI 构想 / 正文提取 / 起名工坊) */}
-              <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5">
-                <button
-                  onClick={() => setIsLocPromptOpen(!isLocPromptOpen)}
-                  className={`text-xs font-medium flex items-center gap-1 cursor-pointer px-2 py-1 rounded-md transition shrink-0 whitespace-nowrap ${
-                    isLocPromptOpen
-                      ? 'bg-[#5671CB] text-white shadow-2xs'
-                      : 'text-[#5671CB] dark:text-[#9cb1f7] bg-[#5671CB]/10 hover:bg-[#5671CB]/20'
-                  }`}
-                  title="由 AI 智能构思场景地点"
-                >
-                  <Sparkles className="w-3 h-3 shrink-0" />
-                  <span>AI 构想</span>
-                </button>
-                <button
-                  onClick={() => setIsEntityExtractorOpen(true)}
-                  className="text-zinc-600 dark:text-zinc-300 hover:text-[#5671CB] text-xs flex items-center gap-1 cursor-pointer px-2 py-1 rounded-md bg-zinc-100/80 dark:bg-zinc-800/80 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 transition shrink-0 whitespace-nowrap"
-                  title="从当前章节正文中扫描并批量提取场景与人物"
-                >
-                  <Search className="w-3 h-3 text-[#5671CB] shrink-0" />
-                  <span>正文提取</span>
-                </button>
-                <button
-                  onClick={() => useNamingStore.getState().openNamingForge('location')}
-                  className="text-zinc-600 dark:text-zinc-300 hover:text-[#5671CB] text-xs flex items-center gap-1 cursor-pointer px-2 py-1 rounded-md bg-zinc-100/80 dark:bg-zinc-800/80 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 transition shrink-0 whitespace-nowrap"
-                  title="打开宇宙万物灵感起名工坊"
-                >
-                  <Sparkles className="w-3 h-3 text-[#5671CB] shrink-0" />
-                  <span>起名工坊</span>
-                </button>
+              <div className="flex justify-end">
+                <AgentActionMenu label="地点工具" items={[
+                  { label: 'AI 构思地点', icon: Sparkles, active: isLocPromptOpen, onSelect: () => setIsLocPromptOpen(!isLocPromptOpen) },
+                  { label: '从正文提取', icon: Search, onSelect: () => setIsEntityExtractorOpen(true) },
+                  { label: '帮忙起名', icon: Sparkles, onSelect: () => useNamingStore.getState().openNamingForge('location') },
+                ]}>更多工具</AgentActionMenu>
               </div>
 
               {/* 场景搜索与类型筛选 */}
-              <div className="space-y-1.5 pb-1">
+              {locations.length > 0 && <div className="space-y-1.5 pb-1">
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-2" />
                   <input
@@ -2009,7 +1932,7 @@ export const AgentPanel: React.FC = () => {
                     placeholder="搜索场景名称、地貌特征或禁忌规则..."
                     value={locationSearchQuery}
                     onChange={(e) => setLocationSearchQuery(e.target.value)}
-                    className="w-full pl-8 pr-2.5 py-1 text-xs bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-md outline-none focus:ring-1 focus:ring-[#5671CB]"
+                    className="w-full pl-8 pr-2.5 py-1 text-xs bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-md outline-none focus:ring-1 focus:ring-accent"
                   />
                 </div>
                 <div className="flex items-center gap-1 overflow-x-auto py-0.5 scrollbar-none text-[10px]">
@@ -2033,7 +1956,7 @@ export const AgentPanel: React.FC = () => {
                     </button>
                   ))}
                 </div>
-              </div>
+              </div>}
 
               {/* AI 场景构想展开面板 */}
               <AnimatePresence>
@@ -2046,7 +1969,7 @@ export const AgentPanel: React.FC = () => {
                   >
                     <div className="flex items-center justify-between text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                       <span className="flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-[#5671CB]" />
+                        <Sparkles className="w-3.5 h-3.5 text-accent" />
                         <span>AI 智能构想新场景</span>
                       </span>
                       <button
@@ -2061,7 +1984,7 @@ export const AgentPanel: React.FC = () => {
                       placeholder="输入场景灵感或留空由 AI 基于世界观与大纲自由发散 (如: 迷雾古刹、赛博黑市)..."
                       value={locPromptSeed}
                       onChange={(e) => setLocPromptSeed(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs outline-none focus:ring-1 focus:ring-[#5671CB]"
+                      className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs outline-none focus:ring-1 focus:ring-accent"
                     />
                     <div className="flex justify-between items-center gap-2 pt-1 border-t border-zinc-200/60 dark:border-zinc-700/60">
                       <select
@@ -2121,7 +2044,7 @@ export const AgentPanel: React.FC = () => {
                       key={loc.id}
                       className={`p-3 rounded-xl border space-y-2 hover:shadow-xs transition ${
                         isCurrentChapterLocation
-                          ? 'bg-[#5671CB]/5 dark:bg-[#5671CB]/10 border-[#5671CB]/40'
+                          ? 'bg-accent/5 dark:bg-accent/10 border-accent/40'
                           : 'bg-zinc-50 dark:bg-zinc-800/80 border-zinc-200/90 dark:border-zinc-700/60'
                       }`}
                     >
@@ -2132,7 +2055,7 @@ export const AgentPanel: React.FC = () => {
                             {loc.name}
                           </span>
                           {isCurrentChapterLocation && (
-                            <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-[#5671CB]/10 text-[#5671CB] dark:text-[#9cb1f7] font-semibold border border-[#5671CB]/30 shrink-0">
+                            <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-accent/10 text-accent dark:text-accent-ink font-semibold border border-accent/30 shrink-0">
                               📍 本章地点
                             </span>
                           )}
@@ -2184,7 +2107,7 @@ export const AgentPanel: React.FC = () => {
                         <div className="p-2 bg-white dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-800 space-y-1">
                           <div className="flex justify-between items-center">
                             <div className="text-[9.5px] text-zinc-400 font-semibold flex items-center gap-1 font-mono uppercase">
-                              <Sparkles className="w-3 h-3 text-[#5671CB]" />
+                              <Sparkles className="w-3 h-3 text-accent" />
                               <span>外观描述</span>
                             </div>
                             <button
@@ -2215,17 +2138,17 @@ export const AgentPanel: React.FC = () => {
                         <div className="flex items-center gap-2">
                           <button
                             onClick={() => openEditLocationModal(loc)}
-                            className="text-[#5671CB] dark:text-[#9cb1f7] hover:underline font-medium flex items-center gap-0.5 cursor-pointer"
+                            className="text-accent dark:text-accent-ink hover:underline font-medium flex items-center gap-0.5 cursor-pointer"
                           >
                             <Edit3 className="w-2.5 h-2.5" />
-                            <span>编辑场景</span>
+                            <span>编辑地点</span>
                           </button>
                           <button
                             onClick={() => toggleLocationScope(loc.id)}
                             title={loc.scope === 'universe' ? '只在这本书里使用' : '这个系列里的书都能用'}
                             className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition cursor-pointer"
                           >
-                            {loc.scope === 'universe' ? '转专属' : '升共享'}
+                            {loc.scope === 'universe' ? '仅本作使用' : '系列共享'}
                           </button>
                         </div>
 
@@ -2280,9 +2203,7 @@ export const AgentPanel: React.FC = () => {
                 })}
 
               {locations.length === 0 && (
-                <div className="text-center text-zinc-400 p-6 text-xs">
-                  暂无场景地点，可点击「新增」或「AI 构想」快速建立世界空间
-                </div>
+                <div className="material-empty"><MapPin aria-hidden="true" /><p>故事会在哪里发生？</p><span>点击「新增地点」，记下一座城、一间屋子，或任何重要的地方。</span></div>
               )}
             </>
           )}

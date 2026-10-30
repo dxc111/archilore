@@ -290,7 +290,7 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
                 onClick={() =>
                   persistStyle({ ...DEFAULT_UNIVERSE_STYLE }, '已恢复推荐自洽白描')
                 }
-                className="text-[10px] text-zinc-400 hover:text-[#5671CB] dark:hover:text-[#9cb1f7] flex items-center gap-0.5 cursor-pointer transition"
+                className="text-[10px] text-zinc-400 hover:text-accent dark:hover:text-accent-ink flex items-center gap-0.5 cursor-pointer transition"
                 title="恢复推荐自洽白描"
               >
                 <RotateCcw className="w-2.5 h-2.5" />
@@ -326,7 +326,7 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
                       onClick={() => handleSelectPreset(preset)}
                       className={`w-full text-left px-2.5 py-1.5 rounded-lg transition flex items-center justify-between cursor-pointer group ${
                         isSelected
-                          ? 'bg-[#5671CB]/10 text-[#5671CB] dark:text-[#9cb1f7] font-medium'
+                          ? 'bg-accent/10 text-accent dark:text-accent-ink font-medium'
                           : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/60'
                       }`}
                       title={preset.description}
@@ -340,7 +340,7 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
                         </div>
                       </div>
                       {isSelected ? (
-                        <Check className="w-3.5 h-3.5 text-[#5671CB] dark:text-[#9cb1f7] shrink-0" />
+                        <Check className="w-3.5 h-3.5 text-accent dark:text-accent-ink shrink-0" />
                       ) : (
                         <span className="w-3.5 h-3.5 shrink-0 opacity-0 group-hover:opacity-30">
                           ✓
@@ -372,7 +372,7 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
                       onClick={() => handleSelectPov(item.id)}
                       className={`py-1 px-1 rounded-md transition text-center truncate cursor-pointer ${
                         isActive
-                          ? 'bg-white dark:bg-zinc-700 text-[#5671CB] dark:text-[#9cb1f7] shadow-xs font-semibold'
+                          ? 'bg-white dark:bg-zinc-700 text-accent dark:text-accent-ink shadow-xs font-semibold'
                           : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
                       }`}
                     >
@@ -403,7 +403,7 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
                       onClick={() => handleSelectDeAi(item.id)}
                       className={`py-1 px-1 rounded-md transition text-center truncate cursor-pointer ${
                         isActive
-                          ? 'bg-white dark:bg-zinc-700 text-[#5671CB] dark:text-[#9cb1f7] shadow-xs font-semibold'
+                          ? 'bg-white dark:bg-zinc-700 text-accent dark:text-accent-ink shadow-xs font-semibold'
                           : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
                       }`}
                     >
@@ -427,7 +427,7 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
                 </span>
                 <ChevronDown
                   className={`w-3 h-3 text-zinc-400 transition-transform ${
-                    showAdvanced ? 'rotate-180 text-[#5671CB]' : ''
+                    showAdvanced ? 'rotate-180 text-accent' : ''
                   }`}
                 />
               </button>
@@ -451,7 +451,7 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
                           setCurrentStyle((prev) => ({ ...prev, tone: e.target.value }))
                         }
                         placeholder="如：爽快果断，强冲突，情节张力充沛"
-                        className="w-full px-2 py-1 bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-700/80 rounded-md text-[11px] text-zinc-800 dark:text-zinc-200 outline-none focus:border-[#5671CB]"
+                        className="w-full px-2 py-1 bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-700/80 rounded-md text-[11px] text-zinc-800 dark:text-zinc-200 outline-none focus:border-accent"
                       />
                     </div>
 
@@ -490,7 +490,7 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
                             }
                           }}
                           placeholder="输入套话，回车添加..."
-                          className="flex-1 px-2 py-0.5 bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-700/80 rounded text-[10.5px] outline-none focus:border-[#5671CB]"
+                          className="flex-1 px-2 py-0.5 bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-700/80 rounded text-[10.5px] outline-none focus:border-accent"
                         />
                         <button
                           type="button"
@@ -515,7 +515,7 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
                           }))
                         }
                         placeholder="如：段落紧凑，章末多设悬念钩子"
-                        className="w-full px-2 py-1 bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-700/80 rounded-md text-[11px] text-zinc-800 dark:text-zinc-200 outline-none focus:border-[#5671CB]"
+                        className="w-full px-2 py-1 bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-700/80 rounded-md text-[11px] text-zinc-800 dark:text-zinc-200 outline-none focus:border-accent"
                       />
                     </div>
 
@@ -524,7 +524,7 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
                         type="button"
                         onClick={handleSaveCustom}
                         disabled={isSaving}
-                        className="px-3 py-1 bg-[#5671CB] text-white hover:bg-[#485fb0] rounded-md text-[11px] font-medium transition cursor-pointer shadow-2xs"
+                        className="px-3 py-1 bg-accent text-white hover:bg-[#485fb0] rounded-md text-[11px] font-medium transition cursor-pointer shadow-2xs"
                       >
                         {isSaving ? '保存中...' : '保存自定义'}
                       </button>

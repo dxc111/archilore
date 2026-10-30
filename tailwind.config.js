@@ -9,9 +9,10 @@ export default {
     extend: {
       colors: {
         accent: {
-          DEFAULT: '#5671CB',
-          hover: '#4761BA',
-          subtle: 'rgba(86, 113, 203, 0.15)',
+          DEFAULT: 'rgb(var(--accent-rgb) / <alpha-value>)',
+          ink: 'rgb(var(--accent-ink-rgb) / <alpha-value>)',
+          hover: 'var(--accent-hover)',
+          subtle: 'var(--accent-soft)',
         },
         iris: {
           DEFAULT: '#5671CB',

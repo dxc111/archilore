@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Toaster } from 'sonner';
 import { createTauriApi } from '../../src/renderer/platform/tauri-api';
 import type { WindowApi } from '../../src/renderer/types/desktop';
-import type { OutlineNode, Project, WizardOutput } from '../../src/shared/types';
+import type { Character, Location, OutlineNode, Project, WizardOutput } from '../../src/shared/types';
 import { useProjectStore } from '../../src/renderer/stores/project.store';
 import { useWorkspaceStore } from '../../src/renderer/stores/workspace.store';
 import { WelcomeHub } from '../../src/renderer/components/welcome/WelcomeHub';
@@ -11,12 +11,19 @@ import { NewProjectModal } from '../../src/renderer/components/project/NewProjec
 import { ImportTxtModal } from '../../src/renderer/components/project/ImportTxtModal';
 import { StoryWizardModal } from '../../src/renderer/components/wizard/StoryWizardModal';
 import { SettingsModal } from '../../src/renderer/components/settings/SettingsModal';
+import { CharacterModal } from '../../src/renderer/components/character/CharacterModal';
+import { LocationModal } from '../../src/renderer/components/location/LocationModal';
+import { useLocationStore } from '../../src/renderer/stores/location.store';
 import '../../src/renderer/index.css';
+import { useAppearance } from '../../src/renderer/appearance';
 
 type WizardRequest = Parameters<WindowApi['agent']['wizard']>[0];
 const requests: WizardRequest[] = [];
 const chapters: OutlineNode[] = [];
 const projects: Project[] = [];
+const characters: Character[] = [];
+const locations: Location[] = [];
+let recordSaveFails = false;
 const date = '2026-10-30T00:00:00Z';
 const configured = new Set(['openai']);
 const providerIds = ['openai', 'zai-coding-cn', 'ollama', 'custom'];
@@ -58,8 +65,27 @@ window.api = {
     },
     load: async (projectId) => ({ projectId, roots: chapters }),
   },
-  character: { ...api.character, list: async () => [] },
-  location: { ...api.location, list: async () => [] },
+  character: { ...api.character, list: async () => characters, create: async (input) => {
+    if (recordSaveFails) throw new Error('验收：写入失败');
+    const character: Character = {
+      id: `person-${characters.length}`, name: '', role: 'supporting', summary: '', aliases: [],
+      appearance: '', visualAnchorPrompt: '', personality: [], backstory: '', motivation: '', weaknesses: [],
+      abilities: [], constraints: [], relationships: [], portraits: [], currentState: { alive: true, tags: [] },
+      createdAt: date, updatedAt: date, ...input,
+    };
+    characters.push(character);
+    return character;
+  } },
+  location: { ...api.location, list: async () => locations, create: async (input) => {
+    if (recordSaveFails) throw new Error('验收：写入失败');
+    const location: Location = {
+      id: `place-${locations.length}`, workspaceId: 'default', scope: 'project', name: '', type: 'landmark',
+      summary: '', description: '', visualAnchorPrompt: '', factions: [], rules: [],
+      createdAt: date, updatedAt: date, ...input,
+    };
+    locations.push(location);
+    return location;
+  } },
   agent: {
     ...api.agent,
     wizard: async (request) => {
@@ -87,7 +113,8 @@ useWorkspaceStore.setState({ activeWorkspaceId: 'default', workspaces: [
   { id: 'series-b', name: '海边故事', description: '', createdAt: date, updatedAt: date },
 ] });
 Object.assign(window, { startAcceptance: {
-  requests, chapters, projects,
+  requests, chapters, projects, characters, locations,
+  setRecordSaveFails: (fails: boolean) => { recordSaveFails = fails; },
   finish: () => finishGeneration?.({ draft }),
   finishDuplicates: () => finishGeneration?.({ draft: {
     ...draft,
@@ -97,10 +124,15 @@ Object.assign(window, { startAcceptance: {
   fail: () => rejectGeneration?.(new Error('验收：网络暂时不可用')),
 } });
 function Fixture() {
+  useAppearance();
   const project = useProjectStore((state) => state.currentProject);
   return <div className="flex h-screen flex-col bg-[var(--sidebar)]">
-    {project ? <><main aria-label="已打开作品">{project.name}</main><button onClick={() => useProjectStore.getState().setIsNewProjectModalOpen(true)}>开始新作品</button></> : <WelcomeHub />}
-    <NewProjectModal /><StoryWizardModal /><SettingsModal /><ImportTxtModal /><Toaster />
+    {project ? <><main aria-label="已打开作品">{project.name}</main>
+      <button onClick={() => useProjectStore.getState().setIsNewProjectModalOpen(true)}>开始新作品</button>
+      <button onClick={() => useProjectStore.getState().openCreateCharacterModal()}>新增人物</button>
+      <button onClick={() => useLocationStore.getState().openCreateLocationModal()}>新增地点</button>
+    </> : <WelcomeHub />}
+    <NewProjectModal /><StoryWizardModal /><SettingsModal /><ImportTxtModal /><CharacterModal /><LocationModal /><Toaster />
   </div>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><Fixture /></React.StrictMode>);

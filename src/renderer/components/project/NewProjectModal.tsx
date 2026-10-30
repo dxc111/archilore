@@ -6,8 +6,7 @@ import { useWorkspaceStore } from '../../stores/workspace.store';
 import { showToast } from '../../stores/toast.store';
 import { useDialog } from '../common/useDialog';
 
-const fieldClass =
-  'w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-[13px] text-zinc-900 placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-[#5671CB]/30 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
+const fieldClass = 'studio-input';
 
 export const NewProjectModal: React.FC = () => {
   const {
@@ -79,18 +78,18 @@ export const NewProjectModal: React.FC = () => {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
-            className="relative flex max-h-[calc(100dvh-32px)] w-full max-w-md flex-col overflow-y-auto rounded-xl bg-white p-6 text-zinc-900 shadow-xl outline-none dark:bg-[#18181B] dark:text-zinc-100"
+            className="studio-dialog relative flex max-h-[calc(100dvh-32px)] w-full max-w-md flex-col overflow-y-auto p-7 shadow-xl outline-none"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2
                   id="new-project-title"
-                  className="text-[16px] font-semibold"
+                  className="text-[20px] font-semibold"
                 >
                   开始新作品
                 </h2>
                 <p className="mt-1 text-[13px] text-zinc-600 dark:text-zinc-400">
-                  创建后打开第一章，直接开始写作。
+                  先给故事留一页，其他的慢慢补齐。
                 </p>
               </div>
               <button
@@ -130,28 +129,30 @@ export const NewProjectModal: React.FC = () => {
                 <legend className="mb-2 text-[13px] font-medium">
                   作品类型
                 </legend>
-                <div className="flex gap-5 text-[13px]">
-                  <label className="flex cursor-pointer items-center gap-2">
+                <div className="grid grid-cols-2 gap-3 text-[13px]">
+                  <label className="project-kind">
                     <input
                       type="radio"
                       name="project-template"
                       value="novel"
+                      aria-label="长篇小说"
                       checked={template === 'novel'}
                       onChange={() => setTemplate('novel')}
-                      className="accent-[#5671CB]"
+                      className="accent-accent"
                     />
-                    长篇小说
+                    <span><strong>长篇小说</strong><small>分卷、分章，慢慢展开</small></span>
                   </label>
-                  <label className="flex cursor-pointer items-center gap-2">
+                  <label className="project-kind">
                     <input
                       type="radio"
                       name="project-template"
                       value="short-story"
+                      aria-label="短篇故事"
                       checked={template === 'short-story'}
                       onChange={() => setTemplate('short-story')}
-                      className="accent-[#5671CB]"
+                      className="accent-accent"
                     />
-                    短篇故事
+                    <span><strong>短篇故事</strong><small>从一章开始，随时扩写</small></span>
                   </label>
                 </div>
               </fieldset>
@@ -181,6 +182,7 @@ export const NewProjectModal: React.FC = () => {
                 </div>
               )}
 
+              <p className="text-[12px] leading-relaxed text-[var(--label-secondary)]">创建后会打开第一章。正文自动保存，书名可以随时修改。</p>
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <button
                   type="button"

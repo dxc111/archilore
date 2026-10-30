@@ -23,12 +23,12 @@ import {
 import {
   useUIStore,
   type LiteraryFontFamily,
-  type PaperTheme,
   type EditorMaxWidth,
 } from '../../stores/ui.store';
 import { Tooltip } from '../common/Tooltip';
 import { useAnchoredPopup } from '../common/useAnchoredPopup';
 import { useDialog } from '../common/useDialog';
+import { AppearancePicker } from '../common/AppearancePicker';
 
 interface TypographyPopoverProps {
   className?: string;
@@ -46,7 +46,6 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
     fontSize,
     lineHeight,
     firstLineIndent,
-    paperTheme,
     typewriterMode,
     focusMode,
     isZenMode,
@@ -55,7 +54,6 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
     setFontSize,
     setLineHeight,
     toggleFirstLineIndent,
-    setPaperTheme,
     toggleTypewriterMode,
     toggleFocusMode,
     toggleZenMode,
@@ -90,18 +88,6 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
     { value: 2.25, label: '宽松' },
   ];
 
-  const THEMES: Array<{
-    id: PaperTheme;
-    name: string;
-    bgHex: string;
-    textHex: string;
-    borderHex: string;
-  }> = [
-    { id: 'default', name: '纯净白', bgHex: '#ffffff', textHex: '#18181b', borderHex: '#e4e4e7' },
-    { id: 'paper', name: '羊皮纸', bgHex: '#fbf8f1', textHex: '#2b2823', borderHex: '#e5ded0' },
-    { id: 'eyecare', name: '豆沙绿', bgHex: '#eef5ee', textHex: '#203322', borderHex: '#d1ded1' },
-    { id: 'night', name: '墨砚黑', bgHex: '#121316', textHex: '#e2e4e9', borderHex: '#2e3038' },
-  ];
 
   const MAX_WIDTHS: Array<{ id: EditorMaxWidth; label: string; desc: string }> = [
     { id: 'compact', label: '窄', desc: '一行约 65 字' },
@@ -155,7 +141,7 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
             {/* 顶栏标题 */}
             <div className="flex items-center justify-between pb-1">
               <div className="flex items-center gap-1.5 font-semibold text-zinc-900 dark:text-zinc-100">
-                <Type className="w-4 h-4 text-[#5671CB]" />
+                <Type className="w-4 h-4 text-accent" />
                 <span>排版</span>
               </div>
               <button
@@ -183,13 +169,13 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
                       onClick={() => setFontFamily(f.id)}
                       className={`p-2 rounded-xl text-left border transition flex flex-col cursor-pointer ${
                         isActive
-                          ? 'bg-[#5671CB]/10 border-[#5671CB]/40 text-[#5671CB] dark:text-[#9cb1f7] shadow-xs'
+                          ? 'bg-accent/10 border-accent/40 text-accent dark:text-accent-ink shadow-xs'
                           : 'bg-zinc-50 dark:bg-zinc-900/60 border-zinc-200/60 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-300'
                       }`}
                     >
                       <div className="flex items-center justify-between">
                         <span className="font-semibold text-xs">{f.label}</span>
-                        {isActive && <Check className="w-3 h-3 text-[#5671CB] dark:text-[#9cb1f7]" />}
+                        {isActive && <Check className="w-3 h-3 text-accent dark:text-accent-ink" />}
                       </div>
                       <span className="text-[10px] text-zinc-400 mt-0.5 truncate">{f.sample}</span>
                     </button>
@@ -243,7 +229,7 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
                         onClick={() => setLineHeight(lh.value)}
                         className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition cursor-pointer ${
                           isSelected
-                            ? 'bg-white dark:bg-zinc-700 text-[#5671CB] dark:text-[#9cb1f7] shadow-xs'
+                            ? 'bg-white dark:bg-zinc-700 text-accent dark:text-accent-ink shadow-xs'
                             : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
                         }`}
                       >
@@ -268,7 +254,7 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
                   aria-pressed={firstLineIndent}
                   onClick={toggleFirstLineIndent}
                   className={`w-9 h-5 rounded-full p-0.5 transition-colors duration-200 flex items-center cursor-pointer ${
-                    firstLineIndent ? 'bg-[#5671CB]' : 'bg-zinc-300 dark:bg-zinc-700'
+                    firstLineIndent ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-700'
                   }`}
                 >
                   <div
@@ -280,42 +266,7 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
               </div>
             </div>
 
-            {/* 3. 纸张与背景底色 */}
-            <div className="pt-3">
-              <label className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-2 block">
-                阅读护眼底色
-              </label>
-              <div className="grid grid-cols-4 gap-2">
-                {THEMES.map((t) => {
-                  const isSelected = paperTheme === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setPaperTheme(t.id)}
-                      className={`h-11 rounded-xl flex flex-col items-center justify-center p-1 border transition relative cursor-pointer ${
-                        isSelected
-                          ? 'ring-2 ring-[#5671CB] ring-offset-1 dark:ring-offset-[#16171a] shadow-xs'
-                          : 'hover:brightness-95'
-                      }`}
-                      style={{
-                        backgroundColor: t.bgHex,
-                        borderColor: isSelected ? '#5671CB' : t.borderHex,
-                        color: t.textHex,
-                      }}
-                      title={t.name}
-                    >
-                      <span className="font-semibold text-[11px]">{t.name}</span>
-                      {isSelected && (
-                        <div className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#5671CB] text-white flex items-center justify-center text-[9px] shadow-xs">
-                          ✓
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <div className="pt-3"><AppearancePicker /></div>
 
             {/* 4. 版面宽度与沉浸视效 */}
             <div className="pt-3 space-y-2">
@@ -332,7 +283,7 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
                       onClick={() => setEditorMaxWidth(w.id)}
                       className={`px-2 py-1.5 rounded-lg text-left border transition text-[11px] cursor-pointer ${
                         isSelected
-                          ? 'bg-[#5671CB]/10 border-[#5671CB]/40 text-[#5671CB] dark:text-[#9cb1f7] font-semibold'
+                          ? 'bg-accent/10 border-accent/40 text-accent dark:text-accent-ink font-semibold'
                           : 'bg-zinc-50 dark:bg-zinc-900/40 border-zinc-200/60 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300'
                       }`}
                     >

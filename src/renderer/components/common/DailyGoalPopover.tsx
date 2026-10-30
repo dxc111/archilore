@@ -93,7 +93,7 @@ export const DailyGoalPopover: React.FC<DailyGoalPopoverProps> = ({ isOpen, onCl
           {/* 顶栏标题与关闭按钮 */}
           <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-[#3F3F3F]/60">
             <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-lg bg-[#5671CB]/10 dark:bg-[#5671CB]/20 text-[#5671CB] dark:text-[#9cb1f7]">
+              <div className="p-1.5 rounded-lg bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent-ink">
                 <Target className="w-4 h-4" />
               </div>
               <div>
@@ -113,7 +113,7 @@ export const DailyGoalPopover: React.FC<DailyGoalPopoverProps> = ({ isOpen, onCl
           <div className="my-3 p-3 bg-zinc-50 dark:bg-[#0A0B0B] rounded-xl border border-zinc-200/80 dark:border-[#3F3F3F]/60">
             <div className="flex items-baseline justify-between mb-1.5">
               <span className="text-[11px] text-zinc-500 dark:text-[#BBBEC8] flex items-center gap-1 font-mono">
-                <TrendingUp className="w-3 h-3 text-[#5671CB]" />
+                <TrendingUp className="w-3 h-3 text-accent" />
                 今日达成度
               </span>
               <span className="font-mono text-xs font-bold text-zinc-900 dark:text-zinc-100">
@@ -125,7 +125,7 @@ export const DailyGoalPopover: React.FC<DailyGoalPopoverProps> = ({ isOpen, onCl
             <div className="w-full h-2 bg-zinc-200 dark:bg-[#3F3F3F] rounded-full overflow-hidden">
               <motion.div
                 className={`h-full rounded-full transition-all duration-300 ${
-                  isCompleted ? 'bg-emerald-500' : 'bg-[#5671CB] shadow-[0_0_8px_rgba(86,113,203,0.5)]'
+                  isCompleted ? 'bg-emerald-500' : 'bg-accent shadow-[0_0_8px_rgba(86,113,203,0.5)]'
                 }`}
                 style={{ width: `${progressPercent}%` }}
               />
@@ -159,7 +159,7 @@ export const DailyGoalPopover: React.FC<DailyGoalPopoverProps> = ({ isOpen, onCl
                     onClick={() => handleSelectPreset(p.value)}
                     className={`py-1.5 px-1 rounded-lg text-center transition flex flex-col items-center justify-center border ${
                       isSelected
-                        ? 'bg-[#5671CB] text-white border-[#5671CB] font-bold shadow-[0_0_10px_rgba(86,113,203,0.35)]'
+                        ? 'bg-accent text-white border-accent font-bold shadow-[0_0_10px_rgba(86,113,203,0.35)]'
                         : 'border-zinc-200 dark:border-[#3F3F3F] hover:bg-zinc-100 dark:hover:bg-[#1c1d21] text-zinc-600 dark:text-[#BBBEC8]'
                     }`}
                   >
@@ -184,7 +184,7 @@ export const DailyGoalPopover: React.FC<DailyGoalPopoverProps> = ({ isOpen, onCl
                   value={customValue}
                   onChange={(e) => setCustomValue(e.target.value)}
                   placeholder="自定义字数..."
-                  className="w-full pl-2.5 pr-7 py-1.5 text-xs bg-zinc-50 dark:bg-[#0A0B0B] border border-zinc-200 dark:border-[#3F3F3F] rounded-lg outline-none focus:ring-1 focus:ring-[#5671CB] focus:border-[#5671CB] font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none text-zinc-800 dark:text-zinc-100"
+                  className="w-full pl-2.5 pr-7 py-1.5 text-xs bg-zinc-50 dark:bg-[#0A0B0B] border border-zinc-200 dark:border-[#3F3F3F] rounded-lg outline-none focus:ring-1 focus:ring-accent focus:border-accent font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none text-zinc-800 dark:text-zinc-100"
                 />
                 <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-zinc-400 dark:text-[#BBBEC8]/60 pointer-events-none select-none font-mono">
                   字

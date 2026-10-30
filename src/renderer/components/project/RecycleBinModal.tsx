@@ -381,7 +381,7 @@ export const RecycleBinModal: React.FC = () => {
                             <>
                               <button
                                 onClick={() => handleRestoreProject(p)}
-                                className="px-3 py-1.5 text-xs font-medium text-[#5671CB] dark:text-[#8fa2eb] hover:bg-[#5671CB]/10 rounded-lg transition flex items-center gap-1 cursor-pointer"
+                                className="px-3 py-1.5 text-xs font-medium text-accent dark:text-accent-ink hover:bg-accent/10 rounded-lg transition flex items-center gap-1 cursor-pointer"
                                 title="将作品恢复到书架"
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />
@@ -496,7 +496,7 @@ export const RecycleBinModal: React.FC = () => {
                             <>
                               <button
                                 onClick={() => handleRestoreNode(n)}
-                                className="px-3 py-1.5 text-xs font-medium text-[#5671CB] dark:text-[#8fa2eb] hover:bg-[#5671CB]/10 rounded-lg transition flex items-center gap-1 cursor-pointer"
+                                className="px-3 py-1.5 text-xs font-medium text-accent dark:text-accent-ink hover:bg-accent/10 rounded-lg transition flex items-center gap-1 cursor-pointer"
                                 title="恢复到篇卷大纲树"
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />

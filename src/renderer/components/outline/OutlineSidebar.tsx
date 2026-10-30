@@ -29,6 +29,9 @@ import {
   Settings,
   Upload,
   Download,
+  Users,
+  MapPin,
+  ScrollText,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useProjectStore } from '../../stores/project.store';
@@ -63,7 +66,7 @@ export const OutlineSidebar: React.FC = () => {
     changeNodeLevel,
     moveToVolume,
   } = useOutlineStore();
-  const { toggleLeftSidebar, setIsGraphModalOpen, openWritingStylePanel } = useUIStore();
+  const { toggleLeftSidebar, setIsGraphModalOpen, openWritingStylePanel, openAgentWithTab, agentActiveTab, isRightSidebarOpen } = useUIStore();
   const { workspaces, getActiveWorkspace, setIsWorkspaceModalOpen, openWorkspaceModal } = useWorkspaceStore();
   const activeWorkspace = getActiveWorkspace();
 
@@ -241,10 +244,10 @@ export const OutlineSidebar: React.FC = () => {
           <button
             type="button"
             onClick={() => useProjectStore.setState({ currentProject: null })}
-            className="app-no-drag select-none text-left cursor-pointer text-[12px] text-zinc-400 dark:text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 rounded-sm"
+            className="app-no-drag inline-flex items-center gap-2 select-none text-left cursor-pointer text-[13px] text-[var(--label-secondary)] hover:text-[var(--label)] rounded-md"
             title="回到书架"
           >
-            筑界
+            <BookOpen size={16} />我的书架
           </button>
 
           <div className="flex items-center gap-0.5 app-no-drag shrink-0">
@@ -282,7 +285,7 @@ export const OutlineSidebar: React.FC = () => {
               aria-expanded={isProjectDropdownOpen}
               aria-haspopup="listbox"
             >
-              <span className="min-w-0 truncate text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
+              <span className="min-w-0 truncate text-[15px] font-semibold text-[var(--label)]">
                 {currentProject ? currentProject.name : '作品档案库'}
               </span>
               <ChevronDown
@@ -327,7 +330,7 @@ export const OutlineSidebar: React.FC = () => {
                         setIsProjectDropdownOpen(false);
                         openWritingStylePanel();
                       }}
-                      className="text-[#5671CB] dark:text-[#8fa2eb] hover:underline cursor-pointer"
+                      className="text-accent dark:text-accent-ink hover:underline cursor-pointer"
                       title="定制当前宇宙创作文风与伴写偏好"
                     >
                       文风
@@ -406,7 +409,7 @@ export const OutlineSidebar: React.FC = () => {
                     }}
                     className="w-full text-left px-2.5 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800/80 rounded-lg flex items-center gap-2 cursor-pointer transition"
                   >
-                    <Plus className="w-3.5 h-3.5 text-[#5671CB]" />
+                    <Plus className="w-3.5 h-3.5 text-accent" />
                     <span>开始新作品</span>
                   </button>
                   <button
@@ -416,7 +419,7 @@ export const OutlineSidebar: React.FC = () => {
                     }}
                     className="w-full text-left px-2.5 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800/80 rounded-lg flex items-center gap-2 cursor-pointer transition"
                   >
-                    <Upload className="w-3.5 h-3.5 text-[#5671CB]" />
+                    <Upload className="w-3.5 h-3.5 text-accent" />
                     <span>导入书稿</span>
                   </button>
                 </div>
@@ -474,7 +477,7 @@ export const OutlineSidebar: React.FC = () => {
             <div className="flex items-center gap-2">
               <button
                 onClick={() => useProjectStore.getState().setIsImportModalOpen(true)}
-                className="text-zinc-500 hover:text-[#5671CB] dark:hover:text-[#8fa2eb] normal-case flex items-center gap-0.5 text-[11px] cursor-pointer"
+                className="text-zinc-500 hover:text-accent dark:hover:text-accent-ink normal-case flex items-center gap-0.5 text-[11px] cursor-pointer"
                 title="导入书稿"
               >
                 <Upload className="w-3 h-3" />
@@ -490,7 +493,7 @@ export const OutlineSidebar: React.FC = () => {
               </button>
               <button
                 onClick={() => useProjectStore.getState().setIsNewProjectModalOpen(true)}
-                className="text-[#5671CB] dark:text-[#8fa2eb] hover:underline normal-case flex items-center gap-0.5 text-[11px] cursor-pointer"
+                className="text-accent dark:text-accent-ink hover:underline normal-case flex items-center gap-0.5 text-[11px] cursor-pointer"
               >
                 <Plus className="w-3 h-3" />
                 <span>新建</span>
@@ -500,13 +503,13 @@ export const OutlineSidebar: React.FC = () => {
           {projects.map((p) => (
             <div
               key={p.id}
-              className="p-2.5 rounded-xl border border-zinc-100 dark:border-zinc-800/80 hover:border-[#5671CB]/40 dark:hover:border-[#5671CB]/40 bg-zinc-50/50 dark:bg-zinc-800/30 hover:bg-[#5671CB]/5 dark:hover:bg-[#5671CB]/10 cursor-pointer transition flex items-center justify-between group"
+              className="p-2.5 rounded-xl border border-zinc-100 dark:border-zinc-800/80 hover:border-accent/40 dark:hover:border-accent/40 bg-zinc-50/50 dark:bg-zinc-800/30 hover:bg-accent/5 dark:hover:bg-accent/10 cursor-pointer transition flex items-center justify-between group"
             >
               <div
                 onClick={() => openProject(p.id).then(() => useOutlineStore.getState().loadOutline(p.id))}
                 className="truncate mr-2 flex-1"
               >
-                <div className="font-semibold text-xs text-zinc-800 dark:text-zinc-200 truncate group-hover:text-[#5671CB] dark:group-hover:text-[#8fa2eb]">
+                <div className="font-semibold text-xs text-zinc-800 dark:text-zinc-200 truncate group-hover:text-accent dark:group-hover:text-accent-ink">
                   {p.name}
                 </div>
                 <div className="text-[10px] text-gray-400 truncate mt-0.5">
@@ -574,7 +577,7 @@ export const OutlineSidebar: React.FC = () => {
           )}
 
           <div className="flex items-center justify-between px-3 pt-3 pb-1">
-            <span className="section-label">目录</span>
+            <span className="section-label">章节目录</span>
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -615,7 +618,7 @@ export const OutlineSidebar: React.FC = () => {
                       }}
                       className={`px-2 py-0.5 rounded text-[10px] font-medium transition cursor-pointer ${
                         newNodeLevel === 'chapter'
-                          ? 'bg-[#5671CB] text-white'
+                          ? 'bg-accent text-white'
                           : 'bg-zinc-200/60 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300'
                       }`}
                     >
@@ -629,7 +632,7 @@ export const OutlineSidebar: React.FC = () => {
                       }}
                       className={`px-2 py-0.5 rounded text-[10px] font-medium transition cursor-pointer ${
                         newNodeLevel === 'volume'
-                          ? 'bg-[#5671CB] text-white'
+                          ? 'bg-accent text-white'
                           : 'bg-zinc-200/60 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300'
                       }`}
                     >
@@ -676,7 +679,7 @@ export const OutlineSidebar: React.FC = () => {
                       if (e.key === 'Enter') handleCreateConfirm();
                       if (e.key === 'Escape') setIsAddingNode(false);
                     }}
-                    className="w-full text-xs px-2 py-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none focus:ring-1 focus:ring-[#5671CB]"
+                    className="w-full text-xs px-2 py-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none focus:ring-1 focus:ring-accent"
                   />
                 </div>
 
@@ -830,7 +833,7 @@ export const OutlineSidebar: React.FC = () => {
                                   title: node.title,
                                 });
                               }}
-                              className="source-action p-1 text-zinc-400 hover:text-[#5671CB] hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 rounded cursor-pointer"
+                              className="source-action p-1 text-zinc-400 hover:text-accent hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 rounded cursor-pointer"
                             >
                               <Sparkles className="w-3 h-3" />
                             </button>
@@ -933,7 +936,7 @@ export const OutlineSidebar: React.FC = () => {
                                         volumeTitle: node.title,
                                       });
                                     }}
-                                    className="source-action p-1 text-zinc-400 hover:text-[#5671CB] hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 rounded transition cursor-pointer"
+                                    className="source-action p-1 text-zinc-400 hover:text-accent hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 rounded transition cursor-pointer"
                                   >
                                     <Sparkles className="w-3 h-3" />
                                   </button>
@@ -972,6 +975,20 @@ export const OutlineSidebar: React.FC = () => {
       </div>
         </>
       )}
+
+      {currentProject && <nav className="story-materials shrink-0" aria-label="故事资料">
+        <h2>故事资料</h2>
+        {([
+          { id: 'characters', name: '人物', icon: Users, color: 'var(--character-ink)' },
+          { id: 'locations', name: '地点', icon: MapPin, color: 'var(--world-ink)' },
+          { id: 'axioms', name: '世界设定', icon: ScrollText, color: 'var(--story-ink)' },
+        ] as const).map((item) => <button key={item.id} type="button"
+          className={`story-material ${isRightSidebarOpen && agentActiveTab === item.id ? 'is-active' : ''}`}
+          aria-pressed={isRightSidebarOpen && agentActiveTab === item.id}
+          onClick={() => openAgentWithTab(item.id)}>
+          <item.icon size={16} style={{ color: item.color }} /><span>{item.name}</span><span>整理</span>
+        </button>)}
+      </nav>}
 
       <div className="px-3 py-2 flex items-center justify-between gap-3 text-[11px] border-t border-[var(--separator)] text-[var(--label-secondary)]">
         <span className="tabular-nums">
@@ -1057,7 +1074,7 @@ export const OutlineSidebar: React.FC = () => {
                 }}
                 className="menu-item"
               >
-                <Sparkles className="w-3.5 h-3.5 text-[#5671CB]" />
+                <Sparkles className="w-3.5 h-3.5 text-accent" />
                 <span>拟定标题</span>
               </button>
             )}
@@ -1071,7 +1088,7 @@ export const OutlineSidebar: React.FC = () => {
                 }}
                 className="menu-item"
               >
-                <Plus className="w-3.5 h-3.5 text-[#5671CB]" />
+                <Plus className="w-3.5 h-3.5 text-accent" />
                 <span>在此卷下新增章节</span>
               </button>
             )}
@@ -1114,7 +1131,7 @@ export const OutlineSidebar: React.FC = () => {
                 }}
                 className="menu-item"
               >
-                <Layers className="w-3.5 h-3.5 text-[#5671CB]" />
+                <Layers className="w-3.5 h-3.5 text-accent" />
                 <span>调整层级与归属...</span>
               </button>
             )}
@@ -1158,7 +1175,7 @@ export const OutlineSidebar: React.FC = () => {
             >
               <div className="flex items-center justify-between pb-2 border-b border-zinc-100 dark:border-zinc-800">
                 <div className="flex items-center gap-2 text-zinc-900 dark:text-zinc-100 font-semibold text-xs">
-                  <Layers className="w-4 h-4 text-[#5671CB]" />
+                  <Layers className="w-4 h-4 text-accent" />
                   <span>调整层级与归属</span>
                 </div>
                 <button
@@ -1185,10 +1202,10 @@ export const OutlineSidebar: React.FC = () => {
                       toast.success(`已将【${hierarchyModalNode.node.title}】降为独立章节`);
                       setHierarchyModalNode(null);
                     }}
-                    className="w-full text-left p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-[#5671CB] hover:bg-[#5671CB]/5 dark:hover:bg-[#5671CB]/10 transition cursor-pointer flex items-center justify-between group"
+                    className="w-full text-left p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-accent hover:bg-accent/5 dark:hover:bg-accent/10 transition cursor-pointer flex items-center justify-between group"
                   >
                     <div className="flex items-center gap-2">
-                      <FileText className="w-4 h-4 text-zinc-400 group-hover:text-[#5671CB]" />
+                      <FileText className="w-4 h-4 text-zinc-400 group-hover:text-accent" />
                       <div>
                         <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">降为根目录独立章节</div>
                         <div className="text-[10px] text-zinc-400">原卷内属下章节将全部升为根目录独立章节，正文完好保留</div>
@@ -1203,10 +1220,10 @@ export const OutlineSidebar: React.FC = () => {
                         toast.success(`已将【${hierarchyModalNode.node.title}】升为独立分卷`);
                         setHierarchyModalNode(null);
                       }}
-                      className="w-full text-left p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-[#5671CB] hover:bg-[#5671CB]/5 dark:hover:bg-[#5671CB]/10 transition cursor-pointer flex items-center justify-between group"
+                      className="w-full text-left p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-accent hover:bg-accent/5 dark:hover:bg-accent/10 transition cursor-pointer flex items-center justify-between group"
                     >
                       <div className="flex items-center gap-2">
-                        <Folder className="w-4 h-4 text-[#5671CB]" />
+                        <Folder className="w-4 h-4 text-accent" />
                         <div>
                           <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">升为独立顶级分卷 (Volume)</div>
                           <div className="text-[10px] text-zinc-400">升级后可作为分卷母体，向其中收纳其他章节</div>
@@ -1221,10 +1238,10 @@ export const OutlineSidebar: React.FC = () => {
                           toast.success(`已将【${hierarchyModalNode.node.title}】移出分卷至根目录`);
                           setHierarchyModalNode(null);
                         }}
-                        className="w-full text-left p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-[#5671CB] hover:bg-[#5671CB]/5 dark:hover:bg-[#5671CB]/10 transition cursor-pointer flex items-center justify-between group"
+                        className="w-full text-left p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-accent hover:bg-accent/5 dark:hover:bg-accent/10 transition cursor-pointer flex items-center justify-between group"
                       >
                         <div className="flex items-center gap-2">
-                          <FileText className="w-4 h-4 text-zinc-400 group-hover:text-[#5671CB]" />
+                          <FileText className="w-4 h-4 text-zinc-400 group-hover:text-accent" />
                           <div>
                             <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">移出当前分卷 (根目录独立)</div>
                             <div className="text-[10px] text-zinc-400">从所属卷中脱离，作为作品的顶级独立章节</div>
@@ -1251,7 +1268,7 @@ export const OutlineSidebar: React.FC = () => {
                                 }}
                                 className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs flex items-center gap-2 cursor-pointer transition"
                               >
-                                <Folder className="w-3.5 h-3.5 text-[#5671CB] shrink-0" />
+                                <Folder className="w-3.5 h-3.5 text-accent shrink-0" />
                                 <span className="truncate">{vol.title}</span>
                               </button>
                             ))}

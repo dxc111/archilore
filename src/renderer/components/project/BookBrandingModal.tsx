@@ -124,7 +124,7 @@ export const BookBrandingModal: React.FC = () => {
                 {isGenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
                 {isGenerating ? '正在生成…' : !activeModelId ? '配置模型' : '生成建议'}
               </button>
-              {error && <div role="alert" className="space-y-2 text-zinc-500 leading-relaxed"><p>{error}</p><button type="button" onClick={() => setIsSettingsOpen(true, activeProvider)} className="text-[#5671CB]">检查模型配置</button></div>}
+              {error && <div role="alert" className="space-y-2 text-zinc-500 leading-relaxed"><p>{error}</p><button type="button" onClick={() => setIsSettingsOpen(true, activeProvider)} className="text-accent">检查模型配置</button></div>}
               {candidates.map((candidate) => (
                 <div key={candidate.id} className="space-y-2 rounded-lg bg-[var(--fill-quaternary)] p-3">
                   <h3 className="font-medium">{candidate.title}</h3>

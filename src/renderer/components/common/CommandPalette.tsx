@@ -172,10 +172,10 @@ export const CommandPalette: React.FC = () => {
                       closePalette();
                       setIsNewProjectModalOpen(true);
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-[#5671CB] data-[selected=true]:text-white transition"
+                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
                   >
                     <div className="flex items-center gap-2.5">
-                      <Sparkles className="w-4 h-4 text-[#5671CB] group-data-[selected=true]:text-white" />
+                      <Sparkles className="w-4 h-4 text-accent group-data-[selected=true]:text-white" />
                       <span className="font-medium">开始新作品</span>
                     </div>
                     <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
@@ -186,7 +186,7 @@ export const CommandPalette: React.FC = () => {
                       closePalette();
                       setIsGraphModalOpen(true);
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-[#5671CB] data-[selected=true]:text-white transition"
+                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
                   >
                     <div className="flex items-center gap-2.5">
                       <Network className="w-4 h-4 text-purple-500" />
@@ -201,7 +201,7 @@ export const CommandPalette: React.FC = () => {
                       closePalette();
                       setIsExportModalOpen(true);
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-[#5671CB] data-[selected=true]:text-white transition"
+                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
                   >
                     <div className="flex items-center gap-2.5">
                       <Download className="w-4 h-4 text-zinc-500" />
@@ -216,7 +216,7 @@ export const CommandPalette: React.FC = () => {
                       closePalette();
                       toggleZenMode();
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-[#5671CB] data-[selected=true]:text-white transition"
+                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
                   >
                     <div className="flex items-center gap-2.5">
                       {isZenMode ? (
@@ -238,7 +238,7 @@ export const CommandPalette: React.FC = () => {
                       closePalette();
                       togglePaperMode();
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-[#5671CB] data-[selected=true]:text-white transition"
+                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
                   >
                     <div className="flex items-center gap-2.5">
                       <Scroll className="w-4 h-4 text-amber-500" />
@@ -254,7 +254,7 @@ export const CommandPalette: React.FC = () => {
                       closePalette();
                       toggleTypewriterMode();
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-[#5671CB] data-[selected=true]:text-white transition"
+                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
                   >
                     <div className="flex items-center gap-2.5">
                       <Crosshair className="w-4 h-4 text-blue-500" />
@@ -270,7 +270,7 @@ export const CommandPalette: React.FC = () => {
                       closePalette();
                       setIsSettingsOpen(true);
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-[#5671CB] data-[selected=true]:text-white transition"
+                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
                   >
                     <div className="flex items-center gap-2.5">
                       <Key className="w-4 h-4 text-amber-500" />
@@ -284,10 +284,10 @@ export const CommandPalette: React.FC = () => {
                       closePalette();
                       openWritingStylePanel();
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-[#5671CB] data-[selected=true]:text-white transition"
+                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
                   >
                     <div className="flex items-center gap-2.5">
-                      <Sparkles className="w-4 h-4 text-[#5671CB]" />
+                      <Sparkles className="w-4 h-4 text-accent" />
                       <span className="font-medium">宇宙文风微调设置 (流派、POV叙事视角、白描润色)</span>
                     </div>
                     <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
@@ -298,10 +298,10 @@ export const CommandPalette: React.FC = () => {
                       closePalette();
                       useNamingStore.getState().openNamingForge();
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-[#5671CB] data-[selected=true]:text-white transition"
+                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
                   >
                     <div className="flex items-center gap-2.5">
-                      <Sparkles className="w-4 h-4 text-[#5671CB]" />
+                      <Sparkles className="w-4 h-4 text-accent" />
                       <span className="font-medium">灵感起名工坊 (角色/场景/宗门法宝/势力组织)</span>
                     </div>
                     <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
@@ -319,7 +319,7 @@ export const CommandPalette: React.FC = () => {
                         key={node.id}
                         value={`${node.title} ${node.level === 'volume' ? '卷' : '章'}`}
                         onSelect={() => handleSelectNode(node.id, node.title)}
-                        className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-[#5671CB] data-[selected=true]:text-white transition"
+                        className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
                       >
                         <div className="flex items-center gap-2.5 truncate">
                           {node.level === 'volume' ? (
@@ -350,12 +350,12 @@ export const CommandPalette: React.FC = () => {
                         key={char.id}
                         value={`${char.name} ${char.role} ${char.summary || ''}`}
                         onSelect={() => handleSelectCharacter(char.name)}
-                        className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-[#5671CB] data-[selected=true]:text-white transition"
+                        className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
                       >
                         <div className="flex items-center gap-2.5 truncate">
-                          <User className="w-4 h-4 text-[#5671CB] shrink-0" />
+                          <User className="w-4 h-4 text-accent shrink-0" />
                           <span className="font-bold text-zinc-900 dark:text-zinc-100">{char.name}</span>
-                          <span className="text-[10px] px-1.5 py-0.2 rounded font-medium bg-[#5671CB]/10 text-[#5671CB] dark:bg-[#5671CB]/20 dark:text-[#9cb1f7]">
+                          <span className="text-[10px] px-1.5 py-0.2 rounded font-medium bg-accent/10 text-accent dark:bg-accent/20 dark:text-accent-ink">
                             {char.role === 'protagonist' ? '主角' : '配角'}
                           </span>
                           <span className="text-zinc-400 text-[10px] truncate max-w-[200px]">
@@ -379,7 +379,7 @@ export const CommandPalette: React.FC = () => {
                         key={axiom.id}
                         value={`${axiom.title} ${axiom.category} ${axiom.content}`}
                         onSelect={() => handleSelectAxiom(axiom.title, axiom.content)}
-                        className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-[#5671CB] data-[selected=true]:text-white transition"
+                        className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
                       >
                         <div className="flex items-center gap-2.5 truncate">
                           <Scroll className="w-4 h-4 text-amber-500 shrink-0" />
@@ -417,7 +417,7 @@ export const CommandPalette: React.FC = () => {
                     退出
                   </span>
                 </div>
-                <div className="font-mono text-[10px] text-[#5671CB] dark:text-[#9cb1f7]">
+                <div className="font-mono text-[10px] text-accent dark:text-accent-ink">
                   筑界 (Archilore) 快捷指令
                 </div>
               </div>

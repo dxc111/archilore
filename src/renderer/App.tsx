@@ -29,8 +29,10 @@ import { StatusBar } from './components/common/StatusBar';
 import { WelcomeHub } from './components/welcome/WelcomeHub';
 import { PanelResizer } from './components/common/PanelResizer';
 import { Toaster } from 'sonner';
+import { useAppearance } from './appearance';
 
 export default function App(): React.JSX.Element {
+  useAppearance();
   const { currentProject, fetchProjects } = useProjectStore();
   const {
     isLeftSidebarOpen,
@@ -40,27 +42,11 @@ export default function App(): React.JSX.Element {
     setLeftSidebarWidth,
     setRightSidebarWidth,
     isZenMode,
-    paperTheme,
-    paperMode,
     toggleLeftSidebar,
     toggleRightSidebar,
     toggleZenMode,
     handleWindowResize,
   } = useUIStore();
-
-  const rootThemeClass = {
-    default: 'bg-[var(--sidebar)] text-[var(--label)]',
-    paper: 'theme-paper bg-[#fbf8f1] text-[#2b2823]',
-    eyecare: 'theme-eyecare bg-[#eef5ee] text-[#203322]',
-    night: 'theme-night dark bg-[#121214] text-[#e2e4e9]',
-  }[paperTheme] || (paperMode ? 'theme-paper bg-[#fbf8f1] text-[#2b2823]' : 'bg-[#FAFAFA] dark:bg-[#121214] text-zinc-900 dark:text-zinc-100');
-
-  // 同步暗色模式类至 document.documentElement 与 body，激活 Tailwind 全局 dark: 样式
-  useEffect(() => {
-    const isDark = paperTheme === 'night';
-    document.documentElement.classList.toggle('dark', isDark);
-    document.body.classList.toggle('dark', isDark);
-  }, [paperTheme]);
 
   useEffect(() => {
     useWorkspaceStore
@@ -116,7 +102,7 @@ export default function App(): React.JSX.Element {
 
   return (
     <div
-      className={`flex flex-col h-screen w-screen overflow-hidden font-sans transition-colors duration-200 ${rootThemeClass}`}
+      className="app-shell flex flex-col h-screen w-screen overflow-hidden font-sans bg-[var(--canvas)] text-[var(--label)]"
     >
       {/* 顶部主工作台三栏布局 */}
       <div className="flex-1 flex overflow-hidden relative">

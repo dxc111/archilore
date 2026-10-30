@@ -110,7 +110,7 @@ export const NamingForgeModal: React.FC = () => {
         {/* 顶部标题栏 */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/40">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#5671CB]/10 text-[#5671CB] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-accent/10 text-accent flex items-center justify-center">
               <Sparkles className="w-4 h-4" />
             </div>
             <div>
@@ -144,7 +144,7 @@ export const NamingForgeModal: React.FC = () => {
                 onClick={() => setActiveCategory(cat.id)}
                 className={`flex items-center gap-1.5 py-3 px-3.5 border-b-2 font-medium transition cursor-pointer ${
                   isActive
-                    ? 'border-[#5671CB] text-[#5671CB]'
+                    ? 'border-accent text-accent'
                     : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
                 }`}
               >
@@ -175,7 +175,7 @@ export const NamingForgeModal: React.FC = () => {
                     ? '输入法宝特征提示（如：通体乌黑的染血本命飞剑）'
                     : '输入宗门性质提示（如：专司情报买卖的散修黑市盟会）'
                 }
-                className="w-full px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB] transition shadow-2xs"
+                className="w-full px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-accent transition shadow-2xs"
               />
             </div>
 
@@ -188,7 +188,7 @@ export const NamingForgeModal: React.FC = () => {
                     value={surname}
                     onChange={(e) => setSurname(e.target.value)}
                     placeholder="指定姓氏"
-                    className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB] transition text-center"
+                    className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-accent transition text-center"
                   />
                 </div>
                 <div className="flex items-center rounded-lg border border-zinc-200 dark:border-zinc-800 p-0.5 bg-white dark:bg-zinc-900 text-[11px]">
@@ -199,7 +199,7 @@ export const NamingForgeModal: React.FC = () => {
                       onClick={() => setGender(g)}
                       className={`px-2 py-1 rounded transition cursor-pointer ${
                         gender === g
-                          ? 'bg-[#5671CB] text-white font-medium shadow-2xs'
+                          ? 'bg-accent text-white font-medium shadow-2xs'
                           : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
                       }`}
                     >
@@ -219,7 +219,7 @@ export const NamingForgeModal: React.FC = () => {
                     value={tier}
                     onChange={(e) => setTier(e.target.value)}
                     placeholder="品阶/等级"
-                    className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB] transition text-center"
+                    className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-accent transition text-center"
                   />
                 </div>
                 <div className="w-24">
@@ -228,7 +228,7 @@ export const NamingForgeModal: React.FC = () => {
                     value={element}
                     onChange={(e) => setElement(e.target.value)}
                     placeholder="五行/属性"
-                    className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB] transition text-center"
+                    className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-accent transition text-center"
                   />
                 </div>
               </>
@@ -238,7 +238,7 @@ export const NamingForgeModal: React.FC = () => {
               type="button"
               onClick={generateCandidates}
               disabled={isLoading}
-              className="px-3.5 py-1.5 bg-[#5671CB] hover:bg-[#4860b5] text-white text-xs font-medium rounded-lg flex items-center gap-1.5 transition cursor-pointer shadow-xs disabled:opacity-50 shrink-0"
+              className="px-3.5 py-1.5 bg-accent hover:bg-[#4860b5] text-white text-xs font-medium rounded-lg flex items-center gap-1.5 transition cursor-pointer shadow-xs disabled:opacity-50 shrink-0"
             >
               <RotateCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
               <span>{isLoading ? '推演中...' : '灵感推演'}</span>
@@ -250,7 +250,7 @@ export const NamingForgeModal: React.FC = () => {
         <div className="flex-1 overflow-y-auto p-6">
           {isLoading && candidates.length === 0 ? (
             <div className="py-16 text-center text-xs text-zinc-400 flex flex-col items-center justify-center gap-3">
-              <RotateCw className="w-6 h-6 animate-spin text-[#5671CB]" />
+              <RotateCw className="w-6 h-6 animate-spin text-accent" />
               <p>正在基于宇宙文风推演专属名录，并与在册实体消歧防撞...</p>
             </div>
           ) : candidates.length === 0 ? (
@@ -262,15 +262,15 @@ export const NamingForgeModal: React.FC = () => {
               {candidates.map((c) => (
                 <div
                   key={c.id}
-                  className="p-3.5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] hover:border-[#5671CB]/40 dark:hover:border-[#5671CB]/40 transition group flex flex-col justify-between shadow-2xs hover:shadow-xs"
+                  className="p-3.5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] hover:border-accent/40 dark:hover:border-accent/40 transition group flex flex-col justify-between shadow-2xs hover:shadow-xs"
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-[#5671CB] transition-colors">
+                      <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-accent transition-colors">
                         {c.name}
                       </span>
                       {c.tag && (
-                        <span className="text-[10px] text-[#5671CB] bg-[#5671CB]/8 dark:bg-[#5671CB]/15 px-2 py-0.5 rounded-full font-medium">
+                        <span className="text-[10px] text-accent bg-accent/8 dark:bg-accent/15 px-2 py-0.5 rounded-full font-medium">
                           {c.tag}
                         </span>
                       )}
@@ -307,7 +307,7 @@ export const NamingForgeModal: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleInsertEditor(c)}
-                        className="px-2 py-1 text-zinc-500 hover:text-[#5671CB] hover:bg-[#5671CB]/10 rounded transition cursor-pointer flex items-center gap-1 text-[11px]"
+                        className="px-2 py-1 text-zinc-500 hover:text-accent hover:bg-accent/10 rounded transition cursor-pointer flex items-center gap-1 text-[11px]"
                         title="将此名称直接插入当前正文的光标位置"
                       >
                         <PenTool className="w-3 h-3" />
@@ -319,7 +319,7 @@ export const NamingForgeModal: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleRegisterEntity(c)}
-                        className="px-2.5 py-1 text-[11px] font-medium text-[#5671CB] bg-[#5671CB]/10 hover:bg-[#5671CB]/20 rounded-lg flex items-center gap-1 transition cursor-pointer"
+                        className="px-2.5 py-1 text-[11px] font-medium text-accent bg-accent/10 hover:bg-accent/20 rounded-lg flex items-center gap-1 transition cursor-pointer"
                         title={c.category === 'character' ? '一键以此名称开立人物档案' : '一键以此名称开立场景工坊'}
                       >
                         <Plus className="w-3 h-3" />
@@ -339,7 +339,7 @@ export const NamingForgeModal: React.FC = () => {
             <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
             <span>已启用宇宙级实体消歧，自动避让同名与音似冲突</span>
             {collisionCount > 0 && (
-              <span className="text-[#5671CB]">（本次已成功规避 {collisionCount} 处重名）</span>
+              <span className="text-accent">（本次已成功规避 {collisionCount} 处重名）</span>
             )}
           </div>
 

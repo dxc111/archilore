@@ -99,7 +99,7 @@ export const ChapterReviewList: React.FC = () => {
             </button>
             {finding.kind === 'name' && finding.snippet && (
               <div className="mt-1.5 text-[11px]">
-                <button type="button" className="text-[#5671CB] cursor-pointer" onClick={() => noteName(finding.snippet)}>
+                <button type="button" className="text-accent cursor-pointer" onClick={() => noteName(finding.snippet)}>
                   记入待确认
                 </button>
               </div>

@@ -47,7 +47,7 @@ export function StoryDraftReview({
             >
               <input
                 type="checkbox"
-                className="mt-1 accent-[#5671CB]"
+                className="mt-1 accent-accent"
                 checked={selection.axiomIndices.includes(index)}
                 onChange={(event) =>
                   toggleItem('axiomIndices', index, event.target.checked)
@@ -69,7 +69,7 @@ export function StoryDraftReview({
           <label className="flex cursor-pointer items-start gap-2.5">
             <input
               type="checkbox"
-              className="mt-1 accent-[#5671CB]"
+              className="mt-1 accent-accent"
               checked={selection.protagonist}
               onChange={(event) =>
                 onChange({ ...selection, protagonist: event.target.checked })
@@ -116,7 +116,7 @@ export function StoryDraftReview({
           >
             <input
               type="checkbox"
-              className="mt-1 accent-[#5671CB]"
+              className="mt-1 accent-accent"
               checked={selection.chapterIndices.includes(index)}
               onChange={(event) =>
                 toggleItem(

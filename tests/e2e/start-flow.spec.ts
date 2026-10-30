@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { resolve } from 'node:path';
 import type { WindowApi } from '../../src/renderer/types/desktop';
-import type { OutlineNode, Project } from '../../src/shared/types';
+import type { Character, Location, OutlineNode, Project } from '../../src/shared/types';
 
 declare global {
   interface Window {
@@ -9,6 +9,9 @@ declare global {
       requests: Array<Parameters<WindowApi['agent']['wizard']>[0]>;
       projects: Project[];
       chapters: OutlineNode[];
+      characters: Character[];
+      locations: Location[];
+      setRecordSaveFails(fails: boolean): void;
       finish(): void;
       finishDuplicates(): void;
       fail(): void;
@@ -35,6 +38,62 @@ test('first launch opens a blank short story without configuring or invoking AI'
   await expect(page.getByRole('main', { name: '已打开作品' })).toHaveText('未命名短篇故事');
   expect(await page.evaluate(() => window.startAcceptance.requests)).toEqual([]);
   expect(await page.evaluate(() => window.startAcceptance.chapters.map((item) => item.level))).toEqual(['chapter']);
+});
+
+test('appearance works across portalled controls and persists after reload', async ({ page }) => {
+  await page.getByRole('button', { name: '外观', exact: true }).click();
+  const appearance = page.getByRole('dialog', { name: '外观', exact: true });
+  await appearance.getByRole('button', { name: '松石青', exact: true }).click();
+  await appearance.getByRole('button', { name: '羊皮纸', exact: true }).click();
+  await expect(appearance.getByRole('button', { name: '松石青', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  expect(await appearance.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgb(255, 252, 246)');
+  await page.keyboard.press('Escape');
+  await expect(appearance).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '外观', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: '开始新作品' })).toHaveCSS('background-color', 'rgb(40, 125, 135)');
+  await page.reload();
+  await page.getByRole('button', { name: '外观', exact: true }).click();
+  await expect(appearance.getByRole('button', { name: '松石青', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(appearance.getByRole('button', { name: '羊皮纸', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '开始新作品' }).click();
+  await page.getByRole('radio', { name: '短篇故事', exact: true }).check();
+  await page.getByRole('button', { name: '开始写作', exact: true }).click();
+  await expect(page.getByRole('main', { name: '已打开作品' })).toBeVisible();
+});
+
+test('all theme combinations keep the primary action readable and layout within the window', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  for (const paper of ['白纸', '羊皮纸', '豆沙绿', '墨砚黑']) {
+    for (const [accent, color] of [
+      ['鸢尾蓝', 'rgb(86, 113, 203)'], ['松石青', 'rgb(40, 125, 135)'],
+      ['苔叶绿', 'rgb(77, 123, 82)'], ['麦穗金', 'rgb(149, 101, 30)'],
+      ['陶土红', 'rgb(179, 91, 72)'], ['莓果紫', 'rgb(135, 96, 170)'],
+    ]) {
+      await page.getByRole('button', { name: '外观', exact: true }).click();
+      const appearance = page.getByRole('dialog', { name: '外观', exact: true });
+      await appearance.getByRole('button', { name: paper, exact: true }).click();
+      await appearance.getByRole('button', { name: accent, exact: true }).click();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('button', { name: '开始新作品' })).toHaveCSS('background-color', color);
+      const contrast = await page.getByRole('button', { name: '开始新作品' }).evaluate((node) => {
+        const luminance = (color: string) => {
+          const rgb = color.match(/[\d.]+/g)!.slice(0, 3).map(Number).map((value) => {
+            const channel = value / 255;
+            return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+          });
+          return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+        };
+        const style = getComputedStyle(node);
+        const light = luminance(style.color);
+        const dark = luminance(style.backgroundColor);
+        return (Math.max(light, dark) + 0.05) / (Math.min(light, dark) + 0.05);
+      });
+      expect(contrast, `${paper} / ${accent}`).toBeGreaterThanOrEqual(4.5);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await expect(page.getByRole('button', { name: '开始新作品' })).toBeInViewport();
+    }
+  }
 });
 
 test('AI configuration keeps the chosen provider, draft and selection until explicit creation', async ({ page }) => {
@@ -151,4 +210,40 @@ test('same-named chapters and lore can be selected independently', async ({ page
   const request = await page.evaluate(() => window.startAcceptance.requests[1]);
   expect(request.draft?.axioms).toEqual([{ title: '潮汐法则', content: '清晨，记忆重现。', category: 'custom' }]);
   expect(request.draft?.outline.chapters).toEqual([{ title: '灯塔来信', synopsis: '主角走入海滩。' }]);
+});
+
+test('first character and location can be saved with only a name; failed saves keep the form', async ({ page }) => {
+  await page.getByRole('button', { name: '开始新作品' }).click();
+  await page.getByRole('button', { name: '开始写作', exact: true }).click();
+  await page.getByRole('button', { name: '新增人物', exact: true }).click();
+  const person = page.getByRole('dialog', { name: '新增人物' });
+  await expect(person.getByLabel('人物名字')).toBeFocused();
+  await expect(person.getByLabel('人物定位')).toBeHidden();
+  await person.getByLabel('人物名字').fill('林舟');
+  await page.evaluate(() => window.startAcceptance.setRecordSaveFails(true));
+  await person.getByRole('button', { name: '保存人物' }).click();
+  await expect(page.getByText('人物未保存，请重试。填写的内容已保留。')).toBeVisible();
+  await expect(person.getByLabel('人物名字')).toHaveValue('林舟');
+  await page.evaluate(() => window.startAcceptance.setRecordSaveFails(false));
+  await person.getByRole('button', { name: '保存人物' }).click();
+  await expect(person).toHaveCount(0);
+  expect(await page.evaluate(() => window.startAcceptance.characters.map(({ name, scope }) => ({ name, scope })))).toEqual([{ name: '林舟', scope: 'project' }]);
+
+  await page.getByRole('button', { name: '新增地点', exact: true }).click();
+  const place = page.getByRole('dialog', { name: '新增地点' });
+  await expect(place.getByLabel('地点名字')).toBeFocused();
+  await expect(place.getByLabel('地点类型')).toBeHidden();
+  await place.getByLabel('地点名字').fill('旧灯塔');
+  await place.getByText('更多地点信息（可选）', { exact: true }).click();
+  await place.getByLabel('地点类型').selectOption('interior');
+  await place.getByText('更多地点信息（可选）', { exact: true }).click();
+  await page.evaluate(() => window.startAcceptance.setRecordSaveFails(true));
+  await place.getByRole('button', { name: '保存地点' }).click();
+  await expect(page.getByText('创建场景地点失败')).toBeVisible();
+  await expect(place.getByLabel('地点名字')).toHaveValue('旧灯塔');
+  await page.evaluate(() => window.startAcceptance.setRecordSaveFails(false));
+  await place.getByRole('button', { name: '保存地点' }).click();
+  await expect(place).toHaveCount(0);
+  expect(await page.evaluate(() => window.startAcceptance.locations.map(({ name, type }) => ({ name, type })))).toEqual([{ name: '旧灯塔', type: 'interior' }]);
+  expect(await page.evaluate(() => window.startAcceptance.requests)).toEqual([]);
 });

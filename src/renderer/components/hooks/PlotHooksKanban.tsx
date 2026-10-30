@@ -48,7 +48,7 @@ const CATEGORY_MAP: Record<HookCategory, { label: string; color: string }> = {
 
 const IMPORTANCE_MAP: Record<HookImportance, { label: string; badge: string }> = {
   vital: { label: '核心主线', badge: 'bg-rose-500 text-white' },
-  major: { label: '重要支线', badge: 'bg-[#5671CB] text-white' },
+  major: { label: '重要支线', badge: 'bg-accent text-white' },
   minor: { label: '趣味伏笔', badge: 'bg-zinc-400 text-white' },
 };
 
@@ -826,7 +826,7 @@ const KanbanColumn: React.FC<KanbanColumnProps> = ({
                 {h.plantedNodeTitle && (
                   <div
                     onClick={() => h.plantedNodeId && onJumpNode(h.plantedNodeId)}
-                    className="flex items-center justify-between cursor-pointer hover:text-[#5671CB] dark:hover:text-[#9cb1f7] truncate"
+                    className="flex items-center justify-between cursor-pointer hover:text-accent dark:hover:text-accent-ink truncate"
                   >
                     <span className="truncate">📍 埋于: {h.plantedNodeTitle}</span>
                     <ChevronRight className="w-3 h-3 shrink-0" />

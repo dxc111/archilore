@@ -55,15 +55,15 @@ const CharacterNodeComponent: React.FC<{
   const isProtagonist = character.role === 'protagonist';
 
   return (
-    <div className="bg-white dark:bg-[#18181B] border-2 rounded-2xl shadow-xl p-3 w-64 text-xs select-none transition-all duration-200 border-[#5671CB]/40 dark:border-[#5671CB]/50 hover:shadow-2xl">
-      <Handle type="target" position={Position.Top} className="!w-2 !h-2 !bg-[#5671CB]" />
+    <div className="bg-white dark:bg-[#18181B] border-2 rounded-2xl shadow-xl p-3 w-64 text-xs select-none transition-all duration-200 border-accent/40 dark:border-accent/50 hover:shadow-2xl">
+      <Handle type="target" position={Position.Top} className="!w-2 !h-2 !bg-accent" />
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
           <div
             className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs ${
               isProtagonist
                 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-                : 'bg-[#5671CB]/10 text-[#5671CB] dark:bg-[#5671CB]/20 dark:text-[#9cb1f7]'
+                : 'bg-accent/10 text-accent dark:bg-accent/20 dark:text-accent-ink'
             }`}
           >
             <User className="w-4 h-4" />
@@ -79,7 +79,7 @@ const CharacterNodeComponent: React.FC<{
           className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
             isProtagonist
               ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-              : 'bg-[#5671CB]/10 text-[#5671CB] dark:bg-[#5671CB]/20 dark:text-[#9cb1f7]'
+              : 'bg-accent/10 text-accent dark:bg-accent/20 dark:text-accent-ink'
           }`}
         >
           {isProtagonist ? '主角' : '配角'}
@@ -105,20 +105,20 @@ const CharacterNodeComponent: React.FC<{
       <div className="flex justify-between items-center pt-1 border-t border-zinc-100 dark:border-zinc-800 text-[10px]">
         <button
           onClick={() => onEdit(character)}
-          className="text-[#5671CB] dark:text-[#9cb1f7] hover:underline font-medium flex items-center gap-0.5 cursor-pointer"
+          className="text-accent dark:text-accent-ink hover:underline font-medium flex items-center gap-0.5 cursor-pointer"
         >
           <Edit3 className="w-2.5 h-2.5" />
           <span>编辑档案</span>
         </button>
         <button
           onClick={() => onCite(character.name)}
-          className="text-[#5671CB] dark:text-[#9cb1f7] hover:underline font-medium flex items-center gap-1 cursor-pointer"
+          className="text-accent dark:text-accent-ink hover:underline font-medium flex items-center gap-1 cursor-pointer"
         >
           <ArrowDownToLine className="w-3 h-3" />
           <span>引用角色</span>
         </button>
       </div>
-      <Handle type="source" position={Position.Bottom} className="!w-2 !h-2 !bg-[#5671CB]" />
+      <Handle type="source" position={Position.Bottom} className="!w-2 !h-2 !bg-accent" />
     </div>
   );
 };
@@ -184,7 +184,7 @@ const LocationNodeComponent: React.FC<{
       <div className="flex justify-between items-center pt-1 border-t border-gray-100 dark:border-gray-800 text-[10px]">
         <button
           onClick={() => onEdit(location)}
-          className="text-[#5671CB] dark:text-[#9cb1f7] hover:underline font-medium flex items-center gap-0.5 cursor-pointer"
+          className="text-accent dark:text-accent-ink hover:underline font-medium flex items-center gap-0.5 cursor-pointer"
         >
           <Edit3 className="w-2.5 h-2.5" />
           <span>编辑场景</span>
@@ -531,7 +531,7 @@ export const WorldGraphModal: React.FC = () => {
             {/* 顶栏控制条 */}
             <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-[#18181B]/80 backdrop-blur-md flex justify-between items-center z-10 shrink-0">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-[#5671CB]/10 text-[#5671CB] flex items-center justify-center font-bold">
+                <div className="w-8 h-8 rounded-xl bg-accent/10 text-accent flex items-center justify-center font-bold">
                   <Network className="w-4 h-4" />
                 </div>
                 <div>
@@ -540,7 +540,7 @@ export const WorldGraphModal: React.FC = () => {
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-300 font-mono">
                       人物与势力图谱
                     </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#5671CB]/10 text-[#5671CB] dark:bg-[#5671CB]/20 dark:text-[#9cb1f7] font-mono">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-accent/10 text-accent dark:bg-accent/20 dark:text-accent-ink font-mono">
                       {characters.length} 人物
                     </span>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300 font-mono">

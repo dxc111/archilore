@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
+  type LucideIcon,
   X,
   MapPin,
   Sparkles,
@@ -19,8 +20,6 @@ import {
   TreePine,
   Castle,
   Layers,
-  BookOpen,
-  Globe,
   Loader2,
   Tag,
 } from 'lucide-react';
@@ -29,10 +28,11 @@ import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { useAgentStore } from '../../stores/agent.store';
 import { showToast } from '../../stores/toast.store';
+import { useDialog } from '../common/useDialog';
 import { InPlaceNameHelper } from '../naming/InPlaceNameHelper';
 import type { Location, LocationType } from '@shared/types/index.js';
 
-const TYPE_OPTIONS: Array<{ value: LocationType; label: string; desc: string; icon: any }> = [
+const TYPE_OPTIONS: Array<{ value: LocationType; label: string; desc: string; icon: LucideIcon }> = [
   { value: 'landmark', label: '地标据点', desc: '城邦、宗门、宫殿或繁华聚集区', icon: Castle },
   { value: 'interior', label: '室内空间', desc: '殿堂、密室、茶肆、书斋或地底据点', icon: Building },
   { value: 'exterior', label: '旷野险境', desc: '荒原、绝壁、战场、深渊或山峦', icon: TreePine },
@@ -95,18 +95,7 @@ export const LocationModal: React.FC = () => {
     setShowDeleteConfirm(false);
   }, [isLocationModalOpen, editingLocation]);
 
-  // Escape 键快速关闭
-  useEffect(() => {
-    if (!isLocationModalOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closeLocationModal();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isLocationModalOpen, closeLocationModal]);
+  const dialogRef = useDialog(isLocationModalOpen, closeLocationModal);
 
   if (!isLocationModalOpen) return null;
 
@@ -128,13 +117,13 @@ export const LocationModal: React.FC = () => {
     }
   };
 
-  // 复制英文 Prompt
+  // 复制参考词
   const handleCopyPrompt = () => {
     if (!visualAnchorPrompt) return;
     navigator.clipboard.writeText(visualAnchorPrompt);
     setIsCopiedPrompt(true);
     setTimeout(() => setIsCopiedPrompt(false), 2000);
-    showToast('生图锚点 Prompt 已复制到剪贴板', 'success');
+    showToast('插画参考词已复制', 'success');
   };
 
   // AI 智能丰富场景
@@ -217,9 +206,11 @@ export const LocationModal: React.FC = () => {
       };
 
       if (isEditing && editingLocation?.id) {
-        await updateLocation(editingLocation.id, payload);
+        const saved = await updateLocation(editingLocation.id, payload);
+        if (!saved) return;
       } else {
-        await createLocation(payload);
+        const saved = await createLocation(payload);
+        if (!saved) return;
       }
       closeLocationModal();
     } catch (err) {
@@ -246,21 +237,26 @@ export const LocationModal: React.FC = () => {
       onClick={closeLocationModal}
     >
       <div
-        className="w-full max-w-2xl max-h-[90vh] bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="location-dialog-title"
+        tabIndex={-1}
+        className="studio-dialog record-dialog w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 顶部标题栏 */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/40">
+        <div className="flex items-center justify-between px-6 py-5 gap-4">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-[var(--world-tint)] text-[var(--world-ink)] flex items-center justify-center">
               <Compass className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                {isEditing ? `编辑场景：${editingLocation?.name}` : '构想全新空间与地点'}
+              <h2 id="location-dialog-title" className="text-lg font-semibold text-[var(--label)]">
+                {isEditing ? `编辑地点：${editingLocation?.name}` : '新增地点'}
               </h2>
-              <p className="text-[11px] text-zinc-500">
-                构建具有感官细节、地理约束与画风一致性的世界空间与舞台
+              <p className="mt-1 text-xs text-[var(--label-secondary)]">
+                先记下名字和一句介绍，其他细节随时补充。
               </p>
             </div>
           </div>
@@ -270,20 +266,21 @@ export const LocationModal: React.FC = () => {
               type="button"
               onClick={handleAiPolish}
               disabled={isAiPolishing}
-              className="px-2.5 py-1 text-xs font-medium text-teal-600 dark:text-teal-400 bg-teal-500/10 hover:bg-teal-500/20 rounded-lg flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
-              title="根据现有信息，由 AI 自动丰富感官细节与场景生图锚点"
+              className="px-2.5 py-1 text-xs font-medium text-[var(--label-secondary)] hover:bg-[var(--fill-secondary)] rounded-lg flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+              title="根据已填写的信息，生成可修改的地点细节"
             >
               {isAiPolishing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <Sparkles className="w-3.5 h-3.5" />
               )}
-              <span>{isAiPolishing ? 'AI 构想中...' : 'AI 丰富场景'}</span>
+              <span>{isAiPolishing ? 'AI 构想中...' : 'AI 补充细节'}</span>
             </button>
 
             <button
               type="button"
               onClick={closeLocationModal}
+              aria-label="关闭"
               className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -293,237 +290,180 @@ export const LocationModal: React.FC = () => {
 
         {/* 表单内容区 */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                  场景/地点名称 <span className="text-rose-500">*</span>
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label htmlFor="location-name" className="text-sm font-medium">地点名字</label>
+              <InPlaceNameHelper category="location" hint={summary} onSelect={setName} />
+            </div>
+            <input id="location-name" data-autofocus required value={name} onChange={(e) => setName(e.target.value)}
+              placeholder="故事会在哪里发生？" className="studio-input w-full" />
+          </div>
+          <div>
+            <label htmlFor="location-summary" className="block text-sm font-medium mb-1.5">一句介绍（可选）</label>
+            <input id="location-summary" value={summary} onChange={(e) => setSummary(e.target.value)}
+              placeholder="例如：每天黄昏亮起灯光的旧灯塔" className="studio-input w-full" />
+          </div>
+          <details className="record-details">
+            <summary>更多地点信息（可选）</summary>
+            <div className="space-y-4 pt-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="location-type" className="block text-xs font-medium mb-1.5">地点类型</label>
+                  <select id="location-type" value={type} onChange={(e) => setType(e.target.value as LocationType)} className="studio-input w-full">
+                    {TYPE_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="location-scope" className="block text-xs font-medium mb-1.5">资料用于</label>
+                  <select id="location-scope" value={scope} onChange={(e) => setScope(e.target.value as 'project' | 'universe')} className="studio-input w-full">
+                    <option value="project">仅这部作品</option>
+                    <option value="universe">同一创作集的所有作品</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  环境描写
                 </label>
-                <InPlaceNameHelper
-                  category="location"
-                  hint={summary || (type === 'landmark' ? '地标据点' : type === 'exterior' ? '旷野险境' : type === 'realm' ? '秘境位面' : '室内空间')}
-                  tier={type === 'realm' ? '小世界/位面' : undefined}
-                  onSelect={(suggestedName) => setName(suggestedName)}
+                <textarea
+                  rows={4}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="这里能看到、听到、闻到什么？"
+                  className="w-full p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-accent transition leading-relaxed resize-none"
                 />
               </div>
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="如：断剑峰、第七号地下黑市、栖云古渡"
-                className="w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB] transition"
-              />
-            </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                场景类型
-              </label>
-              <select
-                value={type}
-                onChange={(e) => setType(e.target.value as LocationType)}
-                className="w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB] transition"
-              >
-                {TYPE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label} — {opt.desc}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-              共享作用域
-            </label>
-            <div className="flex gap-3">
-              <label
-                onClick={() => setScope('project')}
-                className={`flex-1 flex items-center gap-2 p-2.5 rounded-xl border text-xs cursor-pointer transition ${
-                  scope === 'project'
-                    ? 'border-[#5671CB] bg-[#5671CB]/5 text-[#5671CB] font-semibold'
-                    : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400'
-                }`}
-              >
-                <BookOpen className="w-4 h-4 shrink-0" />
-                <div>
-                  <div>📖 本作专属场景</div>
-                  <div className="text-[10px] text-zinc-400 font-normal">仅在当前作品故事中生效</div>
-                </div>
-              </label>
-
-              <label
-                onClick={() => setScope('universe')}
-                className={`flex-1 flex items-center gap-2 p-2.5 rounded-xl border text-xs cursor-pointer transition ${
-                  scope === 'universe'
-                    ? 'border-[#5671CB] bg-[#5671CB]/5 text-[#5671CB] font-semibold'
-                    : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400'
-                }`}
-              >
-                <Globe className="w-4 h-4 shrink-0" />
-                <div>
-                  <div>🌌 宇宙母体共享场景</div>
-                  <div className="text-[10px] text-zinc-400 font-normal">如宇宙主城、圣山等跨书通用地理</div>
-                </div>
-              </label>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-              一句话空间定位
-            </label>
-            <input
-              type="text"
-              value={summary}
-              onChange={(e) => setSummary(e.target.value)}
-              placeholder="如：横跨天堑巨渊的废弃浮空渡口，常年笼罩在不散的青霭与电芒之中"
-              className="w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB] transition"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-              细腻感官环境描写（光影、色彩、气味、声音与建筑地貌）
-            </label>
-            <textarea
-              rows={4}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="细腻描写此处的视觉光影变化、空气温度、微风中的特殊气味、回荡的声音声效，以及建筑材质与地貌轮廓。AI 伴写助手将根据这段环境描写实时渲染在场氛围..."
-              className="w-full p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB] transition leading-relaxed resize-none"
-            />
-          </div>
-
-          {/* 生图锚点 Prompt */}
-          <div className="p-3.5 bg-purple-50/50 dark:bg-purple-950/20 border border-purple-200/60 dark:border-purple-800/40 rounded-xl space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-purple-700 dark:text-purple-300">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>跨模态 AI 生图专用场景视觉锚点 (Visual Anchor Prompt)</span>
-              </div>
-              {visualAnchorPrompt && (
-                <button
-                  type="button"
-                  onClick={handleCopyPrompt}
-                  className="text-[11px] text-purple-600 dark:text-purple-400 hover:text-purple-900 font-medium flex items-center gap-1 cursor-pointer"
-                >
-                  {isCopiedPrompt ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-                  <span>{isCopiedPrompt ? '已复制' : '复制英文 Prompt'}</span>
-                </button>
-              )}
-            </div>
-            <p className="text-[11px] text-zinc-500 leading-relaxed">
-              用于生成该场景概念插画的英文关键词。固定环境构图、光影材质与色调，保证场景跨模态一致性。
-            </p>
-            <textarea
-              rows={2}
-              value={visualAnchorPrompt}
-              onChange={(e) => setVisualAnchorPrompt(e.target.value)}
-              placeholder="如: ancient floating ferry dock, broken bronze chains connecting celestial floating rocks, eerie blue phosphorescent mist, stormy overcast sky, epic depth, cinematic fantasy concept art, 8k"
-              className="w-full p-2.5 bg-white dark:bg-zinc-900 font-mono text-xs text-purple-900 dark:text-purple-200 border border-purple-200 dark:border-purple-800/60 rounded-lg focus:outline-hidden focus:border-purple-500 resize-none leading-relaxed"
-            />
-          </div>
-
-          {/* 势力标签与场景规则 */}
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                归属势力与常驻群体
-              </label>
-              <div className="flex items-center gap-2 mb-2">
-                <input
-                  type="text"
-                  value={factionInput}
-                  onChange={(e) => setFactionInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddFaction();
-                    }
-                  }}
-                  placeholder="如：黑市商会、流亡修士"
-                  className="flex-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB]"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddFaction}
-                  className="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-xs font-medium rounded-xl transition cursor-pointer"
-                >
-                  添加
-                </button>
-              </div>
-              {factions.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {factions.map((f, i) => (
-                    <span
-                      key={i}
-                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[11px]"
+              {/* 生图锚点 Prompt */}
+              <div className="p-3.5 bg-purple-50/50 dark:bg-purple-950/20 border border-purple-200/60 dark:border-purple-800/40 rounded-xl space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-purple-700 dark:text-purple-300">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>插画参考词（可选）</span>
+                  </div>
+                  {visualAnchorPrompt && (
+                    <button
+                      type="button"
+                      onClick={handleCopyPrompt}
+                      className="text-[11px] text-purple-600 dark:text-purple-400 hover:text-purple-900 font-medium flex items-center gap-1 cursor-pointer"
                     >
-                      <span>{f}</span>
-                      <button
-                        type="button"
-                        onClick={() => setFactions(factions.filter((_, idx) => idx !== i))}
-                        className="hover:text-rose-500"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </span>
-                  ))}
+                      {isCopiedPrompt ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                      <span>{isCopiedPrompt ? '已复制' : '复制参考词'}</span>
+                    </button>
+                  )}
                 </div>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1">
-                <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />
-                <span>场景特殊铁律与禁忌</span>
-              </label>
-              <div className="flex items-center gap-2 mb-2">
-                <input
-                  type="text"
-                  value={ruleInput}
-                  onChange={(e) => setRuleInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddRule();
-                    }
-                  }}
-                  placeholder="如：暴雨期禁止御剑、不可动明火"
-                  className="flex-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB]"
+                <p className="text-[11px] text-zinc-500 leading-relaxed">
+                  记下构图、光线和画风，之后可以复制到生图工具中作为参考。
+                </p>
+                <textarea
+                  rows={2}
+                  value={visualAnchorPrompt}
+                  onChange={(e) => setVisualAnchorPrompt(e.target.value)}
+                  placeholder="如: ancient floating ferry dock, broken bronze chains connecting celestial floating rocks, eerie blue phosphorescent mist, stormy overcast sky, epic depth, cinematic fantasy concept art, 8k"
+                  className="w-full p-2.5 bg-white dark:bg-zinc-900 font-mono text-xs text-purple-900 dark:text-purple-200 border border-purple-200 dark:border-purple-800/60 rounded-lg focus:outline-hidden focus:border-purple-500 resize-none leading-relaxed"
                 />
-                <button
-                  type="button"
-                  onClick={handleAddRule}
-                  className="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-xs font-medium rounded-xl transition cursor-pointer"
-                >
-                  添加
-                </button>
               </div>
-              {rules.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {rules.map((r, i) => (
-                    <span
-                      key={i}
-                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800/40 text-[11px]"
+
+              {/* 势力标签与场景规则 */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    归属势力与常驻群体
+                  </label>
+                  <div className="flex items-center gap-2 mb-2">
+                    <input
+                      type="text"
+                      value={factionInput}
+                      onChange={(e) => setFactionInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddFaction();
+                        }
+                      }}
+                      placeholder="如：黑市商会、流亡修士"
+                      className="flex-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-accent"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddFaction}
+                      className="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-xs font-medium rounded-xl transition cursor-pointer"
                     >
-                      <span>{r}</span>
-                      <button
-                        type="button"
-                        onClick={() => setRules(rules.filter((_, idx) => idx !== i))}
-                        className="hover:text-rose-500"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </span>
-                  ))}
+                      添加
+                    </button>
+                  </div>
+                  {factions.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {factions.map((f, i) => (
+                        <span
+                          key={i}
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[11px]"
+                        >
+                          <span>{f}</span>
+                          <button
+                            type="button"
+                            onClick={() => setFactions(factions.filter((_, idx) => idx !== i))}
+                            className="hover:text-rose-500"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1">
+                    <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />
+                    <span>场景特殊铁律与禁忌</span>
+                  </label>
+                  <div className="flex items-center gap-2 mb-2">
+                    <input
+                      type="text"
+                      value={ruleInput}
+                      onChange={(e) => setRuleInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddRule();
+                        }
+                      }}
+                      placeholder="如：暴雨期禁止御剑、不可动明火"
+                      className="flex-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-accent"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddRule}
+                      className="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-xs font-medium rounded-xl transition cursor-pointer"
+                    >
+                      添加
+                    </button>
+                  </div>
+                  {rules.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {rules.map((r, i) => (
+                        <span
+                          key={i}
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800/40 text-[11px]"
+                        >
+                          <span>{r}</span>
+                          <button
+                            type="button"
+                            onClick={() => setRules(rules.filter((_, idx) => idx !== i))}
+                            className="hover:text-rose-500"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
             </div>
-          </div>
+          </details>
 
           {/* 底部操作工具栏 */}
           <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between">
@@ -559,7 +499,7 @@ export const LocationModal: React.FC = () => {
                 )
               )}
 
-              {activeNode && (
+              {activeNode && isEditing && (
                 <button
                   type="button"
                   onClick={handleSetToCurrentChapter}
@@ -576,17 +516,17 @@ export const LocationModal: React.FC = () => {
               <button
                 type="button"
                 onClick={closeLocationModal}
-                className="px-4 py-2 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition cursor-pointer"
+                className="btn-secondary h-9 px-4 text-sm"
               >
                 取消
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-5 py-2 text-xs font-medium text-white bg-[#5671CB] hover:bg-[#4860b8] rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                className="btn-primary h-9 px-4 text-sm flex items-center gap-1.5 disabled:opacity-60"
               >
                 {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{isEditing ? '保存修改' : '创建场景'}</span>
+                <span>{isEditing ? '保存修改' : '保存地点'}</span>
               </button>
             </div>
           </div>

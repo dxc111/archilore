@@ -746,7 +746,7 @@ export const TipTapEditor: React.FC = () => {
                 if (e.key === 'Escape') setIsEditingTitle(false);
               }}
               autoFocus
-              className="editor-toolbar-name text-xs font-semibold text-zinc-900 dark:text-zinc-100 bg-white dark:bg-zinc-900 border border-[#5671CB] rounded px-2 py-0.5 outline-none max-w-[16rem] shadow-2xs"
+              className="editor-toolbar-name text-xs font-semibold text-zinc-900 dark:text-zinc-100 bg-white dark:bg-zinc-900 border border-accent rounded px-2 py-0.5 outline-none max-w-[16rem] shadow-2xs"
             />
           ) : (
             <div className="editor-toolbar-title">
@@ -790,7 +790,7 @@ export const TipTapEditor: React.FC = () => {
           {loadError && (
             <span className="text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-2" title={loadError}>
               正文读取失败
-              <button type="button" className="text-[#5671CB] cursor-pointer shrink-0" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
+              <button type="button" className="text-accent cursor-pointer shrink-0" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
                 重试读取
               </button>
             </span>
@@ -800,7 +800,7 @@ export const TipTapEditor: React.FC = () => {
               尚未写入磁盘
               <button
                 type="button"
-                className="text-[#5671CB] cursor-pointer shrink-0"
+                className="text-accent cursor-pointer shrink-0"
                 onClick={() => { void flushSaveRef.current(); }}
               >
                 重试保存
@@ -885,7 +885,10 @@ export const TipTapEditor: React.FC = () => {
           ['--editor-line-height' as string]: `${lineHeight}`,
         }}
       >
-        <EditorContent editor={editor} />
+        <div className="relative">
+          {editor?.isEmpty && !loadError && <p aria-hidden="true" className="editor-first-line">从一个画面、一句对白，或此刻想到的事写起…</p>}
+          <EditorContent editor={editor} />
+        </div>
       </div>
 
       {/* 选中文本上下文悬浮操作条 (Selection Floating Bubble + Motion Spring) */}
@@ -907,7 +910,7 @@ export const TipTapEditor: React.FC = () => {
             <button
               onClick={() => editor?.chain().focus().toggleBold().run()}
               className={`p-1 rounded hover:bg-zinc-700 transition ${
-                editor?.isActive('bold') ? 'text-[#9cb1f7]' : ''
+                editor?.isActive('bold') ? 'text-accent-ink' : ''
               }`}
               title="粗体"
             >
@@ -916,7 +919,7 @@ export const TipTapEditor: React.FC = () => {
             <button
               onClick={() => editor?.chain().focus().toggleItalic().run()}
               className={`p-1 rounded hover:bg-zinc-700 transition ${
-                editor?.isActive('italic') ? 'text-[#9cb1f7]' : ''
+                editor?.isActive('italic') ? 'text-accent-ink' : ''
               }`}
               title="斜体"
             >
@@ -1018,7 +1021,7 @@ export const TipTapEditor: React.FC = () => {
                 }}
                 className={`px-2.5 py-1.5 rounded-lg text-xs cursor-pointer flex items-center justify-between transition ${
                   index === selectedIndex
-                    ? 'bg-[#5671CB] text-white font-medium'
+                    ? 'bg-accent text-white font-medium'
                     : 'hover:bg-zinc-100 dark:hover:bg-zinc-750 text-zinc-800 dark:text-zinc-200'
                 }`}
               >
@@ -1061,7 +1064,7 @@ export const TipTapEditor: React.FC = () => {
           >
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
-                <User className="w-4 h-4 text-[#5671CB] dark:text-[#9cb1f7]" />
+                <User className="w-4 h-4 text-accent dark:text-accent-ink" />
                 <span className="font-bold text-zinc-900 dark:text-zinc-100 text-sm">
                   {hoveredCharacter.character.name}
                 </span>
@@ -1070,7 +1073,7 @@ export const TipTapEditor: React.FC = () => {
                 className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
                   hoveredCharacter.character.role === 'protagonist'
                     ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                    : 'bg-[#5671CB]/10 text-[#5671CB] dark:bg-[#5671CB]/20 dark:text-[#9cb1f7]'
+                    : 'bg-accent/10 text-accent dark:bg-accent/20 dark:text-accent-ink'
                 }`}
               >
                 {hoveredCharacter.character.role === 'protagonist' ? '主角' : '配角'}
@@ -1106,7 +1109,7 @@ export const TipTapEditor: React.FC = () => {
           >
             <div className="flex items-center justify-between pb-2 border-b border-zinc-100 dark:border-zinc-800">
               <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-200">
-                <ListTree className="w-3.5 h-3.5 text-[#5671CB]" />
+                <ListTree className="w-3.5 h-3.5 text-accent" />
                 <span>章节小节目录</span>
               </div>
               <button
@@ -1127,7 +1130,7 @@ export const TipTapEditor: React.FC = () => {
                   <button
                     key={h.id}
                     onClick={() => scrollToPos(h.pos)}
-                    className={`w-full text-left px-2 py-1.5 rounded-lg hover:bg-[#5671CB]/10 dark:hover:bg-[#5671CB]/20 hover:text-[#5671CB] dark:hover:text-[#9cb1f7] text-zinc-600 dark:text-zinc-300 transition truncate ${
+                    className={`w-full text-left px-2 py-1.5 rounded-lg hover:bg-accent/10 dark:hover:bg-accent/20 hover:text-accent dark:hover:text-accent-ink text-zinc-600 dark:text-zinc-300 transition truncate ${
                       h.level === 3 ? 'pl-5 text-[11px]' : 'font-medium'
                     }`}
                     title={h.title}

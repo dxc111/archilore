@@ -16,13 +16,12 @@ import {
   ShieldAlert,
   Zap,
   Tag,
-  BookOpen,
-  Globe,
   Loader2,
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import { useAgentStore } from '../../stores/agent.store';
 import { showToast } from '../../stores/toast.store';
+import { useDialog } from '../common/useDialog';
 import { InPlaceNameHelper } from '../naming/InPlaceNameHelper';
 import type { Character, CharacterRole, Ability } from '@shared/types/index.js';
 
@@ -107,18 +106,7 @@ export const CharacterModal: React.FC = () => {
     setShowDeleteConfirm(false);
   }, [isCharacterModalOpen, editingCharacter]);
 
-  // Escape 键快速关闭
-  useEffect(() => {
-    if (!isCharacterModalOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closeCharacterModal();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isCharacterModalOpen, closeCharacterModal]);
+  const dialogRef = useDialog(isCharacterModalOpen, closeCharacterModal);
 
   if (!isCharacterModalOpen) return null;
 
@@ -179,7 +167,7 @@ export const CharacterModal: React.FC = () => {
     navigator.clipboard.writeText(visualAnchorPrompt);
     setIsCopiedPrompt(true);
     setTimeout(() => setIsCopiedPrompt(false), 2000);
-    showToast('生图锚点 Prompt 已复制到剪贴板', 'success');
+    showToast('插画参考词已复制', 'success');
   };
 
   // AI 智能润色补全人物
@@ -261,7 +249,11 @@ export const CharacterModal: React.FC = () => {
         await updateCharacter(editingCharacter.id, payload);
         showToast(`角色【${name.trim()}】已更新`, 'success');
       } else {
-        await createCharacter(payload);
+        const saved = await createCharacter(payload);
+        if (!saved) {
+          showToast('人物未保存，请重试。填写的内容已保留。', 'error');
+          return;
+        }
         showToast(`角色【${name.trim()}】已创建`, 'success');
       }
       closeCharacterModal();
@@ -291,21 +283,26 @@ export const CharacterModal: React.FC = () => {
       onClick={closeCharacterModal}
     >
       <div
-        className="w-full max-w-2xl max-h-[90vh] bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="character-dialog-title"
+        tabIndex={-1}
+        className="studio-dialog record-dialog w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 顶部标题栏 */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/40">
+        <div className="flex items-center justify-between px-6 py-5 gap-4">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#5671CB]/10 text-[#5671CB] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-[var(--character-tint)] text-[var(--character-ink)] flex items-center justify-center">
               <User className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                {isEditing ? `编辑角色：${editingCharacter?.name}` : '设计全新人物档案'}
+              <h2 id="character-dialog-title" className="text-lg font-semibold text-[var(--label)]">
+                {isEditing ? `编辑人物：${editingCharacter?.name}` : '新增人物'}
               </h2>
-              <p className="text-[11px] text-zinc-500">
-                构建具有立体灵魂、清晰动机与跨模态生图一致性的角色设定
+              <p className="mt-1 text-xs text-[var(--label-secondary)]">
+                先记下名字和一句介绍，其他细节随时补充。
               </p>
             </div>
           </div>
@@ -315,8 +312,8 @@ export const CharacterModal: React.FC = () => {
               type="button"
               onClick={handleAiPolish}
               disabled={isAiPolishing}
-              className="px-2.5 py-1 text-xs font-medium text-[#5671CB] bg-[#5671CB]/10 hover:bg-[#5671CB]/20 rounded-lg flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
-              title="根据现有信息，由 AI 自动推演并补全高契合度的人设细节与生图锚点"
+              className="px-2.5 py-1 text-xs font-medium text-[var(--label-secondary)] hover:bg-[var(--fill-secondary)] rounded-lg flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+              title="根据已填写的信息，生成可修改的人物细节"
             >
               {isAiPolishing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -329,6 +326,7 @@ export const CharacterModal: React.FC = () => {
             <button
               type="button"
               onClick={closeCharacterModal}
+              aria-label="关闭"
               className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -337,46 +335,46 @@ export const CharacterModal: React.FC = () => {
         </div>
 
         {/* 标签栏导航 */}
-        <div className="flex items-center px-6 border-b border-zinc-100 dark:border-zinc-800/80 bg-white dark:bg-[#18181B] text-xs">
+        <div className="flex items-center px-6 border-b border-zinc-100 dark:border-zinc-800/80 text-xs">
           <button
             type="button"
             onClick={() => setActiveTab('basic')}
             className={`py-2.5 px-3 border-b-2 font-medium transition cursor-pointer ${
               activeTab === 'basic'
-                ? 'border-[#5671CB] text-[#5671CB]'
+                ? 'border-accent text-accent-ink'
                 : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
             }`}
           >
-            基础身份
+            基本信息
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('visual')}
             className={`py-2.5 px-3 border-b-2 font-medium transition cursor-pointer ${
               activeTab === 'visual'
-                ? 'border-[#5671CB] text-[#5671CB]'
+                ? 'border-accent text-accent-ink'
                 : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
             }`}
           >
-            体貌与生图锚点
+            外貌
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('psychology')}
             className={`py-2.5 px-3 border-b-2 font-medium transition cursor-pointer ${
               activeTab === 'psychology'
-                ? 'border-[#5671CB] text-[#5671CB]'
+                ? 'border-accent text-accent-ink'
                 : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
             }`}
           >
-            性格与动机
+            性格经历
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('abilities')}
             className={`py-2.5 px-3 border-b-2 font-medium transition cursor-pointer ${
               activeTab === 'abilities'
-                ? 'border-[#5671CB] text-[#5671CB]'
+                ? 'border-accent text-accent-ink'
                 : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
             }`}
           >
@@ -389,142 +387,84 @@ export const CharacterModal: React.FC = () => {
           {/* Tab 1: 基础身份 */}
           {activeTab === 'basic' && (
             <div className="space-y-4 animate-in fade-in duration-150">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                      角色姓名 <span className="text-rose-500">*</span>
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label htmlFor="character-name" className="text-sm font-medium">人物名字</label>
+                  <InPlaceNameHelper category="character" hint={summary} onSelect={setName} />
+                </div>
+                <input id="character-name" data-autofocus required value={name}
+                  onChange={(e) => setName(e.target.value)} placeholder="这个人物叫什么？" className="studio-input w-full" />
+              </div>
+              <div>
+                <label htmlFor="character-summary" className="block text-sm font-medium mb-1.5">一句介绍（可选）</label>
+                <input id="character-summary" value={summary} onChange={(e) => setSummary(e.target.value)}
+                  placeholder="例如：守着海边灯塔，等待一封回信的年轻人" className="studio-input w-full" />
+              </div>
+              <details className="record-details">
+                <summary>更多身份信息（可选）</summary>
+                <div className="space-y-4 pt-4">
+                  <div>
+                    <label htmlFor="character-role" className="block text-xs font-medium mb-1.5">人物定位</label>
+                    <select id="character-role" value={role} onChange={(e) => setRole(e.target.value as CharacterRole)} className="studio-input w-full">
+                      {ROLE_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="character-scope" className="block text-xs font-medium mb-1.5">资料用于</label>
+                    <select id="character-scope" value={scope} onChange={(e) => setScope(e.target.value as 'project' | 'universe')} className="studio-input w-full">
+                      <option value="project">仅这部作品</option>
+                      <option value="universe">同一创作集的所有作品</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      代称与别名
                     </label>
-                    <InPlaceNameHelper
-                      category="character"
-                      hint={summary || (role === 'protagonist' ? '主角' : role === 'antagonist' ? '反派' : '配角')}
-                      onSelect={(suggestedName) => setName(suggestedName)}
-                    />
-                  </div>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="如：苏格拉底、沈青霜"
-                    className="w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB] transition"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    角色定位
-                  </label>
-                  <select
-                    value={role}
-                    onChange={(e) => setRole(e.target.value as CharacterRole)}
-                    className="w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB] transition"
-                  >
-                    {ROLE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label} — {opt.desc}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  共享作用域
-                </label>
-                <div className="flex gap-3">
-                  <label
-                    onClick={() => setScope('project')}
-                    className={`flex-1 flex items-center gap-2 p-2.5 rounded-xl border text-xs cursor-pointer transition ${
-                      scope === 'project'
-                        ? 'border-[#5671CB] bg-[#5671CB]/5 text-[#5671CB] font-semibold'
-                        : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400'
-                    }`}
-                  >
-                    <BookOpen className="w-4 h-4 shrink-0" />
-                    <div>
-                      <div>📖 本作专属角色</div>
-                      <div className="text-[10px] text-zinc-400 font-normal">仅在当前作品故事中出场</div>
-                    </div>
-                  </label>
-
-                  <label
-                    onClick={() => setScope('universe')}
-                    className={`flex-1 flex items-center gap-2 p-2.5 rounded-xl border text-xs cursor-pointer transition ${
-                      scope === 'universe'
-                        ? 'border-[#5671CB] bg-[#5671CB]/5 text-[#5671CB] font-semibold'
-                        : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400'
-                    }`}
-                  >
-                    <Globe className="w-4 h-4 shrink-0" />
-                    <div>
-                      <div>🌌 宇宙母体共享角色</div>
-                      <div className="text-[10px] text-zinc-400 font-normal">本 IP 宇宙所有系列作品跨书共享</div>
-                    </div>
-                  </label>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  代称与别名
-                </label>
-                <div className="flex items-center gap-2 mb-2">
-                  <input
-                    type="text"
-                    value={aliasInput}
-                    onChange={(e) => setAliasInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddAlias();
-                      }
-                    }}
-                    placeholder="输入别名后回车添加，如：夜游子、青玉剑客"
-                    className="flex-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB]"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddAlias}
-                    className="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-xs font-medium rounded-xl transition cursor-pointer"
-                  >
-                    添加
-                  </button>
-                </div>
-                {aliases.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {aliases.map((a, i) => (
-                      <span
-                        key={i}
-                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[11px]"
+                    <div className="flex items-center gap-2 mb-2">
+                      <input
+                        type="text"
+                        value={aliasInput}
+                        onChange={(e) => setAliasInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddAlias();
+                          }
+                        }}
+                        placeholder="输入别名后回车添加，如：夜游子、青玉剑客"
+                        className="flex-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-accent"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddAlias}
+                        className="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-xs font-medium rounded-xl transition cursor-pointer"
                       >
-                        <span>{a}</span>
-                        <button
-                          type="button"
-                          onClick={() => setAliases(aliases.filter((_, idx) => idx !== i))}
-                          className="hover:text-rose-500"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </span>
-                    ))}
+                        添加
+                      </button>
+                    </div>
+                    {aliases.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {aliases.map((a, i) => (
+                          <span
+                            key={i}
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[11px]"
+                          >
+                            <span>{a}</span>
+                            <button
+                              type="button"
+                              onClick={() => setAliases(aliases.filter((_, idx) => idx !== i))}
+                              className="hover:text-rose-500"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  一句话身份定位
-                </label>
-                <input
-                  type="text"
-                  value={summary}
-                  onChange={(e) => setSummary(e.target.value)}
-                  placeholder="如：身负师门重托、孤身游走在黑白两道边界的冷峻剑士"
-                  className="w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB] transition"
-                />
-              </div>
+                </div>
+              </details>
             </div>
           )}
 
@@ -533,14 +473,14 @@ export const CharacterModal: React.FC = () => {
             <div className="space-y-4 animate-in fade-in duration-150">
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  外貌体态与服饰特征（自然语言白描）
+                  外貌与衣着（可选）
                 </label>
                 <textarea
                   rows={3}
                   value={appearance}
                   onChange={(e) => setAppearance(e.target.value)}
                   placeholder="描写角色的五官神态、身形骨相、常穿衣饰与标志性随身物品..."
-                  className="w-full p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB] transition leading-relaxed resize-none"
+                  className="w-full p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-accent transition leading-relaxed resize-none"
                 />
               </div>
 
@@ -548,7 +488,7 @@ export const CharacterModal: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-purple-700 dark:text-purple-300">
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>跨模态 AI 生图专用视觉锚点 (Visual Anchor Prompt)</span>
+                    <span>插画参考词（可选）</span>
                   </div>
                   {visualAnchorPrompt && (
                     <button
@@ -557,12 +497,12 @@ export const CharacterModal: React.FC = () => {
                       className="text-[11px] text-purple-600 dark:text-purple-400 hover:text-purple-900 font-medium flex items-center gap-1 cursor-pointer"
                     >
                       {isCopiedPrompt ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-                      <span>{isCopiedPrompt ? '已复制' : '复制英文 Prompt'}</span>
+                      <span>{isCopiedPrompt ? '已复制' : '复制参考词'}</span>
                     </button>
                   )}
                 </div>
                 <p className="text-[11px] text-zinc-500 leading-relaxed">
-                  固定英文画风与人物特征关键词，保证在 Midjourney / Stable Diffusion / Flux 中跨章节生成的人物插画绝不崩脸换人。
+                  记下外貌、服饰和画风，之后可以复制到生图工具中作为参考。
                 </p>
                 <textarea
                   rows={3}
@@ -594,7 +534,7 @@ export const CharacterModal: React.FC = () => {
                       }
                     }}
                     placeholder="输入性格标签回车添加，如：隐忍、果决、深沉"
-                    className="flex-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB]"
+                    className="flex-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-accent"
                   />
                   <button
                     type="button"
@@ -634,7 +574,7 @@ export const CharacterModal: React.FC = () => {
                   value={motivation}
                   onChange={(e) => setMotivation(e.target.value)}
                   placeholder="驱动该角色不顾一切采取行动的终极欲望或恐惧..."
-                  className="w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB] transition"
+                  className="w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-accent transition"
                 />
               </div>
 
@@ -654,7 +594,7 @@ export const CharacterModal: React.FC = () => {
                       }
                     }}
                     placeholder="输入弱点标签回车添加，如：重度旧伤反噬、极度傲慢"
-                    className="flex-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB]"
+                    className="flex-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-accent"
                   />
                   <button
                     type="button"
@@ -694,7 +634,7 @@ export const CharacterModal: React.FC = () => {
                   value={backstory}
                   onChange={(e) => setBackstory(e.target.value)}
                   placeholder="交待角色的成长经历、曾遭遇的重大转折事件与隐秘渊源..."
-                  className="w-full p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB] transition leading-relaxed resize-none"
+                  className="w-full p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-accent transition leading-relaxed resize-none"
                 />
               </div>
             </div>
@@ -712,7 +652,7 @@ export const CharacterModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleAddAbility}
-                    className="text-[11px] text-[#5671CB] hover:underline font-medium flex items-center gap-1 cursor-pointer"
+                    className="text-[11px] text-accent hover:underline font-medium flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
                     <span>新增能力</span>
@@ -738,14 +678,14 @@ export const CharacterModal: React.FC = () => {
                         value={ab.name}
                         onChange={(e) => handleUpdateAbility(idx, 'name', e.target.value)}
                         placeholder="能力或招式名称，如：断水剑诀"
-                        className="w-4/5 px-2.5 py-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-zinc-800 dark:text-zinc-200 focus:outline-hidden focus:border-[#5671CB]"
+                        className="w-4/5 px-2.5 py-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-zinc-800 dark:text-zinc-200 focus:outline-hidden focus:border-accent"
                       />
                       <textarea
                         rows={2}
                         value={ab.description}
                         onChange={(e) => handleUpdateAbility(idx, 'description', e.target.value)}
                         placeholder="描述该能力的效果、消耗与代价..."
-                        className="w-full p-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs text-zinc-600 dark:text-zinc-300 focus:outline-hidden focus:border-[#5671CB] resize-none"
+                        className="w-full p-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs text-zinc-600 dark:text-zinc-300 focus:outline-hidden focus:border-accent resize-none"
                       />
                     </div>
                   ))}
@@ -774,7 +714,7 @@ export const CharacterModal: React.FC = () => {
                       }
                     }}
                     placeholder="输入行为红线回车添加，如：不可滥杀无辜、月圆之夜真气滞涩"
-                    className="flex-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-[#5671CB]"
+                    className="flex-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-accent"
                   />
                   <button
                     type="button"
@@ -846,17 +786,17 @@ export const CharacterModal: React.FC = () => {
               <button
                 type="button"
                 onClick={closeCharacterModal}
-                className="px-4 py-2 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition cursor-pointer"
+                className="btn-secondary h-9 px-4 text-sm"
               >
                 取消
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-5 py-2 text-xs font-medium text-white bg-[#5671CB] hover:bg-[#4860b8] rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                className="btn-primary h-9 px-4 text-sm flex items-center gap-1.5 disabled:opacity-60"
               >
                 {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{isEditing ? '保存修改' : '创建角色'}</span>
+                <span>{isEditing ? '保存修改' : '保存人物'}</span>
               </button>
             </div>
           </div>

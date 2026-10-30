@@ -200,7 +200,7 @@ export const ImportTxtModal: React.FC = () => {
           {/* 顶部标题栏 */}
           <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between shrink-0 bg-zinc-50/50 dark:bg-zinc-900/30">
             <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-[#5671CB]/10 text-[#5671CB] dark:text-[#8fa2eb]">
+              <div className="p-2 rounded-xl bg-accent/10 text-accent dark:text-accent-ink">
                 <FileText className="w-4 h-4" />
               </div>
               <div>
@@ -230,7 +230,7 @@ export const ImportTxtModal: React.FC = () => {
             {/* 状态 1：正在解析分析文件 */}
             {isAnalyzing && (
               <div className="py-20 flex flex-col items-center justify-center space-y-3">
-                <Loader2 className="w-8 h-8 animate-spin text-[#5671CB]" />
+                <Loader2 className="w-8 h-8 animate-spin text-accent" />
                 <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
                   正在识别编码并拆分章节…
                 </p>
@@ -249,11 +249,11 @@ export const ImportTxtModal: React.FC = () => {
                 onClick={handlePickFile}
                 className={`border-2 border-dashed rounded-2xl p-10 sm:p-14 text-center cursor-pointer transition flex flex-col items-center justify-center space-y-3.5 ${
                   isDragOver
-                    ? 'border-[#5671CB] bg-[#5671CB]/5 dark:bg-[#5671CB]/10'
-                    : 'border-zinc-200 dark:border-zinc-800 hover:border-[#5671CB] dark:hover:border-[#5671CB] bg-zinc-50/60 dark:bg-zinc-900/40'
+                    ? 'border-accent bg-accent/5 dark:bg-accent/10'
+                    : 'border-zinc-200 dark:border-zinc-800 hover:border-accent dark:hover:border-accent bg-zinc-50/60 dark:bg-zinc-900/40'
                 }`}
               >
-                <div className="p-4 rounded-2xl bg-white dark:bg-zinc-800 shadow-xs text-[#5671CB]">
+                <div className="p-4 rounded-2xl bg-white dark:bg-zinc-800 shadow-xs text-accent">
                   <Upload className="w-8 h-8" />
                 </div>
                 <div className="space-y-1">
@@ -271,7 +271,7 @@ export const ImportTxtModal: React.FC = () => {
                     e.stopPropagation();
                     handlePickFile();
                   }}
-                  className="px-4 py-2 text-xs font-medium bg-[#5671CB] text-white hover:bg-[#4860b5] rounded-xl shadow-xs transition cursor-pointer"
+                  className="px-4 py-2 text-xs font-medium bg-accent text-white hover:bg-[#4860b5] rounded-xl shadow-xs transition cursor-pointer"
                 >
                   浏览本地文件
                 </button>
@@ -360,7 +360,7 @@ export const ImportTxtModal: React.FC = () => {
                   type="button"
                   onClick={() => void handlePickFile()}
                   disabled={isImporting || isAnalyzing}
-                  className="text-[#5671CB] shrink-0 cursor-pointer"
+                  className="text-accent shrink-0 cursor-pointer"
                 >
                   更换文件
                 </button>
@@ -381,7 +381,7 @@ export const ImportTxtModal: React.FC = () => {
                 type="button"
                 onClick={handleConfirmImport}
                 disabled={!analysis || isImporting || isAnalyzing}
-                className="px-4 py-2 text-xs font-medium bg-[#5671CB] text-white hover:bg-[#4860b5] rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-4 py-2 text-xs font-medium bg-accent text-white hover:bg-[#4860b5] rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isImporting ? (
                   <>

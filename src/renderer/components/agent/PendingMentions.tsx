@@ -66,7 +66,7 @@ export const ChapterPendingStrip: React.FC = () => {
               <button
                 type="button"
                 disabled={savingId === row.id}
-                className="text-[#5671CB] cursor-pointer disabled:opacity-50"
+                className="text-accent cursor-pointer disabled:opacity-50"
                 onClick={() => void saveUpgrade(row)}
               >
                 {savingId === row.id ? '写入中…' : '升级'}

@@ -5,6 +5,7 @@
 
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { AccentTheme } from '../appearance';
 
 export type LiteraryFontFamily = 'serif' | 'sans' | 'kaiti' | 'fangsong';
 export type PaperTheme = 'default' | 'paper' | 'eyecare' | 'night';
@@ -29,6 +30,8 @@ interface UIState {
   lineHeight: number;
   firstLineIndent: boolean;
   paperTheme: PaperTheme;
+  accentTheme: AccentTheme;
+  setAccentTheme: (theme: AccentTheme) => void;
   paperMode: boolean; // 向下兼容
   typewriterMode: boolean;
   focusMode: boolean;
@@ -103,6 +106,8 @@ export const useUIStore = create<UIState>()(
       lineHeight: 1.95,
       firstLineIndent: true,
       paperTheme: 'default',
+      accentTheme: 'iris',
+      setAccentTheme: (theme) => set({ accentTheme: theme }),
       paperMode: false,
       typewriterMode: false,
       focusMode: false,
@@ -238,6 +243,7 @@ export const useUIStore = create<UIState>()(
         lineHeight: state.lineHeight,
         firstLineIndent: state.firstLineIndent,
         paperTheme: state.paperTheme,
+        accentTheme: state.accentTheme,
         paperMode: state.paperMode,
         typewriterMode: state.typewriterMode,
         focusMode: state.focusMode,

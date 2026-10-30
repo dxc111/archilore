@@ -190,7 +190,7 @@ export const EntityExtractorModal: React.FC = () => {
         {/* 顶部标题栏 */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/40">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#5671CB]/10 text-[#5671CB] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-accent/10 text-accent flex items-center justify-center">
               <Search className="w-4 h-4" />
             </div>
             <div>
@@ -216,7 +216,7 @@ export const EntityExtractorModal: React.FC = () => {
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           {isExtracting ? (
             <div className="py-16 text-center space-y-3">
-              <Loader2 className="w-8 h-8 animate-spin text-[#5671CB] mx-auto opacity-80" />
+              <Loader2 className="w-8 h-8 animate-spin text-accent mx-auto opacity-80" />
               <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                 正在深度剖析本章出场人物与环境地点...
               </p>
@@ -282,7 +282,7 @@ export const EntityExtractorModal: React.FC = () => {
                             type="checkbox"
                             checked={Boolean(selectedChars[c.name])}
                             onChange={() => {}}
-                            className="rounded text-[#5671CB] focus:ring-0 cursor-pointer"
+                            className="rounded text-accent focus:ring-0 cursor-pointer"
                           />
                         )}
                       </div>
@@ -377,7 +377,7 @@ export const EntityExtractorModal: React.FC = () => {
               type="button"
               onClick={handleBatchImport}
               disabled={isImporting || totalNewSelected === 0}
-              className="px-5 py-2 text-xs font-medium text-white bg-[#5671CB] hover:bg-[#4860b8] rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-5 py-2 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {isImporting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>批量入库 ({totalNewSelected})</span>

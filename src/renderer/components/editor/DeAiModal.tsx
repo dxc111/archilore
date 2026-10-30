@@ -123,7 +123,7 @@ export const DeAiModal: React.FC = () => {
         {/* 顶部标题栏 */}
         <div className="px-6 py-4 border-b border-zinc-200/80 dark:border-[#3F3F3F] flex items-center justify-between bg-zinc-50/50 dark:bg-[#0A0B0B]/60">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-[#5671CB] text-white">
+            <div className="p-2 rounded-xl bg-accent text-white">
               <Eraser className="w-5 h-5" />
             </div>
             <div>
@@ -154,7 +154,7 @@ export const DeAiModal: React.FC = () => {
         {/* 规则检视横幅 */}
         <div className="px-6 py-2.5 bg-zinc-50 dark:bg-[#0A0B0B]/90 border-b border-zinc-200/80 dark:border-[#3F3F3F] flex items-center justify-between text-xs">
           <div className="flex items-center gap-2">
-            <ShieldAlert className="w-4 h-4 text-[#5671CB] shrink-0" />
+            <ShieldAlert className="w-4 h-4 text-accent shrink-0" />
             <span className="text-zinc-700 dark:text-zinc-300 font-medium">
               {lintResult ? lintResult.summary : '正在分析段落用词与句式结构...'}
             </span>
@@ -178,8 +178,8 @@ export const DeAiModal: React.FC = () => {
                 }}
                 className={`p-2.5 rounded-2xl border text-left transition cursor-pointer ${
                   selectedStyle === opt.id
-                    ? 'border-[#5671CB] bg-[#5671CB]/8 dark:border-[#5671CB] dark:bg-[#5671CB]/15 ring-1 ring-[#5671CB]'
-                    : 'border-zinc-200 dark:border-[#3F3F3F] hover:border-[#5671CB]/60 dark:hover:border-[#5671CB]/60'
+                    ? 'border-accent bg-accent/8 dark:border-accent dark:bg-accent/15 ring-1 ring-accent'
+                    : 'border-zinc-200 dark:border-[#3F3F3F] hover:border-accent/60 dark:hover:border-accent/60'
                 }`}
               >
                 <div className="flex items-center justify-between mb-0.5">
@@ -204,7 +204,7 @@ export const DeAiModal: React.FC = () => {
               value={customInstruction}
               onChange={(e) => setCustomInstruction(e.target.value)}
               placeholder="可选额外润色指令，如：角色性格更冷峻、强化夜雨打在斗笠上的声音..."
-              className="flex-1 px-3 py-1.5 text-xs bg-zinc-50 dark:bg-[#0A0B0B] border border-zinc-200 dark:border-[#3F3F3F] rounded-xl outline-none focus:ring-1 focus:ring-[#5671CB] focus:border-[#5671CB] text-zinc-800 dark:text-zinc-100"
+              className="flex-1 px-3 py-1.5 text-xs bg-zinc-50 dark:bg-[#0A0B0B] border border-zinc-200 dark:border-[#3F3F3F] rounded-xl outline-none focus:ring-1 focus:ring-accent focus:border-accent text-zinc-800 dark:text-zinc-100"
               onKeyDown={(e) => e.key === 'Enter' && runRewrite()}
             />
             <button

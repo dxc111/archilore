@@ -40,11 +40,11 @@ import { useProjectStore } from '../../stores/project.store';
 import {
   useUIStore,
   type LiteraryFontFamily,
-  type PaperTheme,
   type EditorMaxWidth,
 } from '../../stores/ui.store';
 import { showToast } from '../../stores/toast.store';
 import { useDialog } from '../common/useDialog';
+import { AppearancePicker } from '../common/AppearancePicker';
 import {
   getModelsForProvider,
   getDefaultModelForProvider,
@@ -178,7 +178,6 @@ export const SettingsModal: React.FC = () => {
     setFontSize,
     setLineHeight,
     toggleFirstLineIndent,
-    setPaperTheme,
     setEditorMaxWidth,
     toggleTypewriterMode,
     toggleFocusMode,
@@ -340,12 +339,6 @@ export const SettingsModal: React.FC = () => {
     { id: 'fangsong', label: '仿宋', sample: '聚珍仿宋 · 清丽挺拔' },
   ];
 
-  const THEMES: Array<{ id: PaperTheme; name: string; bgHex: string; textHex: string; borderHex: string }> = [
-    { id: 'default', name: '纯净白', bgHex: '#ffffff', textHex: '#18181b', borderHex: '#e4e4e7' },
-    { id: 'paper', name: '羊皮纸', bgHex: '#fbf8f1', textHex: '#2b2823', borderHex: '#e5ded0' },
-    { id: 'eyecare', name: '豆沙绿', bgHex: '#eef5ee', textHex: '#203322', borderHex: '#d1ded1' },
-    { id: 'night', name: '墨砚黑', bgHex: '#121316', textHex: '#e2e4e9', borderHex: '#2e3038' },
-  ];
 
   return (
     <AnimatePresence>
@@ -367,19 +360,19 @@ export const SettingsModal: React.FC = () => {
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
             transition={{ type: 'spring', duration: 0.22, bounce: 0.15 }}
             onClick={(event) => event.stopPropagation()}
-            className="dialog-canvas bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col h-[650px] overscroll-contain outline-none"
+            className="dialog-canvas bg-[var(--surface)] border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col h-[650px] max-h-[calc(100dvh-48px)] overscroll-contain outline-none"
           >
             {/* 顶栏与 Tab 切换器 */}
             <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 shrink-0 bg-zinc-50 dark:bg-zinc-900">
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <h2 id="settings-dialog-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                    {activeTab === 'models' ? '模型与密钥' : '排版与阅读'}
+                    {activeTab === 'models' ? '模型与密钥' : '外观与排版'}
                   </h2>
                   <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
                     {activeTab === 'models'
                       ? '稿件文件在本机。使用云端模型时，这次发送的正文和设定会离开电脑；只有本地模型不离开这台电脑。密钥保存在系统钥匙串里。'
-                      : '调整字号、行距、中文字体和纸张底色。'}
+                      : '选择喜欢的配色，再调整正文的阅读习惯。'}
                   </p>
                 </div>
                 <button
@@ -398,7 +391,7 @@ export const SettingsModal: React.FC = () => {
                   onClick={() => setActiveTab('models')}
                   className={`px-3 py-1 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
                     activeTab === 'models'
-                      ? 'bg-white dark:bg-zinc-700 text-[#5671CB] dark:text-[#9cb1f7] shadow-xs'
+                      ? 'bg-white dark:bg-zinc-700 text-accent dark:text-accent-ink shadow-xs'
                       : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                   }`}
                 >
@@ -410,12 +403,12 @@ export const SettingsModal: React.FC = () => {
                   onClick={() => setActiveTab('typography')}
                   className={`px-3 py-1 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
                     activeTab === 'typography'
-                      ? 'bg-white dark:bg-zinc-700 text-[#5671CB] dark:text-[#9cb1f7] shadow-xs'
+                      ? 'bg-white dark:bg-zinc-700 text-accent dark:text-accent-ink shadow-xs'
                       : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                   }`}
                 >
                   <Type className="w-3.5 h-3.5" />
-                  <span>排版与阅读</span>
+                  <span>外观与排版</span>
                 </button>
               </div>
             </div>
@@ -444,12 +437,12 @@ export const SettingsModal: React.FC = () => {
                               onClick={() => handleProviderSelect(key)}
                               className={`w-full px-3 py-2.5 rounded-2xl text-left transition flex items-center justify-between group cursor-pointer ${
                                 isSelected
-                                  ? 'bg-white dark:bg-zinc-800 text-[#5671CB] dark:text-[#9cb1f7] font-bold shadow-xs border border-[#5671CB]/30 dark:border-[#5671CB]/40 ring-1 ring-[#5671CB]/20'
+                                  ? 'bg-white dark:bg-zinc-800 text-accent dark:text-accent-ink font-bold shadow-xs border border-accent/30 dark:border-accent/40 ring-1 ring-accent/20'
                                   : 'text-zinc-700 dark:text-zinc-300 hover:bg-white/60 dark:hover:bg-zinc-800/50'
                               }`}
                             >
                               <div className="flex items-center gap-2 truncate">
-                                <Cpu className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[#5671CB]' : 'text-zinc-400'}`} />
+                                <Cpu className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-accent' : 'text-zinc-400'}`} />
                                 <span className="truncate">{meta.label}</span>
                               </div>
                               {has ? (
@@ -482,12 +475,12 @@ export const SettingsModal: React.FC = () => {
                               onClick={() => handleProviderSelect(key)}
                               className={`w-full px-3 py-2.5 rounded-2xl text-left transition flex items-center justify-between group cursor-pointer ${
                                 isSelected
-                                  ? 'bg-white dark:bg-zinc-800 text-[#5671CB] dark:text-[#9cb1f7] font-bold shadow-xs border border-[#5671CB]/30 dark:border-[#5671CB]/40 ring-1 ring-[#5671CB]/20'
+                                  ? 'bg-white dark:bg-zinc-800 text-accent dark:text-accent-ink font-bold shadow-xs border border-accent/30 dark:border-accent/40 ring-1 ring-accent/20'
                                   : 'text-zinc-700 dark:text-zinc-300 hover:bg-white/60 dark:hover:bg-zinc-800/50'
                               }`}
                             >
                               <div className="flex items-center gap-2 truncate">
-                                <Server className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[#5671CB]' : 'text-zinc-400'}`} />
+                                <Server className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-accent' : 'text-zinc-400'}`} />
                                 <span className="truncate">{meta.label}</span>
                               </div>
                               {has ? (
@@ -506,14 +499,14 @@ export const SettingsModal: React.FC = () => {
                   </div>
 
                   {/* 右侧核心参数表单 */}
-                  <div className="flex-1 p-6 overflow-y-auto space-y-5 bg-white dark:bg-[#18181B]">
+                  <div className="flex-1 p-6 overflow-y-auto space-y-5 bg-[var(--surface)]">
                     <div className="flex items-start justify-between">
                       <div>
                         <div className="flex items-center gap-2">
                           <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
                             {currentMeta.label}
                           </h3>
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#5671CB]/10 dark:bg-[#5671CB]/20 text-[#5671CB] dark:text-[#9cb1f7] font-medium border border-[#5671CB]/30 dark:border-[#5671CB]/40">
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent-ink font-medium border border-accent/30 dark:border-accent/40">
                             {currentMeta.badge}
                           </span>
                         </div>
@@ -570,7 +563,7 @@ export const SettingsModal: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => setIsCustomModel(!isCustomModel)}
-                            className="inline-flex h-5 items-center text-[11px] font-medium leading-none text-[#5671CB] hover:text-[#4761ba] dark:text-[#9cb1f7] dark:hover:text-[#c5d2fb] cursor-pointer"
+                            className="inline-flex h-5 items-center text-[11px] font-medium leading-none text-accent hover:text-accent-ink dark:text-accent-ink dark:hover:text-accent-ink cursor-pointer"
                           >
                             {isCustomModel ? '选择官方预设' : '手动输入模型名'}
                           </button>
@@ -579,9 +572,9 @@ export const SettingsModal: React.FC = () => {
                             type="button"
                             onClick={handleSyncRemoteModels}
                             disabled={isSyncing}
-                            className="inline-flex h-5 items-center gap-1 text-[11px] font-medium leading-none text-zinc-500 hover:text-[#5671CB] dark:hover:text-[#9cb1f7] disabled:opacity-50 cursor-pointer"
+                            className="inline-flex h-5 items-center gap-1 text-[11px] font-medium leading-none text-zinc-500 hover:text-accent dark:hover:text-accent-ink disabled:opacity-50 cursor-pointer"
                           >
-                            <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin text-[#5671CB]' : ''}`} />
+                            <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin text-accent' : ''}`} />
                             <span>同步最新</span>
                           </button>
                         </div>
@@ -723,12 +716,13 @@ export const SettingsModal: React.FC = () => {
             ================================================================ */}
             {activeTab === 'typography' && (
               <>
-                <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-white dark:bg-[#18181B] text-xs">
+                <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-[var(--surface)] text-xs">
+                  <AppearancePicker />
                   {/* 字体选择 */}
                   <div>
                     <label className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 mb-2 flex items-center gap-1.5">
-                      <Type className="w-4 h-4 text-[#5671CB]" />
-                      <span>文学字体栈 (全局生效)</span>
+                      <Type className="w-4 h-4 text-accent" />
+                      <span>正文字体</span>
                     </label>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                       {FONTS.map((f) => {
@@ -740,13 +734,13 @@ export const SettingsModal: React.FC = () => {
                             onClick={() => setFontFamily(f.id)}
                             className={`p-3 rounded-2xl text-left border transition cursor-pointer flex flex-col justify-between ${
                               isActive
-                                ? 'bg-[#5671CB]/10 border-[#5671CB] text-[#5671CB] dark:text-[#9cb1f7] shadow-xs'
+                                ? 'bg-accent/10 border-accent text-accent dark:text-accent-ink shadow-xs'
                                 : 'bg-zinc-50 dark:bg-zinc-800/60 border-zinc-200/80 dark:border-zinc-700/80 hover:border-zinc-300'
                             }`}
                           >
                             <div className="flex items-center justify-between">
                               <span className="font-bold text-sm">{f.label}</span>
-                              {isActive && <Check className="w-3.5 h-3.5 text-[#5671CB]" />}
+                              {isActive && <Check className="w-3.5 h-3.5 text-accent" />}
                             </div>
                             <span className="text-[10px] text-zinc-400 mt-1">{f.sample}</span>
                           </button>
@@ -800,7 +794,7 @@ export const SettingsModal: React.FC = () => {
                             onClick={() => setLineHeight(h.val)}
                             className={`py-1 rounded-lg text-[11px] font-medium transition cursor-pointer ${
                               Math.abs(lineHeight - h.val) < 0.05
-                                ? 'bg-white dark:bg-zinc-700 text-[#5671CB] dark:text-[#9cb1f7] shadow-xs'
+                                ? 'bg-white dark:bg-zinc-700 text-accent dark:text-accent-ink shadow-xs'
                                 : 'text-zinc-600 dark:text-zinc-400'
                             }`}
                           >
@@ -820,7 +814,7 @@ export const SettingsModal: React.FC = () => {
                         onClick={toggleFirstLineIndent}
                         className={`w-full py-2 px-3 rounded-xl border flex items-center justify-between cursor-pointer transition ${
                           firstLineIndent
-                            ? 'bg-[#5671CB]/10 border-[#5671CB]/40 text-[#5671CB] dark:text-[#9cb1f7]'
+                            ? 'bg-accent/10 border-accent/40 text-accent dark:text-accent-ink'
                             : 'bg-zinc-50 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-500'
                         }`}
                       >
@@ -832,46 +826,10 @@ export const SettingsModal: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* 护眼主题底色 */}
-                  <div className="border-t border-zinc-100 dark:border-zinc-800 pt-5">
-                    <label className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 mb-2 block">
-                      护眼阅读底色
-                    </label>
-                    <div className="grid grid-cols-4 gap-3">
-                      {THEMES.map((t) => {
-                        const isSelected = paperTheme === t.id;
-                        return (
-                          <button
-                            key={t.id}
-                            type="button"
-                            onClick={() => setPaperTheme(t.id)}
-                            className={`h-14 rounded-2xl flex flex-col items-center justify-center p-2 border transition cursor-pointer relative ${
-                              isSelected
-                                ? 'ring-2 ring-[#5671CB] ring-offset-2 dark:ring-offset-zinc-900 shadow-sm'
-                                : 'hover:opacity-90'
-                            }`}
-                            style={{
-                              backgroundColor: t.bgHex,
-                              borderColor: isSelected ? '#5671CB' : t.borderHex,
-                              color: t.textHex,
-                            }}
-                          >
-                            <span className="font-bold text-xs">{t.name}</span>
-                            {isSelected && (
-                              <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#5671CB] text-white flex items-center justify-center text-[10px]">
-                                ✓
-                              </div>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
                   {/* 排版效果即时预览卡片 */}
                   <div className="border-t border-zinc-100 dark:border-zinc-800 pt-5">
                     <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-2 block">
-                      排版即时渲染效果预览
+                      看看正文效果
                     </label>
                     <div
                       className={`p-5 rounded-2xl border transition-all ${
@@ -885,6 +843,8 @@ export const SettingsModal: React.FC = () => {
                       } ${paperTheme === 'paper' ? 'theme-paper' : paperTheme === 'eyecare' ? 'theme-eyecare' : paperTheme === 'night' ? 'theme-night' : 'bg-zinc-50 dark:bg-zinc-800/40 text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700'}`}
                       style={{
                         fontSize: `${fontSize}px`,
+                        background: "var(--content)",
+                        color: "var(--label)",
                         lineHeight: lineHeight,
                       }}
                     >
@@ -899,7 +859,7 @@ export const SettingsModal: React.FC = () => {
                 <div className="px-6 py-3 bg-zinc-50/80 dark:bg-zinc-800/40 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between shrink-0">
                   <div className="text-[11px] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>排版与阅读护眼偏好修改即时生效并持久化</span>
+                    <span>立即生效，自动保存。</span>
                   </div>
                   <button
                     type="button"

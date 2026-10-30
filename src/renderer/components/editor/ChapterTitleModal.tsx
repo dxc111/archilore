@@ -134,7 +134,7 @@ export const ChapterTitleModal: React.FC<ChapterTitleModalProps> = ({
         {/* 顶部标题栏 */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40">
           <div className="flex items-center gap-2">
-            <div className="p-1.5 bg-[#5671CB]/10 dark:bg-[#5671CB]/20 rounded-lg text-[#5671CB] dark:text-[#9cb1f7] border border-[#5671CB]/20 dark:border-[#5671CB]/30">
+            <div className="p-1.5 bg-accent/10 dark:bg-accent/20 rounded-lg text-accent dark:text-accent-ink border border-accent/20 dark:border-accent/30">
               <Sparkles className="w-3.5 h-3.5" />
             </div>
             <div>
@@ -175,7 +175,7 @@ export const ChapterTitleModal: React.FC<ChapterTitleModalProps> = ({
                   if (e.key === 'Escape') onClose();
                 }}
                 placeholder="输入本章标题，如：第一章 剑出青冥"
-                className="w-full pl-9 pr-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl font-medium text-xs text-zinc-800 dark:text-zinc-200 outline-none focus:ring-1 focus:ring-[#5671CB] focus:bg-white dark:focus:bg-zinc-800 transition"
+                className="w-full pl-9 pr-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl font-medium text-xs text-zinc-800 dark:text-zinc-200 outline-none focus:ring-1 focus:ring-accent focus:bg-white dark:focus:bg-zinc-800 transition"
                 autoFocus
               />
             </div>
@@ -192,7 +192,7 @@ export const ChapterTitleModal: React.FC<ChapterTitleModalProps> = ({
                 type="button"
                 onClick={handleGenerate}
                 disabled={isGenerating}
-                className="text-[11px] text-[#5671CB] dark:text-[#9cb1f7] hover:underline flex items-center gap-1 font-medium disabled:opacity-50"
+                className="text-[11px] text-accent dark:text-accent-ink hover:underline flex items-center gap-1 font-medium disabled:opacity-50"
               >
                 <RotateCw className={`w-3 h-3 ${isGenerating ? 'animate-spin' : ''}`} />
                 <span>换一批</span>
@@ -201,7 +201,7 @@ export const ChapterTitleModal: React.FC<ChapterTitleModalProps> = ({
 
             {isGenerating && candidates.length === 0 ? (
               <div className="py-8 text-center text-zinc-400 space-y-2">
-                <RotateCw className="w-5 h-5 mx-auto animate-spin text-[#5671CB]" />
+                <RotateCw className="w-5 h-5 mx-auto animate-spin text-accent" />
                 <p className="text-xs">正在深度分析正文情节冲突...</p>
               </div>
             ) : (
@@ -214,13 +214,13 @@ export const ChapterTitleModal: React.FC<ChapterTitleModalProps> = ({
                       onClick={() => handleApplyCandidate(c)}
                       className={`p-2 rounded-xl border transition cursor-pointer flex items-center justify-between group ${
                         isSelected
-                          ? 'bg-[#5671CB]/5 dark:bg-[#5671CB]/15 border-[#5671CB] dark:border-[#5671CB] ring-1 ring-[#5671CB]/30'
-                          : 'bg-white dark:bg-zinc-800/80 border-zinc-200/80 dark:border-zinc-700 hover:border-[#5671CB]/40 dark:hover:border-[#5671CB]/60 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                          ? 'bg-accent/5 dark:bg-accent/15 border-accent dark:border-accent ring-1 ring-accent/30'
+                          : 'bg-white dark:bg-zinc-800/80 border-zinc-200/80 dark:border-zinc-700 hover:border-accent/40 dark:hover:border-accent/60 hover:bg-zinc-50 dark:hover:bg-zinc-800'
                       }`}
                     >
                       <div className="min-w-0 pr-2">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-xs text-zinc-800 dark:text-zinc-200 group-hover:text-[#5671CB] dark:group-hover:text-[#9cb1f7] transition truncate">
+                          <span className="font-semibold text-xs text-zinc-800 dark:text-zinc-200 group-hover:text-accent dark:group-hover:text-accent-ink transition truncate">
                             {c.title}
                           </span>
                           <span className="text-[9px] px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-zinc-700 text-zinc-500 shrink-0 font-medium">
@@ -238,8 +238,8 @@ export const ChapterTitleModal: React.FC<ChapterTitleModalProps> = ({
                         type="button"
                         className={`p-1 rounded text-xs shrink-0 transition ${
                           isSelected
-                            ? 'text-[#5671CB] dark:text-[#9cb1f7]'
-                            : 'text-zinc-400 group-hover:text-[#5671CB] opacity-0 group-hover:opacity-100'
+                            ? 'text-accent dark:text-accent-ink'
+                            : 'text-zinc-400 group-hover:text-accent opacity-0 group-hover:opacity-100'
                         }`}
                       >
                         {isSelected ? <Check className="w-3.5 h-3.5" /> : <ArrowRight className="w-3.5 h-3.5" />}

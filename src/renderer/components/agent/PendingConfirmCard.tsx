@@ -44,7 +44,7 @@ function ConfirmRow({
               })
               .finally(() => setBusy(false));
           }}
-          className="cursor-pointer rounded-lg bg-[#5671CB] px-2.5 py-1 text-[11px] text-white disabled:opacity-60"
+          className="cursor-pointer rounded-lg bg-accent px-2.5 py-1 text-[11px] text-white disabled:opacity-60"
         >
           {busy ? '正在写入' : confirmLabel}
         </button>
