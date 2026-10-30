@@ -6,7 +6,7 @@ const FOCUSABLE =
 const dialogStack: HTMLElement[] = [];
 
 /** Keeps keyboard focus inside the topmost open dialog and closes it on Escape. */
-export function useDialog(open: boolean, onClose: () => void): RefObject<HTMLDivElement | null> {
+export function useDialog(open: boolean, onClose: () => void, returnFocusRef?: RefObject<HTMLElement | null>): RefObject<HTMLDivElement | null> {
   const ref = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -16,7 +16,8 @@ export function useDialog(open: boolean, onClose: () => void): RefObject<HTMLDiv
     const node = ref.current;
     if (!node) return;
     dialogStack.push(node);
-    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // WebKit does not focus buttons on pointer click, so popovers supply their trigger.
+    const previouslyFocused = returnFocusRef?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
 
     const focusable = (): HTMLElement[] =>
       [...node.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => !element.hasAttribute('disabled'));
@@ -63,7 +64,7 @@ export function useDialog(open: boolean, onClose: () => void): RefObject<HTMLDiv
       if (index >= 0) dialogStack.splice(index, 1);
       previouslyFocused?.focus();
     };
-  }, [open]);
+  }, [open, returnFocusRef]);
 
   return ref;
 }

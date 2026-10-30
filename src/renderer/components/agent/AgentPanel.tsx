@@ -4,6 +4,7 @@
 // ============================================================================
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Bot,
@@ -62,6 +63,8 @@ import { useEditorStore } from '../../stores/editor.store';
 import { useUIStore } from '../../stores/ui.store';
 import { useNamingStore } from '../../stores/naming.store';
 import { showToast } from '../../stores/toast.store';
+import { useAnchoredPopup } from '../common/useAnchoredPopup';
+import { useDialog } from '../common/useDialog';
 import { Tooltip } from '../common/Tooltip';
 import {
   getModelsForProvider,
@@ -70,6 +73,7 @@ import {
 } from '@shared/models';
 import { STYLE_PRESETS } from '@shared/style-presets';
 import { WritingStylePanel } from './WritingStylePanel';
+import { AgentActionMenu } from './AgentActionMenu';
 import { CharacterProposalCard } from './CharacterProposalCard';
 import { LocationProposalCard } from './LocationProposalCard';
 import { ForeshadowConfirm, OutlineDeletionConfirm } from './PendingConfirmCard';
@@ -138,6 +142,7 @@ const TABS = [
 
 export const AgentPanel: React.FC = () => {
   const [inputText, setInputText] = useState('');
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const {
@@ -199,14 +204,18 @@ export const AgentPanel: React.FC = () => {
 
   const currentSession = sessions.find((s) => s.id === currentSessionId);
 
-  const [extraDraftId, setExtraDraftId] = useState<string | null>(null);
   const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
   const [isCustomModelInput, setIsCustomModelInput] = useState(false);
   const [customModelInput, setCustomModelInput] = useState('');
   const [models, setModels] = useState<ModelMeta[]>(() => getModelsForProvider(activeProvider || 'zai-coding-cn'));
   const [isSyncingModels, setIsSyncingModels] = useState(false);
-  const modelMenuRef = useRef<HTMLDivElement>(null);
-  const historyMenuRef = useRef<HTMLDivElement>(null);
+  const modelTriggerRef = useRef<HTMLButtonElement>(null);
+  const historyTriggerRef = useRef<HTMLButtonElement>(null);
+  const styleTriggerRef = useRef<HTMLButtonElement>(null);
+  const modelMenuRef = useDialog(isModelMenuOpen, () => setIsModelMenuOpen(false), modelTriggerRef);
+  const historyMenuRef = useDialog(isHistoryOpen, () => setIsHistoryOpen(false), historyTriggerRef);
+  const modelMenuStyle = useAnchoredPopup(isModelMenuOpen, modelTriggerRef, modelMenuRef, { width: 275, align: 'start' });
+  const historyMenuStyle = useAnchoredPopup(isHistoryOpen, historyTriggerRef, historyMenuRef, { width: 275, align: 'start' });
 
   // 监听当前作品变化，自动拉取历史会话记录
   useEffect(() => {
@@ -219,18 +228,13 @@ export const AgentPanel: React.FC = () => {
   useEffect(() => {
     if (!isHistoryOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
-      if (historyMenuRef.current && !historyMenuRef.current.contains(e.target as Node)) {
+      if (historyMenuRef.current && !historyMenuRef.current.contains(e.target as Node) && !historyTriggerRef.current?.contains(e.target as Node)) {
         setIsHistoryOpen(false);
       }
     };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsHistoryOpen(false);
-    };
     document.addEventListener('mousedown', handleClickOutside);
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isHistoryOpen, setIsHistoryOpen]);
 
@@ -238,18 +242,13 @@ export const AgentPanel: React.FC = () => {
   useEffect(() => {
     if (!isModelMenuOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
-      if (modelMenuRef.current && !modelMenuRef.current.contains(e.target as Node)) {
+      if (modelMenuRef.current && !modelMenuRef.current.contains(e.target as Node) && !modelTriggerRef.current?.contains(e.target as Node)) {
         setIsModelMenuOpen(false);
       }
     };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsModelMenuOpen(false);
-    };
     document.addEventListener('mousedown', handleClickOutside);
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isModelMenuOpen]);
 
@@ -361,7 +360,7 @@ export const AgentPanel: React.FC = () => {
   }, [messages, isGenerating]);
 
   const handleSendMessage = async () => {
-    if (!inputText.trim()) return;
+    if (isGenerating || !inputText.trim()) return;
     const prompt = inputText.trim();
     setInputText('');
     await generateCowrite(currentProject?.id || '', activeNode?.id || '', prompt);
@@ -607,7 +606,7 @@ export const AgentPanel: React.FC = () => {
   };
 
   return (
-    <aside className="inspector w-full h-full flex flex-col select-none text-[13px]">
+    <aside aria-label="伴写面板" className="agent-panel inspector w-full h-full min-w-0 flex flex-col select-none text-[13px]">
       <div className="h-11 flex items-center px-2 gap-2 shrink-0 border-b border-[var(--separator)]">
         <div className="segmented flex-1 min-w-0" role="tablist" aria-label="伴写">
           {TABS.map((tab) => {
@@ -622,8 +621,8 @@ export const AgentPanel: React.FC = () => {
                 onClick={() => setActiveTab(tab.id)}
                 className={`segmented-item flex-1 min-w-0 text-[12px] ${isActive ? 'is-on' : ''}`}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{tab.label}</span>
+                <Icon className="agent-tab-icon w-3.5 h-3.5 shrink-0" />
+                <span className="whitespace-nowrap">{tab.label}</span>
               </button>
             );
           })}
@@ -644,45 +643,49 @@ export const AgentPanel: React.FC = () => {
 
       {/* Tab 1: AI 伴写对话 */}
       {activeTab === 'chat' && (
-        <div className="flex-1 flex flex-col h-full overflow-hidden relative">
+        <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden relative">
           {/* 顶部单行会话与历史管理条 (Refactoring UI 紧凑单行无遮挡设计) */}
           <div className="px-2.5 py-1.5 border-b border-[var(--separator)] flex items-center justify-between gap-1.5 relative select-none">
             {/* 左侧：当前会话与历史列表切换 */}
-            <div className="flex items-center gap-1.5 min-w-0">
+            <div className="flex flex-1 items-center gap-1.5 min-w-0">
               <button
                 type="button"
+                ref={historyTriggerRef}
+                aria-haspopup="dialog"
+                aria-expanded={isHistoryOpen}
                 onClick={() => {
                   setIsHistoryOpen(!isHistoryOpen);
                   setIsModelMenuOpen(false);
                   setIsWritingStylePanelOpen(false);
                 }}
-                className="flex items-center gap-1 px-1.5 py-0.5 rounded text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition cursor-pointer"
+                className="flex min-w-0 items-center gap-1 px-1.5 py-0.5 rounded text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition cursor-pointer"
                 title="查看与切换历史对话存档"
               >
                 <History className="w-3.5 h-3.5 shrink-0" />
-                <span className="font-medium text-[11px] truncate max-w-[110px]">
+                <span className="font-medium text-[11px] truncate">
                   {currentSession?.title || '新对话'}
                 </span>
-                <span className="text-[9px] px-1 rounded-full bg-zinc-200/80 dark:bg-zinc-800 text-zinc-500 font-mono">
-                  {sessions.length}
-                </span>
                 <ChevronDown
-                  className={`w-3 h-3 text-zinc-400 transition-transform ${
+                  className={`w-3 h-3 shrink-0 text-zinc-400 transition-transform ${
                     isHistoryOpen ? 'rotate-180 text-[#5671CB]' : ''
                   }`}
                 />
               </button>
 
               {/* 历史对话下拉浮窗 */}
-              <AnimatePresence>
+              {createPortal(
+                <AnimatePresence>
                 {isHistoryOpen && (
                   <motion.div
                     ref={historyMenuRef}
+                    role="dialog"
+                    aria-label="对话历史"
+                    style={historyMenuStyle}
                     initial={{ opacity: 0, y: -4, scale: 0.98 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -4, scale: 0.98 }}
                     transition={{ duration: 0.15, ease: 'easeOut' }}
-                    className="absolute top-full left-2 mt-1 z-50 w-[275px] bg-white dark:bg-[#16171b] border border-zinc-200/90 dark:border-zinc-800 rounded-xl p-2.5 space-y-2 text-xs shadow-xl overflow-hidden"
+                    className="bg-white dark:bg-[#16171b] border border-zinc-200/90 dark:border-zinc-800 rounded-xl p-2.5 space-y-2 text-xs shadow-xl overflow-hidden"
                   >
                     <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 pb-1 border-b border-zinc-100 dark:border-zinc-800">
                       <span className="flex items-center gap-1">
@@ -715,21 +718,25 @@ export const AgentPanel: React.FC = () => {
                           return (
                             <div
                               key={s.id}
-                              onClick={() => selectSession(s.id)}
                               className={`flex items-center justify-between p-2 rounded-lg text-xs transition cursor-pointer group ${
                                 isActive
                                   ? 'bg-[#5671CB]/10 text-[#5671CB] dark:text-[#9cb1f7] font-semibold border border-[#5671CB]/20'
                                   : 'hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
                               }`}
                             >
-                              <div className="truncate flex-1 pr-2">
-                                <div className="truncate text-[11px] font-medium">
+                              <button
+                                type="button"
+                                onClick={() => selectSession(s.id)}
+                                aria-current={isActive ? 'true' : undefined}
+                                className="min-w-0 flex-1 rounded text-left pr-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5671CB]"
+                              >
+                                <span className="block truncate text-[11px] font-medium">
                                   {s.title || '灵感会话'}
-                                </div>
-                                <div className="text-[9.5px] text-zinc-400 mt-0.5">
+                                </span>
+                                <span className="block text-[9.5px] text-zinc-400 mt-0.5">
                                   {s.updatedAt?.slice(0, 16).replace('T', ' ')}
-                                </div>
-                              </div>
+                                </span>
+                              </button>
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -739,7 +746,7 @@ export const AgentPanel: React.FC = () => {
                                     showToast('已删除会话记录', 'info');
                                   }
                                 }}
-                                className="opacity-0 group-hover:opacity-100 p-1 text-zinc-400 hover:text-rose-500 rounded transition cursor-pointer"
+                                className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 p-1 text-zinc-400 hover:text-rose-500 rounded transition cursor-pointer"
                                 title="删除此会话"
                               >
                                 <Trash2 className="w-3 h-3" />
@@ -751,21 +758,23 @@ export const AgentPanel: React.FC = () => {
                     </div>
                   </motion.div>
                 )}
-              </AnimatePresence>
+                </AnimatePresence>,
+                document.body,
+              )}
             </div>
 
             {/* 右侧：模式状态指示 + 新增会话快捷按钮 */}
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex max-w-[45%] min-w-0 items-center gap-1.5">
               {activeNode ? (
                 <span
-                  className="px-1.5 py-0.5 rounded bg-zinc-200/60 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 text-[10px] font-medium truncate max-w-[95px]"
+                  className="px-1.5 py-0.5 rounded bg-zinc-200/60 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 text-[10px] font-medium truncate"
                   title={`当前关联章节: ${activeNode.title}`}
                 >
                   📖 {activeNode.title}
                 </span>
               ) : (
                 <span
-                  className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-[10px] font-medium flex items-center gap-1"
+                  className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-[10px] font-medium whitespace-nowrap flex items-center gap-1"
                   title="未绑定特定章节，处于全书故事架构与大纲设计模式"
                 >
                   <Compass className="w-2.5 h-2.5" />
@@ -781,7 +790,7 @@ export const AgentPanel: React.FC = () => {
                     showToast('已开启新创作会话', 'info');
                   }
                 }}
-                className="p-1 rounded text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition cursor-pointer"
+                className="shrink-0 p-1 rounded text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition cursor-pointer"
                 title="开启新对话会话"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -792,14 +801,18 @@ export const AgentPanel: React.FC = () => {
           {/* 顶部单行胶囊工具栏：左模型，右文风 (Refactoring UI 紧凑单行无遮挡设计) */}
           <div className="px-2.5 py-1.5 bg-zinc-50/80 dark:bg-zinc-900/60 border-b border-zinc-200/70 dark:border-zinc-800/70 flex items-center justify-between gap-1.5 relative select-none">
             {/* 左侧：伴写大模型胶囊 */}
-            <div className="relative">
+            <div className="relative min-w-0 flex-1">
               <button
                 type="button"
+                ref={modelTriggerRef}
+                aria-haspopup="dialog"
+                aria-expanded={isModelMenuOpen}
                 onClick={() => {
+                  setIsHistoryOpen(false);
                   setIsModelMenuOpen(!isModelMenuOpen);
                   setIsWritingStylePanelOpen(false);
                 }}
-                className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100 transition truncate max-w-[155px] cursor-pointer"
+                className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100 transition min-w-0 max-w-full cursor-pointer"
                 title="点击切换伴写模型"
               >
                 <Cpu className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
@@ -812,15 +825,19 @@ export const AgentPanel: React.FC = () => {
               </button>
 
               {/* 模型快速切换悬浮卡片 (浮层设计，点击外部自闭，不挤压对话流) */}
-              <AnimatePresence>
+              {createPortal(
+                <AnimatePresence>
                 {isModelMenuOpen && (
                   <motion.div
                     ref={modelMenuRef}
+                    role="dialog"
+                    aria-label="伴写模型"
+                    style={modelMenuStyle}
                     initial={{ opacity: 0, y: -6, scale: 0.98 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -6, scale: 0.98 }}
                     transition={{ duration: 0.15, ease: 'easeOut' }}
-                    className="absolute top-full left-0 mt-1.5 z-40 w-[275px] bg-white dark:bg-[#16171b] border border-zinc-200/90 dark:border-zinc-800 rounded-xl p-3 space-y-2.5 text-xs shadow-xl overflow-hidden"
+                    className="bg-white dark:bg-[#16171b] border border-zinc-200/90 dark:border-zinc-800 rounded-xl p-3 space-y-2.5 text-xs shadow-xl overflow-hidden"
                   >
                     <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
                       <span className="flex items-center gap-1">
@@ -908,7 +925,7 @@ export const AgentPanel: React.FC = () => {
                           value={customModelInput}
                           onChange={(e) => setCustomModelInput(e.target.value)}
                           placeholder="输入自定义模型 ID"
-                          className="flex-1 px-2 py-1 text-xs border border-indigo-300 dark:border-indigo-700 rounded-lg bg-white dark:bg-zinc-900 font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500 text-zinc-800 dark:text-zinc-200"
+                          className="min-w-0 flex-1 px-2 py-1 text-xs border border-indigo-300 dark:border-indigo-700 rounded-lg bg-white dark:bg-zinc-900 font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500 text-zinc-800 dark:text-zinc-200"
                         />
                         <button
                           type="button"
@@ -927,18 +944,24 @@ export const AgentPanel: React.FC = () => {
                     )}
                   </motion.div>
                 )}
-              </AnimatePresence>
+                </AnimatePresence>,
+                document.body,
+              )}
             </div>
 
             {/* 右侧：宇宙文风与叙事视角胶囊 */}
-            <div className="relative">
+            <div className="relative min-w-0 flex-1">
               <button
                 type="button"
+                ref={styleTriggerRef}
+                aria-haspopup="dialog"
+                aria-expanded={isWritingStylePanelOpen}
                 onClick={() => {
+                  setIsHistoryOpen(false);
                   setIsWritingStylePanelOpen(!isWritingStylePanelOpen);
                   setIsModelMenuOpen(false);
                 }}
-                className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 hover:text-[#5671CB] dark:hover:text-[#9cb1f7] transition truncate max-w-[155px] cursor-pointer"
+                className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 hover:text-[#5671CB] dark:hover:text-[#9cb1f7] transition min-w-0 max-w-full cursor-pointer"
                 title="调整这个系列的文风和人称"
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-[#5671CB] shrink-0" />
@@ -953,12 +976,13 @@ export const AgentPanel: React.FC = () => {
               {/* 宇宙文风悬浮卡片 (Refactoring UI 悬浮无阻断设计，点击外部自闭) */}
               <WritingStylePanel
                 isOpen={isWritingStylePanelOpen}
+                anchorRef={styleTriggerRef}
                 onClose={() => setIsWritingStylePanelOpen(false)}
               />
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3 space-y-3.5">
+          <div aria-label="伴写消息" className="flex-1 min-h-0 min-w-0 overflow-y-auto p-3 space-y-5">
             {/* 未打开作品时的灵感导引卡片 */}
             {!currentProject && (
               <div className="p-3.5 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 rounded-xl space-y-2 mb-2 shadow-2xs">
@@ -990,15 +1014,15 @@ export const AgentPanel: React.FC = () => {
             {messages.map((m) => (
               <div
                 key={m.id}
-                className={`flex flex-col ${
+                className={`min-w-0 flex flex-col ${
                   m.role === 'user' ? 'items-end' : 'items-start'
                 }`}
               >
                 <div
-                  className={`max-w-[95%] p-3 rounded-xl leading-relaxed whitespace-pre-wrap text-xs ${
+                  className={`min-w-0 select-text leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-xs ${
                     m.role === 'user'
-                      ? 'bg-[#5671CB] text-white dark:bg-[#5671CB] dark:text-white rounded-br-none shadow-2xs font-normal'
-                      : 'bg-zinc-100 dark:bg-[#141517] text-zinc-900 dark:text-zinc-100 rounded-bl-none border border-zinc-200/70 dark:border-[#3F3F3F]/70'
+                      ? 'max-w-[95%] rounded-xl bg-[var(--fill-tertiary)] px-3 py-2 text-zinc-700 dark:text-zinc-200'
+                      : 'w-full text-zinc-900 dark:text-zinc-100'
                   }`}
                 >
                   {m.content ? (
@@ -1032,7 +1056,7 @@ export const AgentPanel: React.FC = () => {
 
                 {/* 角色提议卡 (Character Proposals) */}
                 {m.role === 'assistant' && m.metadata?.proposals && Array.isArray(m.metadata.proposals) && (
-                  <div className="w-full max-w-[95%] space-y-2 mt-2">
+                  <div className="w-full min-w-0 space-y-3 mt-3">
                     {m.metadata.proposals.map((prop, pIdx) => (
                       <CharacterProposalCard
                         key={`char_prop_${m.id}_${pIdx}_${prop.name}`}
@@ -1044,7 +1068,7 @@ export const AgentPanel: React.FC = () => {
 
                 {/* 场景地点提议卡 (Location Proposals) */}
                 {m.role === 'assistant' && m.metadata?.locationProposals && Array.isArray(m.metadata.locationProposals) && (
-                  <div className="w-full max-w-[95%] space-y-2 mt-2">
+                  <div className="w-full min-w-0 space-y-3 mt-3">
                     {m.metadata.locationProposals.map((prop, pIdx) => (
                       <LocationProposalCard
                         key={`loc_prop_${m.id}_${pIdx}_${prop.name}`}
@@ -1064,201 +1088,115 @@ export const AgentPanel: React.FC = () => {
 
                 {m.role === 'assistant' && <OutlineDraftList text={m.content} />}
 
-                {/* 暂停状态标记 */}
-                {m.role === 'assistant' && !isGenerating &&
-                  draftPaused(m.metadata as CowriteMessageMetadata | undefined, m.content) && (
-                    <div className="flex items-center gap-1 text-[10px] text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded border border-amber-200/80 dark:border-amber-800/60 mt-1 self-start">
-                      <Pause className="w-2.5 h-2.5 text-amber-500" />
-                      <span>已暂停</span>
-                    </div>
-                  )}
-
-                {/* Assistant 消息操作栏：恢复推演 + 采纳插入/以此创世 + 复制 + 重新推演 (仅在有内容且未生成时显示) */}
+                {m.role === 'assistant' && m.id !== 'init' && !isGenerating && draftPaused(m.metadata, m.content) && (
+                  <div className="mt-2 flex w-full items-center justify-between gap-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap text-zinc-500">
+                      <Pause className="h-3 w-3 shrink-0" />已暂停
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => resumeCowrite(m.id)}
+                      className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-zinc-700 hover:bg-zinc-200/60 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                      title="接着写刚才停下的草稿，已有内容保留"
+                    >
+                      <Play className="h-3 w-3 shrink-0" />继续写草稿
+                    </button>
+                  </div>
+                )}
                 {m.role === 'assistant' && m.id !== 'init' && Boolean(m.content?.trim()) && !isGenerating && (
-                  <div className="flex items-center gap-2 mt-1.5 px-1 text-[11px] text-zinc-400">
-                    {draftPaused(m.metadata as CowriteMessageMetadata | undefined, m.content) && (
-                      <>
-                        <button
-                          onClick={() => resumeCowrite(m.id)}
-                          disabled={isGenerating}
-                          className="hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center gap-1 transition cursor-pointer"
-                          title="接着写刚才停下的草稿"
-                        >
-                          <Play className="w-3 h-3 fill-current" />
-                          <span>继续写草稿</span>
-                        </button>
-                        <span>·</span>
-                      </>
-                    )}
+                  <div className="mt-1.5 flex w-full flex-wrap items-center justify-end gap-2 text-[11px] text-zinc-500">
                     {(() => {
                       const prose = insertableDraft(m.content);
                       if (prose && currentProject && activeNode) {
                         return (
                           <button
+                            type="button"
                             onClick={() => handleInsertProse(prose)}
-                            className="btn-primary px-2.5 py-1 rounded-lg flex items-center gap-1 font-medium cursor-pointer"
+                            className="btn-secondary inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2.5 font-medium"
                             title="插入到当前光标所在正文位置"
                           >
-                            <ArrowDownToLine className="w-3 h-3" />
-                            <span>插入正文</span>
+                            <ArrowDownToLine className="h-3 w-3 shrink-0" />插入正文
                           </button>
                         );
                       }
                       const failure = draftFailureNote(m.content);
-                      if (failure) {
-                        return <span className="text-zinc-500">{failure}</span>;
-                      }
-                      return null;
+                      return failure ? <span className="min-w-0 flex-1">{failure}</span> : null;
                     })()}
-                    <button
-                      type="button"
-                      onClick={() => setExtraDraftId((current) => (current === m.id ? null : m.id))}
-                      className="text-zinc-400 hover:text-zinc-700 cursor-pointer"
-                    >
-                      {extraDraftId === m.id ? '收起' : '更多'}
-                    </button>
-                    {extraDraftId === m.id && (
-                      <>
-                        <button
-                          onClick={() => handleCopy(m.id, m.content)}
-                          className="hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center gap-1 transition cursor-pointer"
-                        >
-                          {copiedId === m.id ? (
-                            <>
-                              <Check className="w-3 h-3 text-emerald-500" />
-                              <span className="text-emerald-500">已复制</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3 h-3" />
-                              <span>复制</span>
-                            </>
-                          )}
-                        </button>
-                        <button
-                          onClick={() => handleRegenerate(messages.indexOf(m))}
-                          disabled={isGenerating}
-                          className="hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center gap-1 transition disabled:opacity-40 cursor-pointer"
-                          title="换一种写法"
-                        >
-                          <RotateCw className={`w-3 h-3 ${isGenerating ? 'animate-spin' : ''}`} />
-                          <span>换一种写法</span>
-                        </button>
-                      </>
-                    )}
+                    <AgentActionMenu
+                      label="草稿更多操作"
+                      items={[
+                        { label: copiedId === m.id ? '已复制' : '复制草稿', icon: copiedId === m.id ? Check : Copy, onSelect: () => handleCopy(m.id, m.content) },
+                        { label: '换一种写法', icon: RotateCw, onSelect: () => handleRegenerate(messages.indexOf(m)) },
+                      ]}
+                    />
                   </div>
                 )}
               </div>
             ))}
-            {!isGenerating && (() => {
-              const lastMsg = messages[messages.length - 1];
-              const isLastPaused =
-                lastMsg &&
-                lastMsg.role === 'assistant' &&
-                lastMsg.id !== 'init' &&
-                (Boolean(lastMsg.metadata?.isPaused) ||
-                  lastMsg.content.includes('创作者已暂停推演'));
-              if (!isLastPaused) return null;
-              return (
-                <div className="flex items-center justify-between p-2 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/80 text-[11px] text-amber-800 dark:text-amber-300 shadow-2xs">
-                  <div className="flex items-center gap-2 truncate mr-2">
-                    <Pause className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                    <span className="truncate">上一轮已暂停，前文还在</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => resumeCowrite(lastMsg.id)}
-                    className="btn-secondary px-2.5 py-1 rounded-lg flex items-center gap-1 font-medium transition cursor-pointer text-xs shrink-0"
-                    title="接着写刚才停下的草稿"
-                  >
-                    <Play className="w-3 h-3 fill-current" />
-                    <span>继续写草稿</span>
-                  </button>
-                </div>
-              );
-            })()}
-            {isGenerating && (
-              <div className="flex items-center justify-between p-2 rounded-xl bg-zinc-50/90 dark:bg-[#141517]/90 border border-zinc-200/80 dark:border-[#3F3F3F]/80 text-[11px] text-zinc-600 dark:text-zinc-300 shadow-2xs">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-3.5 h-3.5 animate-spin text-[#5671CB] dark:text-[#9cb1f7]" />
-                  <span>草稿写在这里，还没进入这一章</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={abortCowrite}
-                  className="px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 flex items-center gap-1 font-medium transition cursor-pointer text-[10px]"
-                  title="停止这一轮"
-                >
-                  <Square className="w-2.5 h-2.5 fill-current" />
-                  <span>停止</span>
-                </button>
-              </div>
-            )}
             <div ref={messagesEndRef} />
           </div>
 
-          <p className="px-3 pt-2 text-[11px] leading-relaxed text-zinc-500">{MANUSCRIPT_LEAVES_NOTICE}</p>
-          {/* 快捷灵感芯片槽 (根据当前是否有激活章节动态展示 正文芯片 vs 大纲架构芯片) */}
-          <div className="px-2 py-1.5 border-t border-zinc-200/80 dark:border-[#3F3F3F]/60 bg-zinc-50/70 dark:bg-[#141517]/80 overflow-x-auto overflow-y-hidden flex items-center gap-1.5 scrollbar-none text-[10px]">
-            {(activeNode ? PROSE_INSPIRATION_CHIPS : OUTLINE_INSPIRATION_CHIPS).map((chip) => {
-              const Icon = chip.icon;
-              return (
-                <motion.button
-                  key={chip.label}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={() => setInputText(chip.prompt)}
-                  className="px-2.5 py-1 rounded-md bg-white dark:bg-[#1c1d21] border border-zinc-200/80 dark:border-[#3F3F3F]/70 hover:border-[#5671CB] hover:text-[#5671CB] dark:hover:border-[#5671CB] dark:hover:text-[#8fa2eb] text-zinc-700 dark:text-zinc-300 transition shrink-0 whitespace-nowrap shadow-2xs flex items-center gap-1 font-medium cursor-pointer"
-                >
-                  <Icon className="w-3 h-3 text-zinc-500 group-hover:text-[#5671CB] shrink-0" />
-                  <span>{chip.label}</span>
-                </motion.button>
-              );
-            })}
-          </div>
-
-          {/* 输入框与发送/停止按钮 */}
-          <div className="p-2.5 border-t border-zinc-200/80 dark:border-[#3F3F3F]/60 bg-zinc-50/50 dark:bg-[#141517]/90">
-            <div className="flex gap-2">
-              <input
-                type="text"
+          <div className="shrink-0 border-t border-[var(--separator)] p-2.5">
+            <div className="rounded-xl bg-[var(--content)] p-2 shadow-sm ring-1 ring-inset ring-[var(--separator)] focus-within:ring-[#5671CB]">
+              <textarea
+                ref={inputRef}
+                rows={2}
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !isGenerating) handleSendMessage();
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
+                    e.preventDefault();
+                    void handleSendMessage();
+                  }
                 }}
                 disabled={isGenerating}
                 aria-label="告诉助手这一段要写什么"
-                placeholder={
-                  isGenerating
-                    ? '正在写，可以随时停止…'
-                    : activeNode
-                    ? '说说这一段要发生什么，按 Enter 发送…'
-                    : '说说要写的故事，按 Enter 发送…'
-                }
-                className="flex-1 px-3 py-1.5 text-xs bg-white dark:bg-[#0A0B0B] border border-zinc-200 dark:border-[#3F3F3F] rounded-md focus:outline-none focus:ring-1 focus:ring-[#5671CB]"
+                placeholder={isGenerating ? '正在写，可以随时停止…' : activeNode ? '说说这一段要发生什么…' : '说说要写的故事…'}
+                className="block w-full min-w-0 resize-none bg-transparent px-1 py-1 text-xs leading-relaxed outline-none focus-visible:outline-none placeholder:text-zinc-400"
               />
-              {isGenerating ? (
-                <motion.button
-                  whileTap={{ scale: 0.98 }}
-                  onClick={abortCowrite}
-                  className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-medium transition shrink-0 flex items-center gap-1.5 cursor-pointer shadow-xs"
-                  title="停止"
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <AgentActionMenu
+                  label="写作灵感"
+                  items={(activeNode ? PROSE_INSPIRATION_CHIPS : OUTLINE_INSPIRATION_CHIPS).map((chip) => ({
+                    label: chip.label,
+                    icon: chip.icon,
+                    onSelect: () => {
+                      setInputText(chip.prompt);
+                      requestAnimationFrame(() => inputRef.current?.focus());
+                    },
+                    disabled: isGenerating,
+                  }))}
                 >
-                  <Square className="w-3 h-3 fill-current" />
-                  <span>停止</span>
-                </motion.button>
-              ) : (
-                <motion.button
-                  whileTap={{ scale: 0.98 }}
-                  onClick={handleSendMessage}
-                  disabled={!inputText.trim()}
-                  className="btn-primary px-3.5 py-1.5 rounded-lg font-medium disabled:opacity-50 transition shrink-0 flex items-center gap-1 cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>发送</span>
-                </motion.button>
-              )}
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" />写作灵感<ChevronDown className="h-3 w-3 shrink-0" />
+                </AgentActionMenu>
+                {isGenerating ? (
+                  <button
+                    type="button"
+                    onClick={abortCowrite}
+                    className="btn-secondary inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2.5 text-xs"
+                  >
+                    <Square className="h-3 w-3 shrink-0 fill-current" />停止
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleSendMessage}
+                    disabled={!inputText.trim()}
+                    title="Enter 发送 · Shift+Enter 换行"
+                    className="btn-primary inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2.5 text-xs font-medium disabled:opacity-50"
+                  >
+                    <Send className="h-3.5 w-3.5 shrink-0" />发送
+                  </button>
+                )}
+              </div>
             </div>
+            <details className="group mt-2 text-[10px] leading-relaxed text-zinc-500">
+              <summary className="flex cursor-pointer list-none items-start gap-1 [&::-webkit-details-marker]:hidden">
+                <ChevronDown className="mt-0.5 h-3 w-3 shrink-0 transition-transform group-open:rotate-180" />
+                <span>使用云端模型会发送正文与设定</span>
+              </summary>
+              <p className="pt-1 pl-4">{MANUSCRIPT_LEAVES_NOTICE}</p>
+            </details>
           </div>
         </div>
       )}

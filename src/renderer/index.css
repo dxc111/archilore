@@ -378,6 +378,21 @@
   color: var(--label);
 }
 
+.agent-panel {
+  container: agent-panel / inline-size;
+}
+
+.agent-proposal {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@container agent-panel (max-width: 380px) {
+  .agent-tab-icon {
+    display: none;
+  }
+}
+
 .toolbar {
   background: color-mix(in srgb, var(--content) 88%, transparent);
   border-bottom: 1px solid var(--separator);

@@ -7,7 +7,10 @@
 // 4. 浮层绝不破坏布局：悬浮于伴写面板胶囊下方，点击外部或 Esc 即刻自闭，不遮挡正文与对话流
 // ============================================================================
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
+import { useAnchoredPopup } from '../common/useAnchoredPopup';
+import { useDialog } from '../common/useDialog';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Check,
@@ -28,6 +31,7 @@ import type { WritingStyleProfile } from '@shared/types/index.js';
 
 interface WritingStylePanelProps {
   isOpen: boolean;
+  anchorRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
   className?: string;
 }
@@ -76,10 +80,12 @@ const ALL_PRESETS: DisplayPreset[] = [
 
 export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
   isOpen,
+  anchorRef,
   onClose,
   className = '',
 }) => {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const containerRef = useDialog(isOpen, onClose, anchorRef);
+  const panelStyle = useAnchoredPopup(isOpen, anchorRef, containerRef, { width: 295 });
   const { workspaces, activeWorkspaceId, updateWorkspace } = useWorkspaceStore();
   const { currentProject, updateProject } = useProjectStore();
 
@@ -126,22 +132,15 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node) && !anchorRef.current?.contains(e.target as Node)) {
         onClose();
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, anchorRef, containerRef]);
 
   // 原子化更新并持久化到当前 IP 宇宙 (单次点击即刻生效)
   const persistStyle = async (newStyle: WritingStyleProfile, toastMsg?: string) => {
@@ -260,16 +259,19 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
     return matched ? matched.id : null;
   }, [currentStyle.tone]);
 
-  return (
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <motion.div
           ref={containerRef}
+          role="dialog"
+          aria-label="文风与叙事视角"
+          style={panelStyle}
           initial={{ opacity: 0, y: -6, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -6, scale: 0.98 }}
           transition={{ duration: 0.15, ease: 'easeOut' }}
-          className={`absolute top-full right-0 mt-1.5 z-40 w-[295px] bg-white dark:bg-[#16171b] border border-zinc-200/90 dark:border-zinc-800 rounded-xl shadow-xl select-none overflow-hidden ${className}`}
+          className={`bg-white dark:bg-[#16171b] border border-zinc-200/90 dark:border-zinc-800 rounded-xl shadow-xl select-none overflow-hidden ${className}`}
         >
           {/* A. 顶栏：微标题与重置/关闭 (极度克制，建立层级) */}
           <div className="px-3 py-2 bg-zinc-50/70 dark:bg-zinc-900/60 border-b border-zinc-100 dark:border-zinc-800/60 flex items-center justify-between text-xs">
@@ -534,6 +536,7 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
           </div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 };
