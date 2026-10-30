@@ -98,6 +98,7 @@ pub fn run() {
             author::import_txt_analyze,
             author::import_txt_execute,
             author::export_start,
+            author::export_reveal,
             author::vault_get,
             author::vault_set,
             author::vault_reveal,

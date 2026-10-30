@@ -15,6 +15,7 @@ export interface AgentChatMessage {
   content: string;
   timestamp: number;
   metadata?: CowriteMessageMetadata;
+  error?: string;
 }
 
 interface AgentState {
@@ -55,7 +56,7 @@ interface AgentState {
     onChunk?: (chunk: string) => void,
     overrideProvider?: string,
     overrideModelId?: string
-  ) => Promise<string>;
+  ) => Promise<boolean>;
 
   auditContent: (projectId: string, text: string) => Promise<AuditViolation[]>;
   dismissViolation: (index: number) => void;
@@ -341,9 +342,10 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     overrideProvider?: string,
     overrideModelId?: string
   ) => {
+    if (get().isGenerating || !prompt.trim()) return false;
     const provider = overrideProvider || get().activeProvider;
     const modelId = overrideModelId || get().activeModelId;
-    if (!modelId) { showToast('请先选择模型', 'error'); return ''; }
+    if (!modelId) { showToast('请先选择模型', 'error'); return false; }
     set({ isGenerating: true, streamText: '' });
 
     // 确保有活跃的持久化会话
@@ -355,8 +357,9 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         sessionId = created.id;
       } catch (error: unknown) {
         set({ isGenerating: false });
-        showToast(String(error), 'error');
-        return '';
+        console.error('Failed to create cowrite session:', error);
+        showToast('未能开始对话，输入已保留，请重试', 'error');
+        return false;
       }
     }
 
@@ -426,7 +429,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         set((state) => ({
           messages: state.messages.map((m) =>
             m.id === assistantMsgId
-              ? { ...m, id: settledId, content: fullText, metadata: assistantMeta ?? m.metadata }
+              ? { ...m, id: settledId, content: fullText, metadata: assistantMeta ?? m.metadata, error: result.status === 'error' ? result.turn.error || '这次生成未完成' : undefined }
               : m.id === userMsgId && result.userMessage
                 ? { ...m, id: result.userMessage.id }
                 : m
@@ -434,7 +437,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         }));
 
         if (result.status === 'error') {
-          showToast(result.turn.error || '这次生成未完成，已有草稿已保留', 'error');
+          showToast('这次生成未完成，输入与已有草稿已保留', 'error');
         }
 
         // 若会话是默认名称且这是第一条提问，自动根据用户问题重命名会话
@@ -451,7 +454,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
           useOutlineStore.getState().loadOutline(projectId);
         }
 
-        return fullText;
+        return result.status === 'completed';
       } else {
         // Fallback: 离线或无 ProjectId 时的单次生成
         const fullText = await window.api.agent.generate({
@@ -466,7 +469,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
             m.id === assistantMsgId ? { ...m, content: fullText } : m
           ),
         }));
-        return fullText;
+        return true;
       }
     } catch (err: unknown) {
       if (err instanceof Error && err.name === 'AbortError') {
@@ -482,17 +485,17 @@ export const useAgentStore = create<AgentState>((set, get) => ({
               : m
           ),
         }));
-        return currentAssistantText;
+        return false;
       }
       console.error('Agent cowrite error:', err);
-      const errMsg = `这次没有生成。${err instanceof Error ? err.message : String(err)}`;
+      const errMsg = err instanceof Error ? err.message : String(err);
       set((state) => ({
         messages: state.messages.map((m) =>
-          m.id === assistantMsgId ? { ...m, content: currentAssistantText || errMsg } : m
+          m.id === assistantMsgId ? { ...m, content: currentAssistantText, error: errMsg } : m
         ),
       }));
-      showToast(errMsg, 'error');
-      return '';
+      showToast('这次生成未完成，输入与已有草稿已保留', 'error');
+      return false;
     } finally {
       unsubscribe();
       set({ isGenerating: false });

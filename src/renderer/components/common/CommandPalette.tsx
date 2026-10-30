@@ -50,7 +50,7 @@ export const CommandPalette: React.FC = () => {
     openWritingStylePanel,
   } = useUIStore();
 
-  const { currentProject, characters, setIsWizardOpen, setIsSettingsOpen, setIsExportModalOpen } = useProjectStore();
+  const { currentProject, characters, setIsNewProjectModalOpen, setIsSettingsOpen, setIsExportModalOpen } = useProjectStore();
   const { roots, setActiveNodeId } = useOutlineStore();
   const { insertTextToEditor } = useEditorStore();
   const { auditContent, generateCowrite } = useAgentStore();
@@ -170,13 +170,13 @@ export const CommandPalette: React.FC = () => {
                   <Command.Item
                     onSelect={() => {
                       closePalette();
-                      setIsWizardOpen(true);
+                      setIsNewProjectModalOpen(true);
                     }}
                     className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-[#5671CB] data-[selected=true]:text-white transition"
                   >
                     <div className="flex items-center gap-2.5">
                       <Sparkles className="w-4 h-4 text-[#5671CB] group-data-[selected=true]:text-white" />
-                      <span className="font-medium">生成待确认的草稿</span>
+                      <span className="font-medium">开始新作品</span>
                     </div>
                     <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
                   </Command.Item>

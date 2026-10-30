@@ -10,7 +10,7 @@ const quietAction =
   'text-[13px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5671CB] rounded-sm';
 
 export const WelcomeHub: React.FC = () => {
-  const { projects, openProject, setIsNewProjectModalOpen, setIsImportModalOpen, setIsWizardOpen } = useProjectStore();
+  const { projects, openProject, setIsNewProjectModalOpen, setIsImportModalOpen } = useProjectStore();
   const { loadOutline, setActiveNodeId } = useOutlineStore();
   const { workspaces, setIsWorkspaceModalOpen } = useWorkspaceStore();
   const bookmark = readLastChapter();
@@ -80,17 +80,20 @@ export const WelcomeHub: React.FC = () => {
         ) : (
           <section className="mt-10">
             <h1 className="text-[26px] font-semibold leading-snug tracking-tight text-[var(--label)]">
-              从一章开始
+              开始你的第一部作品
             </h1>
             <p className="mt-3 text-[15px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-              稿子留在这台电脑上。
+              写长篇小说或短篇故事，整理章节、人物与设定。
+            </p>
+            <p className="mt-2 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+              无需配置 AI，也能直接开始写作。
             </p>
             <button
               type="button"
               onClick={() => setIsNewProjectModalOpen(true)}
               className="btn-primary mt-8 h-8 px-4 text-[13px] cursor-pointer"
             >
-              新建长篇或短篇
+              开始新作品
             </button>
           </section>
         )}
@@ -122,14 +125,11 @@ export const WelcomeHub: React.FC = () => {
         <div className={`flex flex-wrap gap-x-5 gap-y-2 ${continueTarget || otherProjects.length > 0 ? 'mt-14' : 'mt-8'}`}>
           {continueTarget && (
             <button type="button" onClick={() => setIsNewProjectModalOpen(true)} className={quietAction}>
-              新建长篇或短篇
+              开始新作品
             </button>
           )}
           <button type="button" onClick={() => setIsImportModalOpen(true)} className={quietAction}>
             导入已有书稿
-          </button>
-          <button type="button" onClick={() => setIsWizardOpen(true)} className={quietAction}>
-            生成待确认的草稿
           </button>
           {workspaces.length > 1 && (
             <button type="button" onClick={() => setIsWorkspaceModalOpen(true)} className={quietAction}>
@@ -137,6 +137,7 @@ export const WelcomeHub: React.FC = () => {
             </button>
           )}
         </div>
+        <p className="mt-10 text-[12px] text-zinc-500 dark:text-zinc-400">作品保存在这台电脑上。</p>
       </div>
     </div>
   );

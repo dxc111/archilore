@@ -330,6 +330,7 @@ export interface WindowApi {
     status: () => Promise<unknown>;
   };
   export: {
+    reveal: (path: string) => Promise<void>;
     start: (config: { projectId: string; format: 'epub' | 'txt'; outputPath?: string; author?: string }) => Promise<{ success: boolean; outputPath: string; totalWords: number }>;
     onProgress: (callback: (progress: unknown) => void) => () => void;
   };

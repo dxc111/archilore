@@ -12,6 +12,12 @@ import { useWorkspaceStore } from './workspace.store.js';
 import { useLocationStore } from './location.store.js';
 
 
+interface WizardSeed {
+  name: string;
+  template: 'novel' | 'short-story';
+  workspaceId?: string;
+}
+
 interface ProjectState {
   projects: Project[];
   currentProject: (Project & { axioms: Axiom[] }) | null;
@@ -19,13 +25,14 @@ interface ProjectState {
   isLoading: boolean;
   isWizardOpen: boolean;
   isSettingsOpen: boolean;
+  settingsProvider: string | null;
   isBrandingModalOpen: boolean;
   isNewProjectModalOpen: boolean;
   isRecycleBinModalOpen: boolean;
   isImportModalOpen: boolean;
   isExportModalOpen: boolean;
   importInitialFilePath: string | null;
-  wizardSeed: { name: string; template: 'novel' | 'short-story' } | null;
+  wizardSeed: WizardSeed | null;
 
   fetchProjects: (workspaceId?: string) => Promise<void>;
   openProject: (id: string) => Promise<void>;
@@ -69,9 +76,9 @@ interface ProjectState {
   toggleCharacterScope: (characterId: string) => Promise<void>;
   setIsWizardOpen: (
     open: boolean,
-    seed?: { name: string; template: 'novel' | 'short-story' } | null
+    seed?: WizardSeed | null
   ) => void;
-  setIsSettingsOpen: (open: boolean) => void;
+  setIsSettingsOpen: (open: boolean, provider?: string) => void;
   setIsBrandingModalOpen: (open: boolean) => void;
   setIsNewProjectModalOpen: (open: boolean) => void;
   setIsRecycleBinModalOpen: (open: boolean) => void;
@@ -94,6 +101,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   isLoading: false,
   isWizardOpen: false,
   isSettingsOpen: false,
+  settingsProvider: null,
   isBrandingModalOpen: false,
   isNewProjectModalOpen: false,
   isRecycleBinModalOpen: false,
@@ -290,7 +298,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     try {
       const seed = get().wizardSeed;
       const named = seed?.name?.trim() ? { ...draft, projectName: seed.name.trim() } : draft;
-      const targetWs = workspaceId || useWorkspaceStore.getState().activeWorkspaceId || 'default';
+      const targetWs = workspaceId || seed?.workspaceId || useWorkspaceStore.getState().activeWorkspaceId || 'default';
       const res = await window.api.agent.wizard({
         draft: named,
         selection,
@@ -300,7 +308,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       if (!res.projectId || !res.projectName) throw new Error('草稿没有写入');
       await get().openProject(res.projectId);
       await get().fetchProjects(targetWs);
-      set({ isWizardOpen: false });
+      set({ isWizardOpen: false, wizardSeed: null });
       return { projectId: res.projectId, projectName: res.projectName };
     } catch (err) {
       console.error('Wizard draft commit failed:', err);
@@ -324,7 +332,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const p = await window.api.project.create({
         name: defaultName,
         template: template as any,
-        description: '全新的创作世界',
+        description: '',
         workspaceId: targetWs,
       });
 
@@ -371,6 +379,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       if (chapId) {
         outlineStore.setActiveNodeId(chapId);
       }
+      set({ wizardSeed: null });
       return p;
     } catch (err) {
       console.error('Failed to create blank project:', err);
@@ -544,11 +553,11 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   setIsWizardOpen: (open, seed) =>
-    set({
+    set((state) => ({
       isWizardOpen: open,
-      wizardSeed: open ? seed ?? null : null,
-    }),
-  setIsSettingsOpen: (open: boolean) => set({ isSettingsOpen: open }),
+      wizardSeed: seed === undefined ? state.wizardSeed : seed,
+    })),
+  setIsSettingsOpen: (open, provider) => set({ isSettingsOpen: open, settingsProvider: provider || null }),
   setIsBrandingModalOpen: (open: boolean) => set({ isBrandingModalOpen: open }),
   setIsNewProjectModalOpen: (open: boolean) => set({ isNewProjectModalOpen: open }),
   setIsRecycleBinModalOpen: (open: boolean) => set({ isRecycleBinModalOpen: open }),

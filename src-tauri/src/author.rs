@@ -265,6 +265,17 @@ pub fn export_start(app: AppHandle, options: Value) -> Result<Value, String> {
 }
 
 #[tauri::command(rename_all = "camelCase")]
+pub fn export_reveal(app: AppHandle, path: String) -> Result<(), String> {
+    let file = std::path::Path::new(&path);
+    if !file.is_file() {
+        return Err("找不到导出的文件，文件可能已移动。请重新导出。".into());
+    }
+    app.opener()
+        .reveal_item_in_dir(file)
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command(rename_all = "camelCase")]
 pub fn vault_get(app: AppHandle, workspace_id: String) -> Result<String, String> {
     lib(&app)?
         .resolve_vault_path(&workspace_id)

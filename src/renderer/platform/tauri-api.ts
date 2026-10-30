@@ -311,6 +311,7 @@ export function createTauriApi(): WindowApi {
       status: async () => ({ status: 'idle' as const }),
     },
     export: {
+      reveal: (path) => invoke<void>(TAURI_COMMANDS.EXPORT_REVEAL, { path }),
       start: async (options) => {
         for (const listener of exportListeners) listener({ status: 'processing', progress: 0 });
         try {

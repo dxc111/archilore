@@ -77,6 +77,7 @@ fn main() {
             "import_txt_analyze",
             "import_txt_execute",
             "export_start",
+            "export_reveal",
             "vault_get",
             "vault_set",
             "vault_reveal",

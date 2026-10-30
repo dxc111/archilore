@@ -50,8 +50,8 @@ test('loading and switching real TipTap chapters never save placeholders or disc
   expect(await page.evaluate(() => window.editorAcceptance.flush())).toBe(true);
   const inserted = await page.evaluate(() => window.editorAcceptance.saves[1].blocks[0].content);
   expect(inserted).toContain('&amp; &lt;灯&gt;');
-  await page.getByRole('button', { name: '润色辅助', exact: true }).click();
-  await page.getByRole('button', { name: '去套话与白描重构' }).click();
+  await page.getByRole('button', { name: '更多写作工具', exact: true }).click();
+  await page.getByRole('menuitem', { name: '润色正文' }).click();
   await page.getByRole('button', { name: '插入修订', exact: true }).click();
   await expect(editor).toContainText('修订第一段😀 & <灯>');
   expect(await page.evaluate(() => window.editorAcceptance.flush())).toBe(true);

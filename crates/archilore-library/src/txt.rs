@@ -232,9 +232,10 @@ pub(crate) fn extract_candidates(sample: &str) -> Vec<Value> {
     let speaker =
         Regex::new(r"([\u4e00-\u9fa5]{2,4})(?:说道|问道|笑道|冷声道|低声道|沉声道|喊道|答道|叹道)")
             .expect("speaker");
-    let place =
-        Regex::new(r"[\u4e00-\u9fa5]{0,8}(?:城|山|谷|府|宫|镇|村|寺|观|楼|阁|林|海|渊|界|原|关)")
-            .expect("place");
+    // A place suffix alone also matches ordinary prose, e.g. “别让镇上的人看见我”.
+    let place = Regex::new(
+        r"(?:在|从|到|往|向|离开|位于)([\u4e00-\u9fa5]{1,7}?(?:城|山|谷|府|宫|镇|村|寺|观|楼|阁|林|海|渊|界|原|关))",
+    ).expect("place");
     let hook =
         Regex::new(r"[^。！？\n]{0,12}(?:秘密|真相|没人知道|日后|终有一日)[^。！？\n]{0,28}")
             .expect("hook");
@@ -263,12 +264,12 @@ pub(crate) fn extract_candidates(sample: &str) -> Vec<Value> {
     };
     for caps in speaker.captures_iter(sample) {
         if let Some(name) = caps.get(1) {
-            push("character", name.as_str(), "书稿里出现的称呼");
+            push("character", name.as_str(), &candidate_excerpt(sample, name));
         }
     }
     for caps in place.captures_iter(sample) {
-        if let Some(raw) = caps.get(0) {
-            push("location", raw.as_str(), "书稿里出现的地点");
+        if let Some(name) = caps.get(1) {
+            push("location", name.as_str(), &candidate_excerpt(sample, name));
         }
     }
     let mut hooks = 0;
@@ -285,6 +286,25 @@ pub(crate) fn extract_candidates(sample: &str) -> Vec<Value> {
         hooks += 1;
     }
     found
+}
+
+fn candidate_excerpt(sample: &str, matched: regex::Match<'_>) -> String {
+    let before: Vec<char> = sample[..matched.start()]
+        .chars()
+        .rev()
+        .take_while(|c| !matches!(c, '\n' | '。' | '！' | '？'))
+        .take(30)
+        .collect();
+    let after: String = sample[matched.end()..]
+        .chars()
+        .take_while(|c| !matches!(c, '\n' | '。' | '！' | '？'))
+        .take(60)
+        .collect();
+    format!(
+        "{}{}{after}",
+        before.into_iter().rev().collect::<String>(),
+        matched.as_str()
+    )
 }
 
 fn html_from_text(text: &str) -> String {

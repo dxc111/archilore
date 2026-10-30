@@ -82,10 +82,10 @@ export const useUIStore = create<UIState>()(
   persist(
     (set, get) => ({
       isLeftSidebarOpen: true,
-      isRightSidebarOpen: true,
+      isRightSidebarOpen: false,
       isZenMode: false,
       savedLeftState: true,
-      savedRightState: true,
+      savedRightState: false,
 
       agentActiveTab: 'chat',
       setAgentActiveTab: (tab: AgentPanelTab) => set({ agentActiveTab: tab }),
@@ -232,6 +232,7 @@ export const useUIStore = create<UIState>()(
     {
       name: 'archilore-typography-settings',
       partialize: (state) => ({
+        isRightSidebarOpen: state.isRightSidebarOpen,
         fontFamily: state.fontFamily,
         fontSize: state.fontSize,
         lineHeight: state.lineHeight,

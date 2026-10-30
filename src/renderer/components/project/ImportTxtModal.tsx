@@ -3,7 +3,7 @@
 // 支持本地 TXT 拖拽与浏览选择、自适应编码探测、智能分卷分章预览与一键落盘导入
 // ============================================================================
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   X,
@@ -19,6 +19,7 @@ import { showToast } from '../../stores/toast.store';
 import type { TxtAnalysisResult } from '@shared/types/import.js';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { isTauriRuntime } from '../../platform/tauri-api';
+import { useDialog } from '../common/useDialog';
 
 export const ImportTxtModal: React.FC = () => {
   const {
@@ -33,6 +34,8 @@ export const ImportTxtModal: React.FC = () => {
   const [analysis, setAnalysis] = useState<TxtAnalysisResult | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const closeModal = () => { if (!isImporting) setIsImportModalOpen(false); };
+  const dialogRef = useDialog(isImportModalOpen, closeModal);
 
   // 编辑字段
   const [projectName, setProjectName] = useState('');
@@ -41,6 +44,16 @@ export const ImportTxtModal: React.FC = () => {
 
   const [isDragOver, setIsDragOver] = useState(false);
   const [selectedCandidateIds, setSelectedCandidateIds] = useState<string[]>([]);
+  const [selectedChapter, setSelectedChapter] = useState(0);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const chapters = useMemo(() => analysis?.volumes.flatMap((volume, volumeIndex) =>
+    volume.chapters.map((chapter) => ({ ...chapter, volumeTitle: volume.title, volumeIndex }))
+  ) ?? [], [analysis]);
+  const preview = chapters[selectedChapter];
+
+  useEffect(() => {
+    if (analysis && !isAnalyzing && isImportModalOpen) nameRef.current?.focus();
+  }, [analysis, isAnalyzing, isImportModalOpen]);
 
   // 分析指定文件
   const handleAnalyzeFile = async (targetPath: string) => {
@@ -52,6 +65,7 @@ export const ImportTxtModal: React.FC = () => {
       setProjectName(result.suggestedTitle);
       setProjectDescription(result.preamble.slice(0, 300));
       setSelectedCandidateIds([]);
+      setSelectedChapter(0);
       setTargetWorkspaceId(activeWorkspaceId || 'default');
     } catch (err) {
       console.error('Failed to parse file:', err);
@@ -92,23 +106,11 @@ export const ImportTxtModal: React.FC = () => {
     return () => { void unlisten.then((off) => off(), () => undefined); };
   }, [isImportModalOpen, isImporting, isAnalyzing, activeWorkspaceId]);
 
-  // ESC 键平滑关闭
-  useEffect(() => {
-    if (!isImportModalOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isImporting) {
-        setIsImportModalOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isImportModalOpen, isImporting, setIsImportModalOpen]);
-
   // 调起系统原生文件选择器
   const handlePickFile = async () => {
     try {
       const res = await window.api.dialog.openFile({
-        title: '选择要导入的 TXT 小说或文本文件',
+        title: '选择要导入的书稿',
         filters: [
           { name: '文本文件 (*.txt, *.md)', extensions: ['txt', 'md', 'text'] },
           { name: '所有文件', extensions: ['*'] },
@@ -184,11 +186,16 @@ export const ImportTxtModal: React.FC = () => {
 
         {/* 弹窗主体卡片 */}
         <motion.div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="import-project-title"
+          tabIndex={-1}
           initial={{ opacity: 0, scale: 0.98, y: 8 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.98, y: 8 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="relative bg-white dark:bg-[#18181B] border border-zinc-200/80 dark:border-zinc-800 rounded-2xl shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden text-zinc-800 dark:text-zinc-200"
+          className={`relative bg-white dark:bg-[#18181B] rounded-xl shadow-xl w-full ${analysis ? 'max-w-3xl' : 'max-w-lg'} max-h-[90vh] flex flex-col overflow-hidden text-zinc-800 dark:text-zinc-200 outline-none`}
         >
           {/* 顶部标题栏 */}
           <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between shrink-0 bg-zinc-50/50 dark:bg-zinc-900/30">
@@ -197,21 +204,19 @@ export const ImportTxtModal: React.FC = () => {
                 <FileText className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-                  <span>导入已有作品 (TXT)</span>
-                  {analysis && (
-                    <span className="text-[11px] font-normal px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40">
-                      编码：{analysis.detectedEncoding}
-                    </span>
-                  )}
+                <h2 id="import-project-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                  <span>导入书稿</span>
+
                 </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  按章节拆开，段落保持原样，接到这本书的大纲上
+                  导入为新作品，先预览识别出的章节。
                 </p>
               </div>
             </div>
 
             <button
+              type="button"
+              aria-label="关闭"
               onClick={() => setIsImportModalOpen(false)}
               disabled={isImporting}
               className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer disabled:opacity-50"
@@ -229,7 +234,6 @@ export const ImportTxtModal: React.FC = () => {
                 <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
                   正在识别编码并拆分章节…
                 </p>
-                <p className="text-xs text-zinc-400">已载入文件，稍候即刻呈现目录大纲树</p>
               </div>
             )}
 
@@ -254,14 +258,15 @@ export const ImportTxtModal: React.FC = () => {
                 </div>
                 <div className="space-y-1">
                   <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                    点击选择或将 TXT 文件拖拽至此处
+                    选择或拖入书稿文件
                   </p>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    支持 .txt 与 .md 格式，自适应识别 UTF-8、GBK、GB2312、GB18030 等各种中文编码
+                    支持 TXT 和 Markdown（.md），自动识别文本编码。
                   </p>
                 </div>
                 <button
                   type="button"
+                  data-autofocus
                   onClick={(e) => {
                     e.stopPropagation();
                     handlePickFile();
@@ -276,116 +281,72 @@ export const ImportTxtModal: React.FC = () => {
             {/* 状态 3：已完成解析，呈现参数配置与章节树预览 */}
             {!isAnalyzing && analysis && (
               <div className="space-y-5">
-                {/* 概览数据卡片 */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="p-3 bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200/70 dark:border-zinc-800/80 rounded-xl space-y-0.5">
-                    <span className="text-[11px] text-zinc-400">识别文本编码</span>
-                    <div className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                      {analysis.detectedEncoding}
-                    </div>
-                  </div>
-                  <div className="p-3 bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200/70 dark:border-zinc-800/80 rounded-xl space-y-0.5">
-                    <span className="text-[11px] text-zinc-400">预估总字数</span>
-                    <div className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                      {analysis.totalWordCount.toLocaleString()} 字
-                    </div>
-                  </div>
-                  <div className="p-3 bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200/70 dark:border-zinc-800/80 rounded-xl space-y-0.5">
-                    <span className="text-[11px] text-zinc-400">识别分卷数</span>
-                    <div className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                      {analysis.totalVolumes} 卷
-                    </div>
-                  </div>
-                  <div className="p-3 bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200/70 dark:border-zinc-800/80 rounded-xl space-y-0.5">
-                    <span className="text-[11px] text-zinc-400">识别章节总数</span>
-                    <div className="text-sm font-semibold text-[#5671CB] dark:text-[#8fa2eb]">
-                      {analysis.totalChapters} 章
-                    </div>
-                  </div>
-                </div>
-
-                {/* 作品基本属性配置 */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 bg-zinc-50/50 dark:bg-zinc-900/30 p-4 rounded-xl border border-zinc-200/60 dark:border-zinc-800/60">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                      作品书名
-                    </label>
-                    <input
-                      type="text"
-                      value={projectName}
-                      onChange={(e) => setProjectName(e.target.value)}
-                      placeholder="作品名称"
-                      className="w-full px-3 py-2 text-xs bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-hidden focus:border-[#5671CB] text-zinc-900 dark:text-zinc-100"
-                    />
+                    <label htmlFor="import-book-name" className="text-xs font-medium">作品名称</label>
+                    <input ref={nameRef} id="import-book-name" type="text" value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="作品名称" className="w-full rounded-md border border-zinc-200 dark:border-zinc-700 bg-transparent px-3 py-2 text-xs" />
                   </div>
-
                   {workspaces.length > 1 && (
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                      放进哪一系列
-                    </label>
-                    <select
-                      value={targetWorkspaceId}
-                      onChange={(e) => setTargetWorkspaceId(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-hidden focus:border-[#5671CB] text-zinc-900 dark:text-zinc-100 cursor-pointer"
-                    >
-                      {workspaces.map((ws) => (
-                        <option key={ws.id} value={ws.id}>
-                          {ws.name} {ws.isDefault ? '(默认母体)' : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  )}
-
-                  {analysis.preamble && (
-                    <div className="sm:col-span-2 space-y-1">
-                      <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                        提取到的作品前言 / 简介（可修改）
-                      </label>
-                      <textarea
-                        value={projectDescription}
-                        onChange={(e) => setProjectDescription(e.target.value)}
-                        rows={2}
-                        className="w-full px-3 py-2 text-xs bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-hidden focus:border-[#5671CB] text-zinc-900 dark:text-zinc-100 resize-none leading-relaxed"
-                      />
+                    <div className="space-y-1.5">
+                      <label htmlFor="import-series" className="text-xs font-medium">所属系列</label>
+                      <select id="import-series" value={targetWorkspaceId} onChange={(e) => setTargetWorkspaceId(e.target.value)} className="w-full rounded-md border border-zinc-200 dark:border-zinc-700 bg-transparent px-3 py-2 text-xs">
+                        {workspaces.map((ws) => <option key={ws.id} value={ws.id}>{ws.name}</option>)}
+                      </select>
                     </div>
                   )}
                 </div>
 
-                <div className="space-y-2">
-                  <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    从书稿里看到的人物、地点和伏笔
+                <section aria-label="章节预览" className="space-y-2">
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <h3 className="font-medium">章节预览</h3>
+                    <span className="text-zinc-500">{analysis.totalChapters} 章 · {analysis.totalWordCount.toLocaleString()} 字</span>
                   </div>
-                  <p className="text-[11px] text-zinc-400">
-                    这些先不入库。要登记的再勾上。
-                  </p>
-                  <div className="max-h-40 overflow-y-auto space-y-1">
-                    {(analysis.candidates || []).length === 0 && (
-                      <div className="text-xs text-zinc-400">这次没有抽出可登记的条目。</div>
-                    )}
-                    {(analysis.candidates || []).map((item) => (
-                      <label key={item.id} className="flex items-start gap-2 text-xs text-zinc-700 dark:text-zinc-200 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={selectedCandidateIds.includes(item.id)}
-                          onChange={(e) => {
-                            setSelectedCandidateIds((current) =>
-                              e.target.checked
-                                ? [...current, item.id]
-                                : current.filter((id) => id !== item.id)
-                            );
-                          }}
-                        />
-                        <span>
-                          {item.kind === 'character' ? '人物' : item.kind === 'location' ? '地点' : '伏笔'}
-                          {' · '}
-                          {item.name}
-                        </span>
-                      </label>
-                    ))}
+                  <div className="grid grid-cols-[minmax(150px,1fr)_minmax(0,2fr)] gap-4 rounded-lg bg-zinc-50 dark:bg-zinc-900/60 p-3">
+                    <nav aria-label="识别出的章节" className="max-h-[36vh] overflow-y-auto space-y-1">
+                      {chapters.map((chapter, index) => (
+                        <React.Fragment key={index}>
+                          {analysis.totalVolumes > 1 && (index === 0 || chapters[index - 1].volumeIndex !== chapter.volumeIndex) && <p className="px-2 pt-2 text-[11px] text-zinc-500">{chapter.volumeTitle}</p>}
+                          <button type="button" aria-current={index === selectedChapter ? 'true' : undefined} onClick={() => setSelectedChapter(index)} className={`w-full rounded-md px-2 py-2 text-left text-xs ${index === selectedChapter ? 'bg-white dark:bg-zinc-800 shadow-sm font-medium' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}>
+                            <span className="block break-words">{chapter.title}</span>
+                            <span className="mt-0.5 block text-[11px] font-normal text-zinc-500">{chapter.wordCount.toLocaleString()} 字</span>
+                          </button>
+                        </React.Fragment>
+                      ))}
+                    </nav>
+                    <article key={selectedChapter} aria-label={preview?.title || '正文预览'} tabIndex={0} className="max-h-[36vh] overflow-y-auto pr-2 text-xs leading-relaxed">
+                      <h4 className="mb-3 font-medium">{preview?.title}</h4>
+                      <p className="whitespace-pre-wrap break-words text-zinc-600 dark:text-zinc-300">{preview?.content || '这一章没有正文。'}</p>
+                    </article>
                   </div>
-                </div>
+                </section>
+
+                {analysis.preamble && (
+                  <details className="text-xs">
+                    <summary className="cursor-pointer text-zinc-500">前言与简介（可选）</summary>
+                    <label htmlFor="import-description" className="mt-3 mb-1 block text-zinc-500">章节之前的文字，可修改为作品简介</label>
+                    <textarea id="import-description" value={projectDescription} onChange={(e) => setProjectDescription(e.target.value)} rows={2} className="w-full rounded-md border border-zinc-200 dark:border-zinc-700 bg-transparent px-3 py-2" />
+                  </details>
+                )}
+
+                {(analysis.candidates || []).length > 0 && (
+                  <details className="text-xs">
+                    <summary className="cursor-pointer text-zinc-500">人物、地点与伏笔（可选，{analysis.candidates?.length} 项待核对{selectedCandidateIds.length > 0 ? `，已选 ${selectedCandidateIds.length} 项` : ''}）</summary>
+                    <p className="mt-3 text-zinc-500">以下是可能的线索。请对照原文核对，仅勾选需要登记的条目。</p>
+                    <div className="mt-2 space-y-3">
+                      {(analysis.candidates || []).map((item) => (
+                        <label key={item.id} className="flex items-start gap-2 text-xs cursor-pointer">
+                          <input type="checkbox" checked={selectedCandidateIds.includes(item.id)} onChange={(e) => {
+                            setSelectedCandidateIds((current) => e.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id));
+                          }} />
+                          <span>
+                            {item.kind === 'character' ? '人物' : item.kind === 'location' ? '地点' : '伏笔'} · {item.name}
+                            <span className="mt-1 block font-normal leading-relaxed text-zinc-500">原文：{item.detail}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </details>
+                )}
               </div>
             )}
           </div>
@@ -393,11 +354,12 @@ export const ImportTxtModal: React.FC = () => {
           {/* 底部操作按钮栏 */}
           <div className="px-6 py-3.5 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between shrink-0 bg-zinc-50/50 dark:bg-zinc-900/30">
             <div className="text-xs text-zinc-400 flex items-center gap-3 min-w-0">
-              {filePath && <span className="truncate max-w-xs inline-block">{filePath}</span>}
+              {analysis && <span title={filePath || undefined} className="truncate max-w-[180px] text-[11px]">{analysis.fileName} · {analysis.detectedEncoding}</span>}
               {analysis && (
                 <button
                   type="button"
                   onClick={() => void handlePickFile()}
+                  disabled={isImporting || isAnalyzing}
                   className="text-[#5671CB] shrink-0 cursor-pointer"
                 >
                   更换文件

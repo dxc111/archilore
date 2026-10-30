@@ -86,6 +86,7 @@
     "allow-import-txt-analyze",
     "allow-import-txt-execute",
     "allow-export-start",
+    "allow-export-reveal",
     "allow-vault-get",
     "allow-vault-set",
     "allow-vault-reveal",

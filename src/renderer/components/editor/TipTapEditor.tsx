@@ -21,7 +21,6 @@ import {
   Crosshair,
   Sparkles,
   Square,
-  Bot,
   PanelLeft,
   BookOpen,
   User,
@@ -33,12 +32,13 @@ import {
   X,
   Focus,
   ListTree,
-  Clock,
-  AlignLeft,
   Eraser,
   Pencil,
   ChevronDown,
   MapPin,
+  Type,
+  MoreHorizontal,
+  ShieldCheck,
 } from 'lucide-react';
 import { useEditorStore } from '../../stores/editor.store';
 import { useProjectStore } from '../../stores/project.store';
@@ -52,9 +52,9 @@ import { DeAiModal } from './DeAiModal';
 import { ChapterTitleModal } from './ChapterTitleModal';
 import { ChapterPendingStrip } from '../agent/PendingMentions';
 import { TypographyPopover } from './TypographyPopover';
+import { AgentActionMenu } from '../agent/AgentActionMenu';
 import { useToastStore } from '../../stores/toast.store';
 import { Tooltip } from '../common/Tooltip';
-import { useAnchoredPopup } from '../common/useAnchoredPopup';
 import { paragraphFocusWindow } from './focus-band';
 import type { ContentBlock, Character } from '@shared/types/index.js';
 import { recentCharacterStatus } from '@shared/manuscript-rules';
@@ -244,7 +244,6 @@ export const TipTapEditor: React.FC = () => {
   };
   const {
     isLeftSidebarOpen,
-    isRightSidebarOpen,
     isZenMode,
     fontFamily,
     fontSize,
@@ -255,7 +254,6 @@ export const TipTapEditor: React.FC = () => {
     focusMode,
     isChapterOutlineOpen,
     toggleLeftSidebar,
-    toggleRightSidebar,
     toggleZenMode,
     toggleChapterOutline,
     openAgentWithTab,
@@ -264,7 +262,6 @@ export const TipTapEditor: React.FC = () => {
   const [mentionQuery, setMentionQuery] = useState('');
   const [mentionCoords, setMentionCoords] = useState<MentionCoords | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [isAssistMenuOpen, setIsAssistMenuOpen] = useState(false);
 
   // 选中文本悬浮工具栏 (Selection Bubble Toolbar)
   const [selectedText, setSelectedText] = useState('');
@@ -277,12 +274,6 @@ export const TipTapEditor: React.FC = () => {
   } | null>(null);
 
   const editorContainerRef = React.useRef<HTMLDivElement>(null);
-  const assistMenuRef = React.useRef<HTMLDivElement>(null);
-  const assistPanelRef = React.useRef<HTMLDivElement>(null);
-  const assistPanelStyle = useAnchoredPopup(isAssistMenuOpen, assistMenuRef, assistPanelRef, {
-    width: 224,
-    gap: 6,
-  });
   const chapterRef = React.useRef({ projectId: '', nodeId: '' });
   const saveTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSaveRef = React.useRef<{
@@ -452,7 +443,7 @@ export const TipTapEditor: React.FC = () => {
   // 实时阅读与精细字数度量
   const readingStats = React.useMemo(() => {
     if (!editor) {
-      return { words: 0, chars: 0, paragraphs: 0, readingMin: 1, speechMin: 1 };
+      return { words: 0, chars: 0, paragraphs: 0, readingMin: 0, speechMin: 0 };
     }
     const text = editor.getText();
     const chars = text.replace(/\s+/g, '').length;
@@ -465,8 +456,8 @@ export const TipTapEditor: React.FC = () => {
         paragraphs++;
       }
     });
-    const readingMin = Math.max(1, Math.ceil(words / 380));
-    const speechMin = Math.max(1, Math.ceil(words / 220));
+    const readingMin = Math.ceil(words / 380);
+    const speechMin = Math.ceil(words / 220);
     return { words, chars, paragraphs, readingMin, speechMin };
   }, [editor?.state.doc]);
 
@@ -606,28 +597,7 @@ export const TipTapEditor: React.FC = () => {
     return () => { cancelled = true; };
   }, [currentProject?.id, activeNode?.id, editor, loadAttempt]);
 
-  useEffect(() => {
-    if (!isAssistMenuOpen) return;
-    const closeOnPointerDown = (event: MouseEvent) => {
-      const target = event.target;
-      if (
-        target instanceof Node &&
-        (assistMenuRef.current?.contains(target) || assistPanelRef.current?.contains(target))
-      ) {
-        return;
-      }
-      setIsAssistMenuOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setIsAssistMenuOpen(false);
-    };
-    document.addEventListener('mousedown', closeOnPointerDown);
-    window.addEventListener('keydown', closeOnEscape);
-    return () => {
-      document.removeEventListener('mousedown', closeOnPointerDown);
-      window.removeEventListener('keydown', closeOnEscape);
-    };
-  }, [isAssistMenuOpen]);
+
 
   useEffect(() => {
     if (!currentProject || !activeNode) return;
@@ -792,34 +762,7 @@ export const TipTapEditor: React.FC = () => {
                 {activeNode.title || '未命名章节'}
               </button>
 
-              <div className="toolbar-slot is-rename flex items-center gap-0.5 shrink-0">
-                <Tooltip content="重命名标题" side="bottom">
-                  <button
-                    type="button"
-                    aria-label="重命名标题"
-                    onClick={() => {
-                      setTempTitle(activeNode.title || '未命名章节');
-                      setIsEditingTitle(true);
-                    }}
-                    className="toolbar-btn !w-6 !h-6"
-                  >
-                    <Pencil className="w-3 h-3" />
-                  </button>
-                </Tooltip>
 
-                {activeNode.level !== 'volume' && (
-                  <Tooltip content="智能拟定章节标题" side="bottom">
-                    <button
-                      type="button"
-                      aria-label="拟定章节标题"
-                      onClick={() => setIsTitleModalOpen(true)}
-                      className="toolbar-btn !w-6 !h-6"
-                    >
-                      <Sparkles className="w-3 h-3 shrink-0" />
-                    </button>
-                  </Tooltip>
-                )}
-              </div>
             </div>
           )}
 
@@ -844,7 +787,6 @@ export const TipTapEditor: React.FC = () => {
             </Tooltip>
           )}
 
-          <span className="toolbar-slot is-words text-[11px] text-[var(--label-tertiary)] shrink-0 select-none tabular-nums">{readingStats.words} 字</span>
           {loadError && (
             <span className="text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-2" title={loadError}>
               正文读取失败
@@ -869,80 +811,29 @@ export const TipTapEditor: React.FC = () => {
 
         <div className="editor-toolbar-trail app-no-drag">
           {editor && (
-            <div className="toolbar-slot is-format segmented" role="group" aria-label="格式">
-              <Tooltip content="粗体" shortcut="⌘B" side="bottom">
-                <button
-                  type="button"
-                  aria-label="粗体"
-                  aria-pressed={editor.isActive('bold')}
-                  onClick={() => editor.chain().focus().toggleBold().run()}
-                  className={`segmented-item ${editor.isActive('bold') ? 'is-on' : ''}`}
-                >
-                  <BoldIcon className="w-3.5 h-3.5" />
-                </button>
-              </Tooltip>
-              <Tooltip content="斜体" shortcut="⌘I" side="bottom">
-                <button
-                  type="button"
-                  aria-label="斜体"
-                  aria-pressed={editor.isActive('italic')}
-                  onClick={() => editor.chain().focus().toggleItalic().run()}
-                  className={`segmented-item ${editor.isActive('italic') ? 'is-on' : ''}`}
-                >
-                  <ItalicIcon className="w-3.5 h-3.5" />
-                </button>
-              </Tooltip>
-              <Tooltip content="二级标题" side="bottom">
-                <button
-                  type="button"
-                  aria-label="二级标题"
-                  aria-pressed={editor.isActive('heading', { level: 2 })}
-                  onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-                  className={`segmented-item ${editor.isActive('heading', { level: 2 }) ? 'is-on' : ''}`}
-                >
-                  <Heading2 className="w-3.5 h-3.5" />
-                </button>
-              </Tooltip>
-              <Tooltip content="引用/对白块" side="bottom">
-                <button
-                  type="button"
-                  aria-label="引用"
-                  aria-pressed={editor.isActive('blockquote')}
-                  onClick={() => editor.chain().focus().toggleBlockquote().run()}
-                  className={`segmented-item ${editor.isActive('blockquote') ? 'is-on' : ''}`}
-                >
-                  <Quote className="w-3.5 h-3.5" />
-                </button>
-              </Tooltip>
-            </div>
+            <AgentActionMenu label="格式" items={[
+              { label: '粗体', icon: BoldIcon, active: editor.isActive('bold'), onSelect: () => { editor.chain().focus().toggleBold().run(); } },
+              { label: '斜体', icon: ItalicIcon, active: editor.isActive('italic'), onSelect: () => { editor.chain().focus().toggleItalic().run(); } },
+              { label: '二级标题', icon: Heading2, active: editor.isActive('heading', { level: 2 }), onSelect: () => { editor.chain().focus().toggleHeading({ level: 2 }).run(); } },
+              { label: '引用', icon: Quote, active: editor.isActive('blockquote'), onSelect: () => { editor.chain().focus().toggleBlockquote().run(); } },
+            ]}>
+              <Type className="h-3.5 w-3.5" />格式<ChevronDown className="h-3 w-3" />
+            </AgentActionMenu>
           )}
 
           <TypographyPopover />
 
-          <Tooltip content={isChapterOutlineOpen ? "收起章节小节目录" : "展开章节小节目录 (TOC)"} side="bottom">
-            <button
-              type="button"
-              aria-label={isChapterOutlineOpen ? '收起章节目录' : '展开章节目录'}
-              onClick={toggleChapterOutline}
-              className={`toolbar-slot is-toc toolbar-btn ${isChapterOutlineOpen ? 'is-on' : ''}`}
-            >
-              <ListTree className="w-3.5 h-3.5" />
-            </button>
-          </Tooltip>
-
-          <div className="toolbar-slot is-rule w-px h-4 bg-[var(--separator)] shrink-0" />
-
           <Tooltip
-            content={isGenerating ? '伴写进行中，点击可停止。已写出的草稿留在面板' : '在伴写面板起草，插入后才进入正文'}
-            shortcut={isGenerating ? undefined : '⌘J'}
+            content={isGenerating ? '停止生成，保留已有草稿' : '打开伴写助手'}
+            shortcut={isGenerating ? undefined : '⌘+Shift+R'}
             side="bottom"
           >
             <button
-              onClick={isGenerating ? abortCowrite : handleCowrite}
+              onClick={isGenerating ? abortCowrite : () => openAgentWithTab('chat')}
               className={`h-7 px-3 text-[13px] flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer ${
                 isGenerating
                   ? 'rounded-md bg-[#ff3b30] hover:bg-[#e0342b] text-white'
-                  : 'btn-primary'
+                  : 'btn-secondary'
               }`}
             >
               {isGenerating ? (
@@ -958,84 +849,15 @@ export const TipTapEditor: React.FC = () => {
               )}
             </button>
           </Tooltip>
-          <button
-            type="button"
-            onClick={handleAudit}
-            className="toolbar-slot is-audit btn-secondary h-7 px-3 text-[13px] shrink-0 whitespace-nowrap cursor-pointer"
-          >
-            核对
-          </button>
-
-          <div className="toolbar-slot is-assist relative" ref={assistMenuRef}>
-            <button
-              type="button"
-              onClick={() => setIsAssistMenuOpen(!isAssistMenuOpen)}
-              aria-expanded={isAssistMenuOpen}
-              aria-haspopup="menu"
-              className="btn-secondary h-7 px-2.5 text-[13px] flex items-center gap-1 shrink-0 cursor-pointer"
-            >
-              <span>润色辅助</span>
-              <ChevronDown className="w-3 h-3 text-zinc-400" />
-            </button>
-
-            {isAssistMenuOpen &&
-              createPortal(
-              <div
-                ref={assistPanelRef}
-                role="menu"
-                style={{
-                  ...assistPanelStyle,
-                  visibility: typeof assistPanelStyle.top === 'number' ? 'visible' : 'hidden',
-                }}
-                className="menu-panel p-1 space-y-0.5"
-              >
-                  <button
-                    onClick={() => {
-                      setIsAssistMenuOpen(false);
-                      handleScanChapterDeAi();
-                    }}
-                    className="menu-item"
-                  >
-                    <Eraser className="w-4 h-4 text-[#5671CB] shrink-0" />
-                    <div>
-                      <div className="font-medium text-xs">去套话与白描重构</div>
-                      <div className="text-[10px] text-zinc-400">剔除机械套话，强化动作画面感</div>
-                    </div>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      setIsAssistMenuOpen(false);
-                      addMessage({
-                        role: 'assistant',
-                        content: '夜色压在屋檐上，灯还没亮。',
-                      });
-                      openAgentWithTab('chat');
-                    }}
-                    className="menu-item"
-                  >
-                    <Sparkles className="w-4 h-4 text-zinc-500 shrink-0" />
-                    <div>
-                      <div className="font-medium text-xs">看一句起笔</div>
-                      <div className="text-[10px] text-zinc-400">先出现在伴写里，插入后才进入正文</div>
-                    </div>
-                  </button>
-              </div>,
-                document.body,
-              )}
-          </div>
-
-          {/* 写作助手面板切换 */}
-          <Tooltip content={isRightSidebarOpen ? "收起写作助手" : "展开写作助手"} shortcut="⌘+Shift+R" side="bottom">
-            <button
-              type="button"
-              aria-label={isRightSidebarOpen ? '收起写作助手' : '展开写作助手'}
-              onClick={toggleRightSidebar}
-              className={`toolbar-btn ${isRightSidebarOpen ? 'is-on' : ''}`}
-            >
-              <Bot className="w-3.5 h-3.5" />
-            </button>
-          </Tooltip>
+          <AgentActionMenu label="更多写作工具" items={[
+            { label: isChapterOutlineOpen ? '收起章节目录' : '章节目录', icon: ListTree, onSelect: toggleChapterOutline },
+            { label: '核对本章', icon: ShieldCheck, onSelect: handleAudit },
+            { label: '润色正文', icon: Eraser, onSelect: handleScanChapterDeAi },
+            { label: '拟定章节标题', icon: Sparkles, onSelect: () => setIsTitleModalOpen(true), disabled: activeNode.level === 'volume' },
+            { label: '看一句起笔', icon: Pencil, onSelect: () => { addMessage({ role: 'assistant', content: '夜色压在屋檐上，灯还没亮。' }); openAgentWithTab('chat'); } },
+          ]} footer={<>{readingStats.words.toLocaleString()} 字 · {readingStats.paragraphs} 段{readingStats.words > 0 && <><br />阅读约 {readingStats.readingMin} 分钟 · 朗读约 {readingStats.speechMin} 分钟</>}</>}>
+            <MoreHorizontal className="h-4 w-4" />
+          </AgentActionMenu>
           {isZenMode && (
             <button
               type="button"
@@ -1271,21 +1093,6 @@ export const TipTapEditor: React.FC = () => {
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* 实时阅读度量胶囊 (Reading Stats Pill) */}
-      <div className="absolute bottom-3 right-4 z-20 flex items-center gap-2 bg-white/90 dark:bg-zinc-900/90 backdrop-blur border border-zinc-200/80 dark:border-zinc-800 shadow-sm rounded-full px-3 py-1 text-[11px] text-zinc-500 dark:text-zinc-400 select-none pointer-events-auto">
-        <span className="flex items-center gap-1 font-mono font-medium text-zinc-700 dark:text-zinc-200">
-          <AlignLeft className="w-3 h-3 text-[#5671CB]" />
-          {readingStats.words.toLocaleString()} 字
-        </span>
-        <span className="w-px h-2.5 bg-zinc-200 dark:bg-zinc-700" />
-        <span className="flex items-center gap-1 font-mono hidden sm:inline-flex">
-          <Clock className="w-3 h-3 text-amber-500" />
-          读 ~{readingStats.readingMin} 分 / 朗 ~{readingStats.speechMin} 分
-        </span>
-        <span className="w-px h-2.5 bg-zinc-200 dark:bg-zinc-700 hidden sm:inline-block" />
-        <span className="font-mono">{readingStats.paragraphs} 段</span>
-      </div>
 
       {/* 章节段落大纲悬浮抽屉 (Chapter Headings TOC Drawer) */}
       <AnimatePresence>

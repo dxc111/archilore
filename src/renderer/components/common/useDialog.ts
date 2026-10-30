@@ -1,7 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
 const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
 const dialogStack: HTMLElement[] = [];
 
@@ -20,12 +20,16 @@ export function useDialog(open: boolean, onClose: () => void, returnFocusRef?: R
     const previouslyFocused = returnFocusRef?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
 
     const focusable = (): HTMLElement[] =>
-      [...node.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => !element.hasAttribute('disabled'));
+      [...node.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) =>
+        !element.hasAttribute('disabled') && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden'
+      );
 
     const focusTimer = window.setTimeout(() => {
       if (dialogStack[dialogStack.length - 1] !== node) return;
       const items = focusable();
-      (items[0] ?? node).focus();
+      const initial = items.find((element) => element.hasAttribute('data-autofocus'));
+      if (initial) initial.focus();
+      else if (!node.contains(document.activeElement)) (items[0] ?? node).focus();
     }, 0);
 
     const onKeyDown = (event: KeyboardEvent) => {
@@ -62,7 +66,10 @@ export function useDialog(open: boolean, onClose: () => void, returnFocusRef?: R
       document.removeEventListener('keydown', onKeyDown, true);
       const index = dialogStack.lastIndexOf(node);
       if (index >= 0) dialogStack.splice(index, 1);
-      previouslyFocused?.focus();
+      // Menu actions may deliberately return focus to the editor or open another dialog.
+      if (previouslyFocused?.isConnected && (node.contains(document.activeElement) || document.activeElement === document.body)) {
+        previouslyFocused.focus();
+      }
     };
   }, [open, returnFocusRef]);
 

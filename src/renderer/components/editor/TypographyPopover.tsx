@@ -28,6 +28,7 @@ import {
 } from '../../stores/ui.store';
 import { Tooltip } from '../common/Tooltip';
 import { useAnchoredPopup } from '../common/useAnchoredPopup';
+import { useDialog } from '../common/useDialog';
 
 interface TypographyPopoverProps {
   className?: string;
@@ -36,7 +37,8 @@ interface TypographyPopoverProps {
 export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className = '' }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useDialog(isOpen, () => setIsOpen(false), triggerRef);
   const panelStyle = useAnchoredPopup(isOpen, containerRef, panelRef, { width: 320 });
 
   const {
@@ -69,16 +71,9 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
       if (containerRef.current?.contains(target) || panelRef.current?.contains(target)) return;
       setIsOpen(false);
     };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsOpen(false);
-      }
-    };
     document.addEventListener('mousedown', handleClickOutside);
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen]);
 
@@ -120,6 +115,8 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
       {/* 触发按钮 */}
       <Tooltip content="调节排版字体、字号、纸张与视效" side="bottom">
         <button
+          ref={triggerRef}
+          aria-label="排版"
           type="button"
           onClick={() => setIsOpen(!isOpen)}
           className={`btn-secondary h-7 px-2.5 text-[13px] flex items-center gap-1.5 select-none cursor-pointer ${
@@ -146,20 +143,24 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
         createPortal(
             <div
               ref={panelRef}
+              role="dialog"
+              aria-label="排版"
+              tabIndex={-1}
               style={{
                 ...panelStyle,
                 visibility: typeof panelStyle.top === 'number' ? 'visible' : 'hidden',
               }}
-              className="popover-panel p-4 text-[13px] text-[var(--label)] space-y-3.5 select-none"
+              className="popover-panel max-h-[calc(100vh-32px)] overflow-y-auto p-4 text-[13px] text-[var(--label)] space-y-3.5 select-none"
             >
             {/* 顶栏标题 */}
             <div className="flex items-center justify-between pb-1">
               <div className="flex items-center gap-1.5 font-semibold text-zinc-900 dark:text-zinc-100">
                 <Type className="w-4 h-4 text-[#5671CB]" />
-                <span>排版与阅读视效</span>
+                <span>排版</span>
               </div>
               <button
                 type="button"
+                aria-label="关闭排版"
                 onClick={() => setIsOpen(false)}
                 className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition"
               >
@@ -170,7 +171,7 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
             {/* 1. 字体选择 */}
             <div className="pt-3">
               <label className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-2 block">
-                正文字体族
+                正文字体
               </label>
               <div className="grid grid-cols-2 gap-1.5">
                 {FONTS.map((f) => {
@@ -263,6 +264,8 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
                 </div>
                 <button
                   type="button"
+                  aria-label="首行缩进两个字符"
+                  aria-pressed={firstLineIndent}
                   onClick={toggleFirstLineIndent}
                   className={`w-9 h-5 rounded-full p-0.5 transition-colors duration-200 flex items-center cursor-pointer ${
                     firstLineIndent ? 'bg-[#5671CB]' : 'bg-zinc-300 dark:bg-zinc-700'

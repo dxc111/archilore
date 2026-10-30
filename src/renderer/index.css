@@ -399,7 +399,7 @@
   backdrop-filter: saturate(1.2) blur(18px);
 }
 
-/* 顶栏按自身宽度收纳，不看窗口断点。伴写和排版入口留到最后。 */
+/* 顶栏按自身宽度收纳元信息，格式、排版和更多操作始终可见。 */
 .editor-toolbar {
   container: editor-toolbar / inline-size;
   width: 100%;
@@ -460,27 +460,6 @@
 
 @container editor-toolbar (max-width: 800px) {
   .toolbar-slot.is-rename {
-    display: none;
-  }
-}
-
-@container editor-toolbar (max-width: 720px) {
-  .toolbar-slot.is-toc,
-  .toolbar-slot.is-audit {
-    display: none;
-  }
-}
-
-@container editor-toolbar (max-width: 620px) {
-  .toolbar-slot.is-assist,
-  .toolbar-slot.is-rule {
-    display: none;
-  }
-}
-
-@container editor-toolbar (max-width: 520px) {
-  .toolbar-slot.is-format,
-  .toolbar-slot.is-type-label {
     display: none;
   }
 }

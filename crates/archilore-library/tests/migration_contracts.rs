@@ -158,6 +158,37 @@ fn json_null_moves_a_chapter_out_of_a_volume_and_survives_reopen() {
 }
 
 #[test]
+fn import_preview_exposes_full_chapters_and_source_evidence_without_guessing_place_suffixes() {
+    let dir = tempdir().unwrap();
+    let source = dir.path().join("雾港来信.txt");
+    std::fs::write(&source, "第一章 来信\n别让镇上的人看见我。\n林霜说道，先回家。\n第二章 归途\n他们走到青石镇。\n最后一行正文。\n").unwrap();
+    let analyzed = analyze_txt_file(source.to_str().unwrap()).unwrap();
+    assert_eq!(analyzed["totalChapters"], 2);
+    assert_eq!(
+        analyzed["volumes"][0]["chapters"][1]["title"],
+        "第二章 归途"
+    );
+    assert!(analyzed["volumes"][0]["chapters"][1]["content"]
+        .as_str()
+        .unwrap()
+        .contains("最后一行正文"));
+    let candidates = analyzed["candidates"].as_array().unwrap();
+    assert!(!candidates.iter().any(|item| item["name"] == "别让镇"));
+    let place = candidates
+        .iter()
+        .find(|item| item["kind"] == "location")
+        .unwrap();
+    assert_eq!(place["name"], "青石镇");
+    assert_eq!(place["detail"], "他们走到青石镇");
+    let character = candidates
+        .iter()
+        .find(|item| item["kind"] == "character")
+        .unwrap();
+    assert_eq!(character["name"], "林霜");
+    assert_eq!(character["detail"], "林霜说道，先回家");
+}
+
+#[test]
 fn chinese_markdown_import_and_epub_preserve_paragraphs_and_characters() {
     let dir = tempdir().unwrap();
     let source = dir.path().join("章节.md");

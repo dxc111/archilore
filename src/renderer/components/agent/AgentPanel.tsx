@@ -51,7 +51,7 @@ import {
   Filter,
   Loader2,
 } from 'lucide-react';
-import { useAgentStore } from '../../stores/agent.store';
+import { useAgentStore, type AgentChatMessage } from '../../stores/agent.store';
 import { useProjectStore } from '../../stores/project.store';
 import { ChapterReviewList } from './ChapterReviewList';
 import { OutlineDraftList } from './OutlineDraftList';
@@ -87,8 +87,9 @@ function draftPaused(metadata: CowriteMessageMetadata | undefined, content: stri
   return content.includes('创作者已暂停推演');
 }
 
-function turnError(metadata: CowriteMessageMetadata | undefined): string {
-  const turn = metadata?.turn;
+function turnError(message: AgentChatMessage): string {
+  if (message.error) return message.error;
+  const turn = message.metadata?.turn;
   if (!turn || typeof turn !== 'object' || !('status' in turn) || turn.status !== 'error') return '';
   return 'error' in turn && typeof turn.error === 'string' ? turn.error : '这次生成未完成';
 }
@@ -209,6 +210,7 @@ export const AgentPanel: React.FC = () => {
   const [customModelInput, setCustomModelInput] = useState('');
   const [models, setModels] = useState<ModelMeta[]>(() => getModelsForProvider(activeProvider || 'zai-coding-cn'));
   const [isSyncingModels, setIsSyncingModels] = useState(false);
+  const [modelError, setModelError] = useState('');
   const modelTriggerRef = useRef<HTMLButtonElement>(null);
   const historyTriggerRef = useRef<HTMLButtonElement>(null);
   const styleTriggerRef = useRef<HTMLButtonElement>(null);
@@ -272,23 +274,16 @@ export const AgentPanel: React.FC = () => {
     return '限知';
   }, [activeWritingStyle?.pov, currentProject?.settings]);
 
-  const loadModelsForProvider = async (p: string) => {
-    try {
-      const list = await window.api.byok.getModels(p);
-      if (list && list.length > 0) {
-        setModels(list);
-        return list;
-      }
-    } catch {
-      // ignore
-    }
-    const fallback = getModelsForProvider(p);
-    setModels(fallback);
-    return fallback;
-  };
-
   useEffect(() => {
-    loadModelsForProvider(activeProvider);
+    let cancelled = false;
+    setModelError('');
+    setModels(getModelsForProvider(activeProvider));
+    void window.api.byok.getModels(activeProvider).then((list) => {
+      if (!cancelled && list.length > 0) setModels(list);
+    }).catch((error: unknown) => {
+      if (!cancelled) setModelError(String(error));
+    });
+    return () => { cancelled = true; };
   }, [activeProvider]);
 
   useEffect(() => {
@@ -296,20 +291,22 @@ export const AgentPanel: React.FC = () => {
   }, [setActiveProvider]);
 
   const handleSyncModels = async () => {
+    const provider = activeProvider;
     setIsSyncingModels(true);
+    setModelError('');
     try {
-      const res = await window.api.byok.fetchRemoteModels(activeProvider);
+      const res = await window.api.byok.fetchRemoteModels(provider);
+      if (useAgentStore.getState().activeProvider !== provider) return;
       if (res.success && res.models) {
         setModels(res.models);
-        showToast(res.message || `成功同步 ${res.count} 个模型`, 'success');
+        showToast(`已更新 ${res.models.length} 个模型`, 'success');
       } else {
-        showToast(res.message || '模型同步失败', 'error');
+        setModelError(res.message || '服务商没有返回模型列表');
       }
     } catch (err) {
-      showToast(
-        `同步失败: ${err instanceof Error ? err.message : String(err)}`,
-        'error'
-      );
+      if (useAgentStore.getState().activeProvider === provider) {
+        setModelError(err instanceof Error ? err.message : String(err));
+      }
     } finally {
       setIsSyncingModels(false);
     }
@@ -361,9 +358,13 @@ export const AgentPanel: React.FC = () => {
 
   const handleSendMessage = async () => {
     if (isGenerating || !inputText.trim()) return;
-    const prompt = inputText.trim();
-    setInputText('');
-    await generateCowrite(currentProject?.id || '', activeNode?.id || '', prompt);
+    if (!activeModelId) {
+      setIsModelMenuOpen(true);
+      return;
+    }
+    const submittedText = inputText;
+    const completed = await generateCowrite(currentProject?.id || '', activeNode?.id || '', submittedText.trim());
+    if (completed) setInputText((current) => current === submittedText ? '' : current);
   };
 
   const handleRegenerate = async (msgIndex: number) => {
@@ -816,7 +817,7 @@ export const AgentPanel: React.FC = () => {
                 title="点击切换伴写模型"
               >
                 <Cpu className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                <span className="truncate">{activeModelMeta?.name || activeModelId}</span>
+                <span className="truncate">{activeModelMeta?.name || activeModelId || '选择模型'}</span>
                 <ChevronDown
                   className={`w-3 h-3 text-zinc-400 shrink-0 transition-transform ${
                     isModelMenuOpen ? 'rotate-180 text-indigo-500' : ''
@@ -842,7 +843,7 @@ export const AgentPanel: React.FC = () => {
                     <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
                       <span className="flex items-center gap-1">
                         <Sliders className="w-3 h-3 text-indigo-500" />
-                        <span>伴写模型即时切换</span>
+                        <span>伴写模型</span>
                       </span>
                       <button
                         type="button"
@@ -856,6 +857,7 @@ export const AgentPanel: React.FC = () => {
                     <div>
                       <label className="block text-[10px] text-zinc-400 mb-0.5">服务商</label>
                       <select
+                        aria-label="服务商"
                         value={activeProvider}
                         onChange={(e) => {
                           const newP = e.target.value;
@@ -893,6 +895,7 @@ export const AgentPanel: React.FC = () => {
                         </button>
                       </div>
                       <select
+                        aria-label="模型"
                         value={isCustomModelInput ? '__custom__' : activeModelId}
                         onChange={(e) => {
                           if (e.target.value === '__custom__') {
@@ -904,6 +907,7 @@ export const AgentPanel: React.FC = () => {
                         }}
                         className="w-full px-2 py-1 text-[11px] bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:border-indigo-500 font-medium text-zinc-800 dark:text-zinc-200"
                       >
+                        <option value="" disabled>选择模型</option>
                         {models.map((m) => (
                           <option key={m.id} value={m.id}>
                             {m.name} {m.tag ? `[${m.tag}]` : m.reasoning ? '[思维链]' : ''}
@@ -914,9 +918,23 @@ export const AgentPanel: React.FC = () => {
                             {activeModelId} (当前已选)
                           </option>
                         )}
-                        <option value="__custom__">✏️ 自定义输入模型...</option>
+                        <option value="__custom__">输入模型名称…</option>
                       </select>
                     </div>
+
+                    {modelError && (
+                      <div role="alert" className="space-y-2 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-300">
+                        <p>未能获取{activeProvider === 'ollama' ? ' Ollama ' : ''}模型列表。{activeProvider === 'ollama' ? '请确认 Ollama 已启动，再重试。' : '可以重试，或检查这个服务商的配置。'}</p>
+                        <div className="flex gap-3">
+                          <button type="button" disabled={isSyncingModels} onClick={handleSyncModels} className="text-[#5671CB] disabled:opacity-50">重试</button>
+                          <button type="button" onClick={() => { setIsModelMenuOpen(false); setIsSettingsOpen(true, activeProvider); }} className="text-[#5671CB]">检查配置</button>
+                        </div>
+                        <details>
+                          <summary className="cursor-pointer text-zinc-500">错误详情</summary>
+                          <p className="mt-1 break-words select-text">{modelError}</p>
+                        </details>
+                      </div>
+                    )}
 
                     {isCustomModelInput && (
                       <div className="flex gap-1.5 pt-1">
@@ -991,21 +1009,15 @@ export const AgentPanel: React.FC = () => {
                   <span>还没有打开作品</span>
                 </div>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                  从欢迎页继续写作，或在这里生成一份待确认的草稿。
+                  打开已有作品，或开始一部新作品。
                 </p>
                 <div className="flex items-center gap-1.5 pt-1">
                   <button
-                    onClick={() => useProjectStore.getState().setIsWizardOpen(true)}
+                    onClick={() => useProjectStore.getState().setIsNewProjectModalOpen(true)}
                     className="px-3 py-1 rounded-md text-[10px] font-medium flex items-center gap-1 cursor-pointer text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800"
                   >
                     <Sparkles className="w-3 h-3" />
-                    <span>生成待确认的草稿</span>
-                  </button>
-                  <button
-                    onClick={() => useProjectStore.getState().createBlankProject('未命名小说', 'novel')}
-                    className="btn-secondary px-3 py-1 rounded-md text-[10px] font-medium cursor-pointer"
-                  >
-                    + 新建空白作品
+                    <span>开始新作品</span>
                   </button>
                 </div>
               </div>
@@ -1033,13 +1045,18 @@ export const AgentPanel: React.FC = () => {
                       <span>正在写…</span>
                     </div>
                   ) : (
-                    <span className="text-zinc-500">{turnError(m.metadata) || (draftPaused(m.metadata, m.content) ? '已暂停，尚未生成正文' : '本轮没有正文')}</span>
+                    !turnError(m) && <span className="text-zinc-500">{draftPaused(m.metadata, m.content) ? '已暂停，尚未生成正文' : '本轮没有正文'}</span>
                   )}
                 </div>
-                {m.content && turnError(m.metadata) && (
-                  <p className="max-w-[95%] mt-1 text-[11px] text-red-600 dark:text-red-400" role="status">
-                    {turnError(m.metadata)}。已有草稿已保留。
-                  </p>
+                {turnError(m) && (
+                  <div className="w-full mt-1 space-y-2 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-300" role="status">
+                    <p>{m.content ? '这次生成未完成，已有草稿已保留。' : '这次未能生成草稿。'}可以检查模型后重试。</p>
+                    <button type="button" onClick={() => setIsModelMenuOpen(true)} className="text-[#5671CB]">检查模型</button>
+                    <details>
+                      <summary className="cursor-pointer text-zinc-500">错误详情</summary>
+                      <p className="mt-1 break-words select-text">{turnError(m)}</p>
+                    </details>
+                  </div>
                 )}
                 {m.role === 'assistant' && Array.isArray((m.metadata as { omissions?: string[] } | undefined)?.omissions) &&
                   ((m.metadata as { omissions?: string[] }).omissions || []).length > 0 && (
@@ -1103,7 +1120,7 @@ export const AgentPanel: React.FC = () => {
                     </button>
                   </div>
                 )}
-                {m.role === 'assistant' && m.id !== 'init' && Boolean(m.content?.trim()) && !isGenerating && (
+                {m.role === 'assistant' && m.id !== 'init' && !m.id.startsWith('welcome_') && Boolean(m.content?.trim()) && !isGenerating && (
                   <div className="mt-1.5 flex w-full flex-wrap items-center justify-end gap-2 text-[11px] text-zinc-500">
                     {(() => {
                       const prose = insertableDraft(m.content);
@@ -1176,6 +1193,10 @@ export const AgentPanel: React.FC = () => {
                     className="btn-secondary inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2.5 text-xs"
                   >
                     <Square className="h-3 w-3 shrink-0 fill-current" />停止
+                  </button>
+                ) : !activeModelId ? (
+                  <button type="button" onClick={() => setIsModelMenuOpen(true)} className="btn-secondary h-7 shrink-0 rounded-md px-2.5 text-xs">
+                    选择模型
                   </button>
                 ) : (
                   <button

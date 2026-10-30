@@ -127,7 +127,7 @@ const fieldClassName =
   'field-control h-9 w-full rounded-lg border border-zinc-200 bg-zinc-50 text-[13px] leading-[34px] text-zinc-800 outline-none placeholder:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100';
 
 export const SettingsModal: React.FC = () => {
-  const { isSettingsOpen, setIsSettingsOpen } = useProjectStore();
+  const { isSettingsOpen, settingsProvider, setIsSettingsOpen } = useProjectStore();
   const [activeTab, setActiveTab] = useState<SettingsTab>('models');
 
   // ==========================================================================
@@ -202,15 +202,15 @@ export const SettingsModal: React.FC = () => {
     return fallback;
   };
 
-  const loadProviders = async () => {
+  const loadProviders = async (provider: string) => {
     try {
       const list = await window.api.byok.getProviders();
       setProviders(list);
-      const current = list.find((item) => item.provider === selectedProvider);
+      const current = list.find((item) => item.provider === provider);
       setInputBaseUrl(current?.baseUrl || '');
-      const def = current?.defaultModel || getDefaultModelForProvider(selectedProvider);
+      const def = current?.defaultModel || getDefaultModelForProvider(provider);
       setSelectedModel(def);
-      await loadModelsForProvider(selectedProvider);
+      await loadModelsForProvider(provider);
     } catch {
       // ignore
     }
@@ -218,11 +218,16 @@ export const SettingsModal: React.FC = () => {
 
   useEffect(() => {
     if (isSettingsOpen) {
-      loadProviders();
+      const provider = settingsProvider || selectedProvider;
+      setSelectedProvider(provider);
+      if (settingsProvider) setActiveTab('models');
+      setIsCustomModel(false);
+      setCustomModelText('');
+      loadProviders(provider);
       setInputKey('');
       setTestResult(null);
     }
-  }, [isSettingsOpen]);
+  }, [isSettingsOpen, settingsProvider]);
 
   const handleProviderSelect = async (p: string) => {
     setSelectedProvider(p);

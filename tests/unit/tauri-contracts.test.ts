@@ -42,6 +42,14 @@ describe('Tauri desktop contracts', () => {
     expect(progress).toHaveBeenLastCalledWith({ status: 'failed', error: '写入失败' });
     off();
   });
+  it('reveals the exact exported file and reports file-manager failures', async () => {
+    const { createTauriApi } = await import('../../src/renderer/platform/tauri-api');
+    const api = createTauriApi();
+    await api.export.reveal('/tmp/雾港来信.epub');
+    expect(backend.invoke).toHaveBeenCalledWith(TAURI_COMMANDS.EXPORT_REVEAL, { path: '/tmp/雾港来信.epub' });
+    backend.invoke.mockRejectedValue('文件已移动');
+    await expect(api.export.reveal('/tmp/雾港来信.epub')).rejects.toBe('文件已移动');
+  });
   it('keeps file arrays and cancellation, and distinguishes list from refresh results', async () => {
     const { createTauriApi } = await import('../../src/renderer/platform/tauri-api');
     const api = createTauriApi();

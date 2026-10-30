@@ -48,7 +48,6 @@ export const OutlineSidebar: React.FC = () => {
     currentProject,
     projects,
     openProject,
-    setIsWizardOpen,
     setIsBrandingModalOpen,
     setIsExportModalOpen,
   } = useProjectStore();
@@ -70,6 +69,7 @@ export const OutlineSidebar: React.FC = () => {
 
   const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
   const projectDropdownRef = useRef<HTMLDivElement>(null);
+  const projectTriggerRef = useRef<HTMLButtonElement>(null);
 
   // 点击外部或按 Escape 关闭作品切换下拉菜单 (修复 backdrop-filter 遮挡失效问题)
   useEffect(() => {
@@ -275,6 +275,7 @@ export const OutlineSidebar: React.FC = () => {
         <div ref={projectDropdownRef} className="relative app-no-drag">
           <div className="flex flex-col">
             <button
+              ref={projectTriggerRef}
               type="button"
               onClick={() => setIsProjectDropdownOpen(!isProjectDropdownOpen)}
               className="w-full min-w-0 flex items-center gap-1.5 px-1 py-1.5 rounded-md hover:bg-black/[0.04] dark:hover:bg-white/[0.05] group text-left cursor-pointer"
@@ -406,7 +407,7 @@ export const OutlineSidebar: React.FC = () => {
                     className="w-full text-left px-2.5 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800/80 rounded-lg flex items-center gap-2 cursor-pointer transition"
                   >
                     <Plus className="w-3.5 h-3.5 text-[#5671CB]" />
-                    <span>新建长篇或短篇</span>
+                    <span>开始新作品</span>
                   </button>
                   <button
                     onClick={() => {
@@ -416,17 +417,7 @@ export const OutlineSidebar: React.FC = () => {
                     className="w-full text-left px-2.5 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800/80 rounded-lg flex items-center gap-2 cursor-pointer transition"
                   >
                     <Upload className="w-3.5 h-3.5 text-[#5671CB]" />
-                    <span>导入已有作品 (TXT)</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      setIsProjectDropdownOpen(false);
-                      setIsWizardOpen(true);
-                    }}
-                    className="w-full text-left px-2.5 py-1.5 text-xs text-[#5671CB] dark:text-[#8fa2eb] font-medium hover:bg-[#5671CB]/10 rounded-lg flex items-center gap-2 cursor-pointer transition"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>生成待确认的草稿</span>
+                    <span>导入书稿</span>
                   </button>
                 </div>
                 <div className="menu-sep" />
@@ -445,25 +436,27 @@ export const OutlineSidebar: React.FC = () => {
                   {currentProject && (
                     <button
                       onClick={() => {
+                        projectTriggerRef.current?.focus();
                         setIsProjectDropdownOpen(false);
                         setIsExportModalOpen(true);
                       }}
                       className="w-full text-left px-2.5 py-1.5 text-xs text-zinc-600 dark:text-zinc-300 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800/80 rounded-lg flex items-center gap-2 cursor-pointer transition"
                     >
                       <Download className="w-3.5 h-3.5 text-zinc-400" />
-                      <span>导出这一本</span>
+                      <span>导出书稿</span>
                     </button>
                   )}
                   {currentProject && (
                     <button
                       onClick={() => {
+                        projectTriggerRef.current?.focus();
                         setIsProjectDropdownOpen(false);
                         setIsBrandingModalOpen(true);
                       }}
                       className="w-full text-left px-2.5 py-1.5 text-xs text-zinc-600 dark:text-zinc-300 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800/80 rounded-lg flex items-center gap-2 cursor-pointer transition"
                     >
                       <Settings className="w-3.5 h-3.5 text-zinc-400" />
-                      <span>作品设定与书名工坊</span>
+                      <span>作品信息</span>
                     </button>
                   )}
                 </div>
@@ -482,7 +475,7 @@ export const OutlineSidebar: React.FC = () => {
               <button
                 onClick={() => useProjectStore.getState().setIsImportModalOpen(true)}
                 className="text-zinc-500 hover:text-[#5671CB] dark:hover:text-[#8fa2eb] normal-case flex items-center gap-0.5 text-[11px] cursor-pointer"
-                title="导入已有作品 (TXT)"
+                title="导入书稿"
               >
                 <Upload className="w-3 h-3" />
                 <span>导入</span>
@@ -719,17 +712,10 @@ export const OutlineSidebar: React.FC = () => {
                   <div className="flex flex-col items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => handleOpenAdd(null, 'volume')}
+                      onClick={() => handleOpenAdd(null, currentProject?.template === 'short-story' ? 'chapter' : 'volume')}
                       className="text-[13px] text-zinc-800 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
                     >
-                      添加第一卷
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsWizardOpen(true)}
-                      className="text-[12px] text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
-                    >
-                      生成待确认的草稿
+                      {currentProject?.template === 'short-story' ? '添加第一章' : '添加第一卷'}
                     </button>
                   </div>
                 )}

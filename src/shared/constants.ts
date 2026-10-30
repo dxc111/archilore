@@ -58,6 +58,7 @@ export const TAURI_COMMANDS = {
   DIALOG_OPEN_FILE: 'dialog_open_file',
   DIALOG_SAVE_FILE: 'dialog_save_file',
   EXPORT_START: 'export_start',
+  EXPORT_REVEAL: 'export_reveal',
   HOOK_ADD_BREADCRUMB: 'hook_add_breadcrumb',
   HOOK_CREATE: 'hook_create',
   HOOK_DELETE: 'hook_delete',

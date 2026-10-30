@@ -5,18 +5,15 @@
 
 import React, { useState } from 'react';
 import {
-  PanelLeft,
   Target,
   Check,
   Loader2,
   Maximize2,
   Minimize2,
-  Bot,
   Settings,
   ChevronRight,
   Search,
 } from 'lucide-react';
-import { subtreeWordCount } from '@shared/outline-words';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { useEditorStore } from '../../stores/editor.store';
@@ -26,46 +23,22 @@ import { DailyGoalPopover } from './DailyGoalPopover';
 
 export const StatusBar: React.FC = () => {
   const { currentProject, setIsSettingsOpen } = useProjectStore();
-  const { activeNode, roots } = useOutlineStore();
+  const { activeNode } = useOutlineStore();
   const { isSaving, saveError, todayWordCount, dailyTarget } = useEditorStore();
   const {
     isZenMode,
     toggleZenMode,
-    isLeftSidebarOpen,
-    toggleLeftSidebar,
-    isRightSidebarOpen,
-    toggleRightSidebar,
     toggleCommandPalette,
   } = useUIStore();
 
   const [isGoalPopoverOpen, setIsGoalPopoverOpen] = useState(false);
 
-  const totalWords = roots.reduce((acc, node) => acc + subtreeWordCount(node), 0);
   const target = dailyTarget || 4000;
-  const progressPercent = Math.min(100, Math.round((todayWordCount / target) * 100));
 
   return (
     <footer className="h-7 border-t border-[var(--separator)] bg-[var(--sidebar)] px-2 text-[11px] text-[var(--label-secondary)] flex items-center justify-between select-none z-20 shrink-0 relative">
       {/* 左侧：侧边栏展开 + 当前作品与章节路径 */}
       <div className="flex items-center gap-2 min-w-0 shrink whitespace-nowrap">
-        {currentProject && (
-        <Tooltip content={isLeftSidebarOpen ? "收起大纲树" : "展开大纲树"} shortcut="⌘+Shift+L" side="top">
-          <button
-            type="button"
-            aria-label={isLeftSidebarOpen ? "收起大纲" : "展开大纲"}
-            onClick={toggleLeftSidebar}
-            className={`h-5 px-1.5 rounded-md flex items-center gap-1 shrink-0 ${
-              isLeftSidebarOpen
-                ? 'bg-[var(--fill-secondary)] text-[var(--label)]'
-                : 'hover:bg-[var(--fill-tertiary)] hover:text-[var(--label)]'
-            }`}
-          >
-            <PanelLeft className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">大纲</span>
-          </button>
-        </Tooltip>
-        )}
-
         {currentProject && (
           <span className="truncate max-w-[100px] md:max-w-[140px] text-[var(--label)]">
             {currentProject.name}
@@ -106,22 +79,8 @@ export const StatusBar: React.FC = () => {
             </span>
             <span className="text-[var(--label-tertiary)]">/</span>
             <span className="tabular-nums">{target.toLocaleString()} 字</span>
-            <span className="tabular-nums text-[var(--label-tertiary)]">
-              {progressPercent}%
-            </span>
           </button>
         </Tooltip>
-
-        <div className="w-14 h-1 bg-[var(--fill-secondary)] rounded-full overflow-hidden hidden md:block shrink-0">
-          <div
-            className="bg-[var(--accent)] h-full rounded-full transition-all duration-300"
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
-
-        <span className="text-[11px] text-[var(--label-tertiary)] hidden lg:inline tabular-nums shrink-0 ml-1">
-          全书 {totalWords.toLocaleString()} 字
-        </span>
 
         {/* 今日目标调整浮窗 (挂载于目标按钮居中正上方) */}
         <DailyGoalPopover
@@ -174,25 +133,6 @@ export const StatusBar: React.FC = () => {
         </Tooltip>
         )}
 
-        {/* 伴写面板切换开关 */}
-        {currentProject && (
-        <Tooltip content={isRightSidebarOpen ? "收起助手面板" : "展开助手面板"} shortcut="⌘+Shift+R" side="top">
-          <button
-            type="button"
-            aria-label={isRightSidebarOpen ? "收起助手" : "展开助手"}
-            onClick={toggleRightSidebar}
-            className={`h-5 px-1.5 rounded-md flex items-center gap-1 shrink-0 ${
-              isRightSidebarOpen
-                ? 'bg-[var(--fill-secondary)] text-[var(--label)]'
-                : 'hover:bg-[var(--fill-tertiary)]'
-            }`}
-          >
-            <Bot className="w-3.5 h-3.5 shrink-0" />
-            <span>助手</span>
-          </button>
-        </Tooltip>
-        )}
-
         {/* 全局命令面板唤出入口 */}
         <Tooltip content="唤出快捷命令面板 (⌘K)" shortcut="⌘K" side="top">
           <button
@@ -206,10 +146,10 @@ export const StatusBar: React.FC = () => {
         </Tooltip>
 
         {/* 快捷设置 */}
-        <Tooltip content="系统与模型密钥设置" side="top">
+        <Tooltip content="设置" side="top">
           <button
             type="button"
-            aria-label="密钥与排版设置"
+            aria-label="设置"
             onClick={() => setIsSettingsOpen(true)}
             className="h-5 w-5 rounded-md inline-flex items-center justify-center hover:bg-[var(--fill-tertiary)] hover:text-[var(--label)] shrink-0"
           >

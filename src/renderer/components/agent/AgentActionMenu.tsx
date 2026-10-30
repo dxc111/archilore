@@ -7,15 +7,17 @@ import { useDialog } from '../common/useDialog';
 interface AgentActionMenuProps {
   label: string;
   children?: ReactNode;
+  footer?: ReactNode;
   items: Array<{
     label: string;
     icon: LucideIcon;
     onSelect: () => void;
     disabled?: boolean;
+    active?: boolean;
   }>;
 }
 
-export function AgentActionMenu({ label, children, items }: AgentActionMenuProps) {
+export function AgentActionMenu({ label, children, items, footer }: AgentActionMenuProps) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -66,19 +68,21 @@ export function AgentActionMenu({ label, children, items }: AgentActionMenuProps
             buttons[next]?.focus();
           }}
         >
-          {items.map(({ label: itemLabel, icon: Icon, onSelect, disabled }) => (
+          {items.map(({ label: itemLabel, icon: Icon, onSelect, disabled, active }) => (
             <button
               key={itemLabel}
               type="button"
-              role="menuitem"
+              role={active === undefined ? 'menuitem' : 'menuitemcheckbox'}
+              aria-checked={active}
               disabled={disabled}
-              className="menu-item whitespace-nowrap disabled:opacity-40"
+              className={`menu-item whitespace-nowrap disabled:opacity-40 ${active ? 'bg-[var(--fill-secondary)] text-[var(--accent)]' : ''}`}
               onClick={() => { setOpen(false); onSelect(); }}
             >
               <Icon className="shrink-0" />
               {itemLabel}
             </button>
           ))}
+          {footer && <div className="mt-1 border-t border-[var(--separator)] px-2 py-2 text-[11px] leading-relaxed text-zinc-500">{footer}</div>}
         </div>,
         document.body,
       )}
