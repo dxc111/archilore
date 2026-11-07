@@ -69,8 +69,8 @@ const EntryForm: React.FC<EntryFormProps> = ({ draft, onChange, onSave, onCancel
       rows={3}
       className="w-full rounded-md bg-white dark:bg-zinc-800 px-2 py-1.5 text-xs text-zinc-800 dark:text-zinc-100 resize-y"
     />
-    <div className="flex items-center justify-between gap-2">
-      <label className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <label className="flex items-center gap-1.5 text-[11px] text-zinc-500 whitespace-nowrap">
         AI 带入
         <select
           aria-label="AI 带入"
@@ -81,9 +81,9 @@ const EntryForm: React.FC<EntryFormProps> = ({ draft, onChange, onSave, onCancel
           {MODES.map((m) => <option key={m} value={m}>{CONTEXT_MODE_LABELS[m]}</option>)}
         </select>
       </label>
-      <div className="flex gap-2">
-        <button type="button" onClick={onCancel} className="h-8 px-3 rounded-md text-xs text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800">取消</button>
-        <button type="button" onClick={onSave} disabled={saving || !draft.name?.trim()} className="btn-primary h-8 px-3 text-xs disabled:opacity-50">保存</button>
+      <div className="flex gap-2 ml-auto shrink-0">
+        <button type="button" onClick={onCancel} className="h-8 px-3 whitespace-nowrap rounded-md text-xs text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800">取消</button>
+        <button type="button" onClick={onSave} disabled={saving || !draft.name?.trim()} className="btn-primary h-8 px-3 whitespace-nowrap text-xs disabled:opacity-50">保存</button>
       </div>
     </div>
   </div>
