@@ -42,7 +42,6 @@ export const CharacterProposalCard: React.FC<CharacterProposalCardProps> = ({
       const created = await window.api.chat.acceptCharacterProposal({
         projectId: currentProject.id,
         proposal,
-        workspaceId: currentProject.workspaceId,
       });
 
       setIsAccepted(true);

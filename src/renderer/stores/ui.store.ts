@@ -32,7 +32,6 @@ interface UIState {
   paperTheme: PaperTheme;
   accentTheme: AccentTheme;
   setAccentTheme: (theme: AccentTheme) => void;
-  paperMode: boolean; // 向下兼容
   typewriterMode: boolean;
   focusMode: boolean;
   editorMaxWidth: EditorMaxWidth;
@@ -85,7 +84,7 @@ export const useUIStore = create<UIState>()(
   persist(
     (set, get) => ({
       isLeftSidebarOpen: true,
-      isRightSidebarOpen: false,
+      isRightSidebarOpen: true,
       isZenMode: false,
       savedLeftState: true,
       savedRightState: false,
@@ -108,7 +107,6 @@ export const useUIStore = create<UIState>()(
       paperTheme: 'default',
       accentTheme: 'iris',
       setAccentTheme: (theme) => set({ accentTheme: theme }),
-      paperMode: false,
       typewriterMode: false,
       focusMode: false,
       editorMaxWidth: 'standard',
@@ -200,18 +198,12 @@ export const useUIStore = create<UIState>()(
       setFirstLineIndent: (indent: boolean) => set({ firstLineIndent: indent }),
 
       setPaperTheme: (theme: PaperTheme) =>
-        set({
-          paperTheme: theme,
-          paperMode: theme === 'paper',
-        }),
+        set({ paperTheme: theme }),
 
       togglePaperMode: () => {
         const { paperTheme } = get();
         const nextTheme: PaperTheme = paperTheme === 'paper' ? 'default' : 'paper';
-        set({
-          paperTheme: nextTheme,
-          paperMode: nextTheme === 'paper',
-        });
+        set({ paperTheme: nextTheme });
       },
 
       toggleTypewriterMode: () => set((state) => ({ typewriterMode: !state.typewriterMode })),
@@ -244,7 +236,6 @@ export const useUIStore = create<UIState>()(
         firstLineIndent: state.firstLineIndent,
         paperTheme: state.paperTheme,
         accentTheme: state.accentTheme,
-        paperMode: state.paperMode,
         typewriterMode: state.typewriterMode,
         focusMode: state.focusMode,
         editorMaxWidth: state.editorMaxWidth,

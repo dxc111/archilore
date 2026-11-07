@@ -1,6 +1,6 @@
 // ============================================================================
 // Archilore — 章节起名助手与标题编辑器 (Chapter Title Generator & Editor)
-// 结合当前正文高潮、冲突与悬念，智能推演 5 组多流派章节名，支持一键采纳微调
+// 结合当前正文的冲突与悬念，生成 5 个不同风格的章节名，作者选用后可再改
 // ============================================================================
 
 import React, { useState, useEffect } from 'react';
@@ -56,7 +56,7 @@ export const ChapterTitleModal: React.FC<ChapterTitleModalProps> = ({
     setTitleInput(currentTitle);
   }, [currentTitle, isOpen]);
 
-  // 打开时若暂无候选且正文非空，自动触发一次推演
+  // 打开时若暂无候选且正文非空，自动生成一次
   useEffect(() => {
     if (isOpen && candidates.length === 0) {
       handleGenerate();
@@ -81,7 +81,7 @@ export const ChapterTitleModal: React.FC<ChapterTitleModalProps> = ({
         setCandidates(res.candidates);
       }
     } catch (err) {
-      showToast('推演章节名失败，已启动本地规则库', 'info');
+      showToast('没有连上模型，先给出本地生成的章节名', 'info');
     } finally {
       setIsGenerating(false);
     }
@@ -186,7 +186,7 @@ export const ChapterTitleModal: React.FC<ChapterTitleModalProps> = ({
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 flex items-center gap-1">
                 <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
-                <span>智能推演多流派候选标题</span>
+                <span>生成几种风格的章节名</span>
               </span>
               <button
                 type="button"

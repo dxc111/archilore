@@ -3,6 +3,8 @@
 // 与 docs/PROJECT-SPEC.md 的验收对齐：确认前不入库、核对只出清单、按预算说明少了什么。
 // ============================================================================
 
+import type { Project, Series, WritingStyleProfile } from './types/index.js';
+
 export const MANUSCRIPT_LEAVES_NOTICE =
   '稿件文件在本机。使用云端模型时，这次发送的正文和设定会离开电脑；只有本地模型不离开这台电脑。';
 
@@ -120,13 +122,13 @@ const SPEAKER_STOPWORDS = new Set([
 
 export function bookPov(
   projectPov: string | undefined | null,
-  workspacePov: string | undefined | null
+  seriesPov: string | undefined | null
 ): NarrativePov {
   if (projectPov && POV_VALUES.includes(projectPov as NarrativePov)) {
     return projectPov as NarrativePov;
   }
-  if (workspacePov && POV_VALUES.includes(workspacePov as NarrativePov)) {
-    return workspacePov as NarrativePov;
+  if (seriesPov && POV_VALUES.includes(seriesPov as NarrativePov)) {
+    return seriesPov as NarrativePov;
   }
   return 'third_limited';
 }
@@ -202,28 +204,9 @@ export function extractOutlineDraft(text: string): OutlineDraftItem[] {
   return items.slice(0, 12);
 }
 
+/** 伴写草稿里可插入正文的部分。暂停与失败记录在消息元数据里，不混进正文。 */
 export function insertableDraft(content: string): string | null {
-  const text = (content || '').trim();
-  if (!text) return null;
-  if (text.startsWith('这次没有生成') || text.startsWith('[生成异常]')) return null;
-  if (text === '（已取消）' || text === '（推演已由创作者暂停）') return null;
-  const cleaned = text
-    .replace(/\n*（创作者已暂停推演）\s*$/g, '')
-    .replace(/\n*（推演已由创作者暂停）\s*$/g, '')
-    .trim();
-  return cleaned || null;
-}
-
-export function draftFailureNote(content: string): string {
-  const text = (content || '').trim();
-  if (text.startsWith('这次没有生成') || text.startsWith('[生成异常]')) {
-    const detail = text
-      .replace(/^\[生成异常\]\s*/, '')
-      .replace(/^这次没有生成[。.]?\s*/, '')
-      .trim();
-    return detail ? `这次没有生成。${detail}` : '这次没有生成。可以继续写正文。';
-  }
-  return '';
+  return (content || '').trim() || null;
 }
 
 export function extractArchiveCandidates(text: string): ArchiveCandidate[] {
@@ -328,8 +311,8 @@ export function reviewChapter(input: {
         findings.push({
           id: `axiom:${axiom.id}:${match[0]}`,
           kind: 'axiom',
-          title: '法则用词可能不一致',
-          detail: `正文里的「${match[0]}」和法则「${title}」只差一字`,
+          title: '规则用词可能不一致',
+          detail: `正文里的「${match[0]}」和规则「${title}」只差一字`,
           snippet: match[0],
         });
         break;
@@ -375,7 +358,7 @@ export function planContextCarry(input: ContextCarryInput): ContextCarryPlan {
   if (!keepArchives && input.hadArchives) omissions.push('这次没有带上其余档案');
   if (!keepPrevious && input.hadPrevious) omissions.push('这次没有带上前情');
   if (trimPresent) omissions.push('这次没有带上全部在场人物');
-  if (trimAxioms) omissions.push('这次没有带上全部法则');
+  if (trimAxioms) omissions.push('这次没有带上全部规则');
 
   return { keepArchives, keepPrevious, trimPresent, trimAxioms, omissions };
 }
@@ -425,4 +408,20 @@ export function formatChapterSavedAt(iso: string, now = new Date()): string {
   const mm = String(date.getMinutes()).padStart(2, '0');
   if (date.toDateString() === now.toDateString()) return `今天 ${hh}:${mm} 保存`;
   return `${date.getMonth() + 1}月${date.getDate()}日 ${hh}:${mm} 保存`;
+}
+
+/**
+ * 这本书实际使用的文风：单本书用书上的文风；
+ * 属于系列时用系列文风，人称仍取书上的设置。与 Rust 伴写装配一致。
+ */
+export function bookWritingStyle(
+  project: Pick<Project, 'seriesId' | 'settings'> | null | undefined,
+  series: Series[]
+): Partial<WritingStyleProfile> {
+  if (!project) return {};
+  const own = project.settings?.writingStyle ?? {};
+  const owner = project.seriesId ? series.find((item) => item.id === project.seriesId) : undefined;
+  if (!owner) return own;
+  const shared = owner.settings?.writingStyle ?? {};
+  return own.pov ? { ...shared, pov: own.pov } : shared;
 }

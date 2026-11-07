@@ -12,6 +12,12 @@ declare global {
       characters: Character[];
       locations: Location[];
       setRecordSaveFails(fails: boolean): void;
+      setProjectError(error: string | null): void;
+      ideaRequests: Array<{ kind: string; prompt?: string; provider?: string; modelId?: string }>;
+      activeModel(): { provider: string; modelId: string };
+      finishIdea(): void;
+      fallbackIdea(): void;
+      failIdea(): void;
       finish(): void;
       finishDuplicates(): void;
       fail(): void;
@@ -28,15 +34,45 @@ test.beforeEach(async ({ page }) => {
   await page.goto('http://127.0.0.1:1420/start-acceptance');
 });
 
-test('first launch opens a blank short story without configuring or invoking AI', async ({ page }) => {
+test('first launch leads with AI and still allows blank writing without invoking a model', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /生成|构思/ })).toHaveCount(0);
   await page.getByRole('button', { name: '开始新作品' }).click();
+  await page.getByRole('button', { name: '创建空白作品', exact: true }).click();
   await expect(page.getByRole('textbox', { name: /作品名称/ })).toBeFocused();
   await page.getByRole('radio', { name: '短篇故事' }).check();
   await page.getByRole('button', { name: '开始写作', exact: true }).click();
   await expect(page.getByRole('main', { name: '已打开作品' })).toHaveText('未命名短篇故事');
   expect(await page.evaluate(() => window.startAcceptance.requests)).toEqual([]);
+  expect(await page.evaluate(() => window.startAcceptance.chapters.map((item) => item.level))).toEqual(['chapter']);
+});
+
+test('project creation failures keep input and show bounded, optional error details', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await page.getByRole('button', { name: '开始新作品' }).click();
+  await page.getByRole('button', { name: '创建空白作品', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '创建空白作品' });
+  await dialog.getByLabel(/作品名称/).fill('保留这部作品');
+  await dialog.getByRole('radio', { name: '短篇故事' }).check();
+  await page.evaluate(() => window.startAcceptance.setProjectError(
+    'migration: table node_characters already exists\n' + 'CREATE TABLE node_characters (node_id TEXT);\n'.repeat(80),
+  ));
+  await dialog.getByRole('button', { name: '开始写作', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('暂时无法创建作品。填写的内容已保留，可以重试。');
+  await expect(dialog.getByLabel(/作品名称/)).toHaveValue('保留这部作品');
+  await expect(dialog.getByRole('radio', { name: '短篇故事' })).toBeChecked();
+  await expect(dialog.locator('pre')).toBeHidden();
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: '重试创建' })).toBeInViewport();
+  await dialog.getByText('查看错误详情', { exact: true }).click();
+  const details = dialog.locator('pre');
+  await expect(details).toBeVisible();
+  expect(await details.evaluate((node) => node.clientHeight <= 128 && node.scrollHeight > node.clientHeight)).toBe(true);
+  await dialog.getByText('查看错误详情', { exact: true }).click();
+  await page.evaluate(() => window.startAcceptance.setProjectError(null));
+  await dialog.getByRole('button', { name: '重试创建' }).click();
+  await expect(page.getByRole('main', { name: '已打开作品' })).toHaveText('保留这部作品');
+  expect(await page.evaluate(() => window.startAcceptance.projects.length)).toBe(1);
   expect(await page.evaluate(() => window.startAcceptance.chapters.map((item) => item.level))).toEqual(['chapter']);
 });
 
@@ -57,6 +93,7 @@ test('appearance works across portalled controls and persists after reload', asy
   await expect(appearance.getByRole('button', { name: '羊皮纸', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: '开始新作品' }).click();
+  await page.getByRole('button', { name: '创建空白作品', exact: true }).click();
   await page.getByRole('radio', { name: '短篇故事', exact: true }).check();
   await page.getByRole('button', { name: '开始写作', exact: true }).click();
   await expect(page.getByRole('main', { name: '已打开作品' })).toBeVisible();
@@ -101,10 +138,11 @@ test('AI configuration keeps the chosen provider, draft and selection until expl
   page.on('pageerror', (error) => errors.push(error.message));
   await page.setViewportSize({ width: 1024, height: 700 });
   await page.getByRole('button', { name: '开始新作品' }).click();
+  await page.getByRole('button', { name: '创建空白作品', exact: true }).click();
   await page.getByRole('textbox', { name: /作品名称/ }).fill('海边的故事');
   await page.getByRole('radio', { name: '短篇故事' }).check();
   await page.getByLabel('所属系列').selectOption('series-b');
-  await page.getByRole('button', { name: '先用 AI 构思大纲' }).click();
+  await page.getByRole('button', { name: '继续 AI 构思' }).click();
   await expect(page.getByRole('textbox', { name: '故事想法' })).toBeFocused();
   await page.getByRole('textbox', { name: '故事想法' }).fill('守灯人收到一封来自未来的信。');
   await page.getByRole('button', { name: '更换模型' }).click();
@@ -122,12 +160,12 @@ test('AI configuration keeps the chosen provider, draft and selection until expl
   await page.getByRole('textbox', { name: '模型名称' }).fill('author-chosen-model');
   await page.getByRole('button', { name: '生成设定与大纲', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('稍后');
-  await page.getByRole('button', { name: '稍后再看' }).click();
+  await page.getByRole('button', { name: '关闭', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(await page.evaluate(() => window.startAcceptance.projects)).toEqual([]);
   await page.evaluate(() => window.startAcceptance.finish());
   await page.getByRole('button', { name: '开始新作品' }).click();
-  await page.getByRole('button', { name: '继续 AI 构思' }).click();
+
   await expect(page.getByRole('dialog', { name: '选择要保留的内容' })).toBeVisible();
   await expect(page.getByText('月落之后，海水会带走当天的记忆。')).toBeVisible();
   await page.getByText('查看设定', { exact: true }).click();
@@ -142,8 +180,9 @@ test('AI configuration keeps the chosen provider, draft and selection until expl
   await expect(page.getByRole('main', { name: '已打开作品' })).toHaveText('海边的故事');
   const requests = await page.evaluate(() => window.startAcceptance.requests);
   expect(requests).toHaveLength(2);
+  expect(await page.evaluate(() => window.startAcceptance.activeModel())).toEqual({ provider: 'zai-coding-cn', modelId: 'author-chosen-model' });
   expect(requests[0]).toEqual(expect.objectContaining({ provider: 'zai-coding-cn', modelId: 'author-chosen-model' }));
-  expect(requests[1]).toEqual(expect.objectContaining({ workspaceId: 'series-b', template: 'short-story', selection: { axioms: true, protagonist: true, outline: true } }));
+  expect(requests[1]).toEqual(expect.objectContaining({ seriesId: 'series-b', template: 'short-story', selection: { axioms: true, protagonist: true, outline: true } }));
   expect(requests[1].draft?.axioms.map((item) => item.title)).toEqual(['潮汐法则']);
   expect(requests[1].draft?.outline.chapters.map((item) => item.title)).toEqual(['灯塔来信']);
   expect(errors).toEqual([]);
@@ -151,7 +190,7 @@ test('AI configuration keeps the chosen provider, draft and selection until expl
 
 test('generation errors keep the author idea available for retry', async ({ page }) => {
   await page.getByRole('button', { name: '开始新作品' }).click();
-  await page.getByRole('button', { name: '先用 AI 构思大纲' }).click();
+
   await page.getByRole('textbox', { name: '故事想法' }).fill('雨夜来信');
   await page.getByRole('button', { name: '生成设定与大纲', exact: true }).click();
   await page.evaluate(() => window.startAcceptance.fail());
@@ -177,19 +216,14 @@ test('import starts at the file picker and keeps keyboard navigation inside its 
 
 test('choosing blank writing ends the AI draft and ignores its late result', async ({ page }) => {
   await page.getByRole('button', { name: '开始新作品' }).click();
-  await page.getByRole('textbox', { name: /作品名称/ }).fill('放下构思直接写');
-  await page.getByRole('button', { name: '先用 AI 构思大纲' }).click();
   await page.getByRole('textbox', { name: '故事想法' }).fill('未完成的构思');
   await page.getByRole('button', { name: '生成设定与大纲', exact: true }).click();
-  await page.getByRole('button', { name: '稍后再看' }).click();
-  await page.getByRole('button', { name: '开始新作品' }).click();
+  await page.getByRole('button', { name: '创建空白作品', exact: true }).click();
+  await page.getByRole('textbox', { name: /作品名称/ }).fill('放下构思直接写');
   await page.getByRole('button', { name: '开始写作', exact: true }).click();
-  await expect(page.getByRole('main', { name: '已打开作品' })).toBeVisible();
+  await expect(page.getByRole('main', { name: '已打开作品' })).toHaveText('放下构思直接写');
   await page.evaluate(() => window.startAcceptance.finish());
-  // The harness exposes the same new-project action as the workspace menu.
   await page.getByRole('button', { name: '开始新作品' }).click();
-  await expect(page.getByRole('textbox', { name: /作品名称/ })).toHaveValue('');
-  await page.getByRole('button', { name: '先用 AI 构思大纲' }).click();
   await expect(page.getByRole('textbox', { name: '故事想法' })).toHaveValue('');
   await expect(page.getByRole('dialog', { name: '选择要保留的内容' })).toHaveCount(0);
   expect(await page.evaluate(() => window.startAcceptance.projects)).toHaveLength(1);
@@ -197,7 +231,7 @@ test('choosing blank writing ends the AI draft and ignores its late result', asy
 
 test('same-named chapters and lore can be selected independently', async ({ page }) => {
   await page.getByRole('button', { name: '开始新作品' }).click();
-  await page.getByRole('button', { name: '先用 AI 构思大纲' }).click();
+
   await page.getByRole('textbox', { name: '故事想法' }).fill('重复标题的构思');
   await page.getByRole('button', { name: '生成设定与大纲', exact: true }).click();
   await page.evaluate(() => window.startAcceptance.finishDuplicates());
@@ -214,9 +248,11 @@ test('same-named chapters and lore can be selected independently', async ({ page
 
 test('first character and location can be saved with only a name; failed saves keep the form', async ({ page }) => {
   await page.getByRole('button', { name: '开始新作品' }).click();
+  await page.getByRole('button', { name: '创建空白作品', exact: true }).click();
   await page.getByRole('button', { name: '开始写作', exact: true }).click();
   await page.getByRole('button', { name: '新增人物', exact: true }).click();
   const person = page.getByRole('dialog', { name: '新增人物' });
+  await person.getByRole('button', { name: '自己填写' }).click();
   await expect(person.getByLabel('人物名字')).toBeFocused();
   await expect(person.getByLabel('人物定位')).toBeHidden();
   await person.getByLabel('人物名字').fill('林舟');
@@ -231,6 +267,7 @@ test('first character and location can be saved with only a name; failed saves k
 
   await page.getByRole('button', { name: '新增地点', exact: true }).click();
   const place = page.getByRole('dialog', { name: '新增地点' });
+  await place.getByRole('button', { name: '自己填写' }).click();
   await expect(place.getByLabel('地点名字')).toBeFocused();
   await expect(place.getByLabel('地点类型')).toBeHidden();
   await place.getByLabel('地点名字').fill('旧灯塔');
@@ -246,4 +283,87 @@ test('first character and location can be saved with only a name; failed saves k
   await expect(place).toHaveCount(0);
   expect(await page.evaluate(() => window.startAcceptance.locations.map(({ name, type }) => ({ name, type })))).toEqual([{ name: '旧灯塔', type: 'interior' }]);
   expect(await page.evaluate(() => window.startAcceptance.requests)).toEqual([]);
+});
+
+test('AI character and location drafts stay editable and require explicit saving', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await page.getByRole('button', { name: '开始新作品' }).click();
+  await expect(page.getByLabel('故事想法')).toBeFocused();
+  await page.getByLabel('故事想法').fill('灯塔与失踪的来信');
+  await page.getByRole('button', { name: '生成设定与大纲', exact: true }).click();
+  await page.evaluate(() => window.startAcceptance.finish());
+  await expect(page.getByRole('dialog', { name: '选择要保留的内容' })).toBeVisible();
+  expect(await page.evaluate(() => window.startAcceptance.projects)).toHaveLength(0);
+  await page.getByRole('button', { name: '用所选内容创建作品' }).click();
+  await page.getByRole('button', { name: '新增人物', exact: true }).click();
+  const person = page.getByRole('dialog', { name: '新增人物' });
+  await expect(person.getByLabel('人物想法')).toBeFocused();
+  await expect(person.getByLabel('人物名字')).toHaveCount(0);
+  await person.getByLabel('人物想法').fill('一个不肯承认自己怕海的守灯人');
+  await person.getByText(/使用模型：/).click();
+  await person.getByLabel('服务商', { exact: true }).selectOption('zai-coding-cn');
+  await expect(person.getByRole('button', { name: '生成草案', exact: true })).toBeDisabled();
+  await person.getByRole('button', { name: '配置模型' }).click();
+  const settings = page.getByRole('dialog', { name: '模型与密钥' });
+  await settings.getByLabel('密钥', { exact: true }).fill('fixture-only-not-a-secret');
+  await settings.getByRole('button', { name: '保存当前服务商配置' }).click();
+  await expect(settings.getByRole('button', { name: '智谱 Coding Plan 就绪' })).toBeVisible();
+  await settings.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(person.getByLabel('人物想法')).toHaveValue('一个不肯承认自己怕海的守灯人');
+  await person.getByRole('button', { name: '生成草案', exact: true }).click();
+  await page.evaluate(() => window.startAcceptance.failIdea());
+  await expect(person.getByRole('alert')).toContainText('想法已保留');
+  await person.getByRole('button', { name: '生成草案', exact: true }).click();
+  await page.evaluate(() => window.startAcceptance.fallbackIdea());
+  await expect(person.getByLabel('人物想法')).toHaveValue('一个不肯承认自己怕海的守灯人');
+  await expect(person.getByLabel('人物名字')).toHaveCount(0);
+  await expect(person.getByRole('alert')).toContainText('想法已保留');
+  await person.getByRole('button', { name: '生成草案', exact: true }).click();
+  await page.evaluate(() => window.startAcceptance.finishIdea());
+  await expect(person.getByLabel('人物名字')).toHaveValue('林舟');
+  expect(await page.evaluate(() => window.startAcceptance.characters)).toHaveLength(0);
+  await person.getByLabel('人物名字').fill('林舟改名');
+  await person.getByRole('button', { name: 'AI 调整' }).click();
+  await person.getByLabel('人物想法').fill('保留姓名，增加人物的内心冲突');
+  await person.getByRole('button', { name: '生成草案', exact: true }).click();
+  const adjustment = await page.evaluate(() => window.startAcceptance.ideaRequests.at(-1)?.prompt);
+  expect(JSON.parse(adjustment || '{}')).toEqual(expect.objectContaining({ currentDraft: expect.objectContaining({ name: '林舟改名', motivation: '寻找失去的记忆' }) }));
+  await page.evaluate(() => window.startAcceptance.failIdea());
+  await person.getByRole('button', { name: '返回草案' }).click();
+  await expect(person.getByLabel('人物名字')).toHaveValue('林舟改名');
+  await person.getByText('更多身份信息（可选）', { exact: true }).click();
+  expect(await person.getByLabel('人物定位').evaluate((node) => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(40);
+  await expect(person.getByRole('button', { name: '保存人物' })).toBeInViewport();
+  await person.getByRole('button', { name: '保存人物' }).click();
+  expect(await page.evaluate(() => window.startAcceptance.characters.map(({ name, role }) => ({ name, role })))).toEqual([{ name: '林舟改名', role: 'protagonist' }]);
+
+  await page.getByRole('button', { name: '新增地点', exact: true }).click();
+  const place = page.getByRole('dialog', { name: '新增地点' });
+  await place.getByLabel('地点想法').fill('退潮才出现的集市');
+  await place.getByRole('button', { name: '生成草案', exact: true }).click();
+  await page.evaluate(() => window.startAcceptance.finishIdea());
+  await expect(place.getByLabel('地点名字')).toHaveValue('退潮集市');
+  expect(await page.evaluate(() => window.startAcceptance.locations)).toHaveLength(0);
+  await place.getByText('更多地点信息（可选）', { exact: true }).click();
+  await expect(place.getByRole('button', { name: '保存地点' })).toBeInViewport();
+  await place.getByRole('button', { name: '保存地点' }).click();
+  expect(await page.evaluate(() => window.startAcceptance.locations.map(({ name, type }) => ({ name, type })))).toEqual([{ name: '退潮集市', type: 'exterior' }]);
+  expect(await page.evaluate(() => window.startAcceptance.ideaRequests[1])).toEqual(expect.objectContaining({ provider: 'zai-coding-cn', prompt: '一个不肯承认自己怕海的守灯人' }));
+});
+
+test('closing a generating character draft cannot overwrite the next open form', async ({ page }) => {
+  await page.getByRole('button', { name: '开始新作品' }).click();
+  await page.getByRole('button', { name: '创建空白作品', exact: true }).click();
+  await page.getByRole('button', { name: '开始写作', exact: true }).click();
+  await page.getByRole('button', { name: '新增人物', exact: true }).click();
+  const person = page.getByRole('dialog', { name: '新增人物' });
+  await person.getByLabel('人物想法').fill('即将放弃的构思');
+  await person.getByRole('button', { name: '生成草案', exact: true }).click();
+  await person.getByRole('button', { name: '关闭', exact: true }).click();
+  await page.getByRole('button', { name: '新增人物', exact: true }).click();
+  await person.getByLabel('人物想法').fill('全新的想法');
+  await page.evaluate(() => window.startAcceptance.finishIdea());
+  await expect(person.getByLabel('人物想法')).toHaveValue('全新的想法');
+  await expect(person.getByLabel('人物名字')).toHaveCount(0);
+  expect(await page.evaluate(() => window.startAcceptance.characters)).toHaveLength(0);
 });

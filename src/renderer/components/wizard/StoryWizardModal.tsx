@@ -2,8 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, AlertCircle, Loader2, ChevronDown } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
+import { useAgentStore } from '../../stores/agent.store';
 import { useOutlineStore } from '../../stores/outline.store';
-import { useWorkspaceStore } from '../../stores/workspace.store';
+import { useSeriesStore } from '../../stores/series.store';
 import { showToast } from '../../stores/toast.store';
 import {
   getModelsForProvider,
@@ -26,12 +27,12 @@ const providerNames: Record<string, string> = {
   ollama: 'Ollama',
   custom: '自定义端点',
 };
-const fieldClass =
-  'w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-[13px] text-zinc-900 placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
+const fieldClass = 'studio-input disabled:opacity-60';
 
 export const StoryWizardModal: React.FC = () => {
   const {
     isWizardOpen,
+    isNewProjectModalOpen,
     setIsWizardOpen,
     setIsNewProjectModalOpen,
     wizardSeed,
@@ -41,9 +42,9 @@ export const StoryWizardModal: React.FC = () => {
     setIsSettingsOpen,
   } = useProjectStore();
   const { loadOutline } = useOutlineStore();
-  const { workspaces, activeWorkspaceId } = useWorkspaceStore();
-  const workspaceId = wizardSeed?.workspaceId || activeWorkspaceId;
-  const workspace = workspaces.find((item) => item.id === workspaceId);
+  const getSeries = useSeriesStore((state) => state.getSeries);
+  const seriesId = wizardSeed?.seriesId ?? null;
+  const targetSeries = getSeries(seriesId);
   const [prompt, setPrompt] = useState('');
   const [provider, setProvider] = useState('');
   const [modelId, setModelId] = useState('');
@@ -232,12 +233,12 @@ export const StoryWizardModal: React.FC = () => {
           protagonist: selection.protagonist,
           outline: chapters.length > 0,
         },
-        workspaceId,
+        seriesId,
       );
       await loadOutline(result.projectId);
+      useAgentStore.getState().setActiveModel(provider, targetModelId);
       setDraft(null);
       setPrompt('');
-      showToast(`已创建《${result.projectName}》，可以开始写作。`, 'success');
     } catch (error) {
       setErrorMessage(
         `未能创建作品：${error instanceof Error ? error.message : String(error)}`,
@@ -246,6 +247,9 @@ export const StoryWizardModal: React.FC = () => {
       setIsCommitting(false);
     }
   };
+
+  // Switching creation methods must not leave two interactive dialogs during exit.
+  if (isNewProjectModalOpen) return null;
 
   return (
     <AnimatePresence>
@@ -271,16 +275,16 @@ export const StoryWizardModal: React.FC = () => {
               aria-modal="true"
               aria-labelledby="story-draft-title"
               tabIndex={-1}
-              className="flex max-h-[calc(100dvh-32px)] flex-col overflow-hidden rounded-xl bg-white text-zinc-900 shadow-xl outline-none dark:bg-[#18181B] dark:text-zinc-100"
+              className="studio-dialog flex max-h-[calc(100dvh-32px)] flex-col overflow-hidden shadow-xl outline-none"
             >
               <div className="flex items-start justify-between gap-4 px-6 pt-5">
                 <div>
                   <h2
                     id="story-draft-title"
                     tabIndex={-1}
-                    className="text-[16px] font-semibold outline-none"
+                    className="text-lg font-semibold outline-none"
                   >
-                    {draft ? '选择要保留的内容' : '用 AI 构思大纲'}
+                    {draft ? '选择要保留的内容' : '和 AI 开始新故事'}
                   </h2>
                   <p className="mt-1 text-[13px] leading-relaxed text-zinc-600 dark:text-zinc-400">
                     {draft
@@ -307,9 +311,7 @@ export const StoryWizardModal: React.FC = () => {
                         {wizardSeed?.template === 'short-story'
                           ? '短篇故事'
                           : '长篇小说'}
-                        {workspaces.length > 1
-                          ? ` · ${workspace?.name || '当前系列'}`
-                          : ''}
+                        {targetSeries ? ` · 系列《${targetSeries.name}》` : ''}
                       </span>
                     </p>
                     <fieldset disabled={isCommitting} className="min-w-0">
@@ -359,6 +361,14 @@ export const StoryWizardModal: React.FC = () => {
                         先预览，再选择要保留的内容。这里不会生成章节正文。
                       </p>
                     </div>
+                    <fieldset disabled={busy} className="flex items-center gap-5 text-[13px]">
+                      <legend className="mb-2 text-xs text-[var(--label-secondary)]">作品类型</legend>
+                      {(['novel', 'short-story'] as const).map((template) => <label key={template} className="flex items-center gap-2">
+                        <input type="radio" name="story-template" checked={(wizardSeed?.template || 'novel') === template}
+                          onChange={() => setIsWizardOpen(true, { name: wizardSeed?.name || '', seriesId, template })} className="accent-accent" />
+                        {template === 'novel' ? '长篇小说' : '短篇故事'}
+                      </label>)}
+                    </fieldset>
                     <div className="space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
                         <span className="min-w-0 break-words text-zinc-600 dark:text-zinc-400">
@@ -519,7 +529,7 @@ export const StoryWizardModal: React.FC = () => {
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 px-6 py-4 dark:border-zinc-800">
+              <div className="record-footer flex-wrap gap-3">
                 <button
                   type="button"
                   disabled={isCommitting}
@@ -529,12 +539,12 @@ export const StoryWizardModal: React.FC = () => {
                       setErrorMessage('');
                     } else {
                       closeModal();
-                      if (!isGenerating) setIsNewProjectModalOpen(true);
+                      setIsNewProjectModalOpen(true);
                     }
                   }}
                   className="rounded text-[13px] text-zinc-600 hover:text-zinc-900 disabled:opacity-40 dark:text-zinc-400 dark:hover:text-zinc-100"
                 >
-                  {draft ? '修改想法' : isGenerating ? '稍后再看' : '返回'}
+                  {draft ? '修改想法' : '创建空白作品'}
                 </button>
                 <button
                   type="button"

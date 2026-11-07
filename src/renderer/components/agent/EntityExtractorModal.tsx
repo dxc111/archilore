@@ -1,6 +1,6 @@
 // ============================================================================
 // Archilore — 正文实体智能提取工坊 (Entity Extractor Modal)
-// 扫描当前章节正文，自动识别出场人物与场景，进行消歧比对并一键批量入库
+// 扫描当前章节正文，找出人物与地点，和已有档案比对，作者勾选后才入库
 // ============================================================================
 
 import React, { useState, useEffect } from 'react';
@@ -124,7 +124,6 @@ export const EntityExtractorModal: React.FC = () => {
         if (selectedChars[char.name] && !char.isExisting) {
           await window.api.character.create({
             projectId: currentProject.id,
-            workspaceId: currentProject.workspaceId,
             scope: 'project',
             name: char.name,
             role: char.role,
@@ -142,7 +141,6 @@ export const EntityExtractorModal: React.FC = () => {
         if (selectedLocs[loc.name] && !loc.isExisting) {
           await window.api.location.create({
             projectId: currentProject.id,
-            workspaceId: currentProject.workspaceId,
             scope: 'project',
             name: loc.name,
             type: loc.type,
@@ -221,7 +219,7 @@ export const EntityExtractorModal: React.FC = () => {
                 正在深度剖析本章出场人物与环境地点...
               </p>
               <p className="text-[11px] text-zinc-400">
-                严格比对宇宙与作品已有实体库，执行智能消歧与生图锚点提炼
+                和这本书（及所属系列）已有的人物、地点比对，重名的不会重复登记
               </p>
             </div>
           ) : !extractedResult || (extractedResult.characters.length === 0 && extractedResult.locations.length === 0) ? (

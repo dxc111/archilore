@@ -1,5 +1,6 @@
 import type {
-  Workspace,
+  Series,
+  LoreScope,
   Project,
   Axiom,
   AxiomCategory,
@@ -44,22 +45,28 @@ export interface FileDialogOptions {
 }
 
 export interface WindowApi {
-  workspace: {
-    list: () => Promise<Workspace[]>;
-    create: (data: Partial<Workspace>) => Promise<Workspace>;
-    update: (data: Partial<Workspace> & { id: string }) => Promise<Workspace>;
+  series: {
+    list: () => Promise<Series[]>;
+    /** `projectIds` 中的书在同一步移入新系列 */
+    create: (data: Partial<Series>, projectIds?: string[]) => Promise<Series>;
+    update: (data: Partial<Series> & { id: string }) => Promise<Series>;
+    /** 解散系列：书变回单本，保留系列文风的副本 */
     delete: (id: string) => Promise<{ success: boolean }>;
-    getVaultPath: (workspaceId: string) => Promise<string>;
-    setVaultPath: (workspaceId: string, customPath?: string) => Promise<string | null>;
-    revealVault: (workspaceId: string) => Promise<string>;
-    syncVault: (
-      workspaceId: string
-    ) => Promise<{ success: boolean; path: string; filesCount: number }>;
+  };
+  /** 整个作品库导出为普通文件夹 */
+  vault: {
+    getPath: () => Promise<string>;
+    setPath: (customPath?: string) => Promise<string | null>;
+    reveal: () => Promise<string>;
+    sync: () => Promise<{ success: boolean; path: string; filesCount: number }>;
   };
   project: {
-    create: (data: Partial<Project> & { workspaceId?: string }) => Promise<Project>;
+    create: (data: Partial<Project>) => Promise<Project>;
     open: (id: string) => Promise<(Project & { axioms: Axiom[] }) | null>;
-    list: (workspaceId?: string) => Promise<Project[]>;
+    /** 书架上的全部书 */
+    list: () => Promise<Project[]>;
+    /** 加入系列，或以 null 移出系列 */
+    setSeries: (projectId: string, seriesId: string | null) => Promise<Project>;
     save: (data: Partial<Project>) => Promise<Project>;
     delete: (id: string) => Promise<{ success: boolean }>;
     trash: (id: string) => Promise<{ success: boolean }>;
@@ -103,7 +110,7 @@ export interface WindowApi {
   };
   character: {
     list: (projectId: string) => Promise<Character[]>;
-    create: (data: Partial<Character> & { workspaceId?: string; scope?: string }) => Promise<Character>;
+    create: (data: Partial<Character> & { projectId: string }) => Promise<Character>;
     update: (data: Partial<Character> & { id: string }) => Promise<Character>;
     delete: (id: string) => Promise<{ success: boolean }>;
     search: (query: string) => Promise<Character[]>;
@@ -111,7 +118,7 @@ export interface WindowApi {
   };
   location: {
     list: (projectId: string) => Promise<Location[]>;
-    create: (data: Partial<Location> & { workspaceId?: string; scope?: string }) => Promise<Location>;
+    create: (data: Partial<Location> & { projectId: string }) => Promise<Location>;
     update: (data: Partial<Location> & { id: string }) => Promise<Location>;
     delete: (id: string) => Promise<{ success: boolean }>;
     toggleScope: (id: string) => Promise<Location>;
@@ -131,7 +138,7 @@ export interface WindowApi {
   };
   axiom: {
     list: (projectId: string) => Promise<Axiom[]>;
-    create: (data: Partial<Axiom> & { projectId?: string; workspaceId?: string; scope?: string }) => Promise<Axiom>;
+    create: (data: Partial<Axiom> & { projectId: string }) => Promise<Axiom>;
     update: (data: Partial<Axiom> & { id: string }) => Promise<Axiom>;
     delete: (id: string) => Promise<{ success: boolean }>;
     toggleScope: (id: string) => Promise<Axiom>;
@@ -174,13 +181,6 @@ export interface WindowApi {
     rewrite: (options: DeAiRewriteOptions) => Promise<DeAiRewriteResult>;
   };
   agent: {
-    generate: (data: {
-      projectId: string;
-      activeNodeId?: string;
-      prompt: string;
-      provider?: string;
-      modelId?: string;
-    }) => Promise<string>;
     audit: (data: {
       projectId: string;
       text: string;
@@ -191,7 +191,7 @@ export interface WindowApi {
       prompt?: string;
       provider?: string;
       modelId?: string;
-      workspaceId?: string;
+      seriesId?: string | null;
       template?: string;
       draft?: WizardOutput;
       selection?: { axioms: boolean; protagonist: boolean; outline: boolean };
@@ -218,7 +218,7 @@ export interface WindowApi {
       projectId: string;
       prompt?: string;
       category?: AxiomCategory;
-      scope?: 'universe' | 'project';
+      scope?: LoreScope;
       provider?: string;
       modelId?: string;
     }) => Promise<AxiomProposalResult>;
@@ -229,8 +229,6 @@ export interface WindowApi {
       modelId?: string;
     }) => Promise<ExtractedEntitiesResult>;
     generateNames: (payload: NamingRequestPayload) => Promise<NamingResult>;
-    cancel: () => Promise<void>;
-    onStream: (callback: (chunk: string) => void) => () => void;
   };
   chat: {
     listSessions: (projectId: string, nodeId?: string | null) => Promise<ChatSession[]>;
@@ -271,12 +269,10 @@ export interface WindowApi {
     acceptCharacterProposal: (data: {
       projectId: string;
       proposal: unknown;
-      workspaceId?: string;
     }) => Promise<Character>;
     acceptLocationProposal: (data: {
       projectId: string;
       proposal: unknown;
-      workspaceId?: string;
     }) => Promise<Location>;
     acceptForeshadowing: (data: {
       projectId: string;
@@ -323,11 +319,6 @@ export interface WindowApi {
       modelUsed?: string;
       endpoint?: string;
     }>;
-  };
-  sync: {
-    configure: (config: unknown) => Promise<unknown>;
-    start: () => Promise<unknown>;
-    status: () => Promise<unknown>;
   };
   export: {
     reveal: (path: string) => Promise<void>;

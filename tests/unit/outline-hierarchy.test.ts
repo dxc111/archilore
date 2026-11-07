@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import type { OutlineNode, Workspace } from '@shared/types/index.js';
+import type { OutlineNode, Project, Series } from '@shared/types/index.js';
+import { bookWritingStyle } from '@shared/manuscript-rules';
 
 describe('大纲层级与树形构建 (Outline Hierarchy & Tree Assembly)', () => {
   it('正确将底层下划线字段映射为驼峰属性，并将章节归属于分卷', () => {
@@ -203,35 +204,31 @@ describe('大纲层级与树形构建 (Outline Hierarchy & Tree Assembly)', () =
   });
 });
 
-describe('宇宙工作区更名与属性更新 (Workspace Update)', () => {
-  it('支持编辑主创世母体与普通宇宙的名称、世界观描述与主题色', () => {
-    const defaultWorkspace: Workspace = {
-      id: 'default',
-      name: '默认工作区',
-      description: '初始创世母体',
-      color: '#0ea5e9',
-      isDefault: true,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
+describe('文风归属 (单本书与系列)', () => {
+  const saga: Series = {
+    id: 'saga',
+    name: '雾港三部曲',
+    description: '',
+    settings: { writingStyle: { tone: '潮湿', pov: 'third_omniscient' } },
+    createdAt: '',
+    updatedAt: '',
+  };
 
-    // 用户对主宇宙进行编辑更名
-    const updates = {
-      name: '大苍宇宙 · 修仙纪元',
-      description: '长生问道，万界归一',
-      color: '#8b5cf6',
-    };
+  it('单本书只用自己的文风，不受任何系列影响', () => {
+    const style = bookWritingStyle(
+      { seriesId: null, settings: { writingStyle: { tone: '冷峻', pov: 'first_person' } } as Project['settings'] },
+      [saga]
+    );
+    expect(style).toEqual({ tone: '冷峻', pov: 'first_person' });
+  });
 
-    const updatedWorkspace: Workspace = {
-      ...defaultWorkspace,
-      ...updates,
-      updatedAt: new Date().toISOString(),
-    };
-
-    expect(updatedWorkspace.id).toBe('default');
-    expect(updatedWorkspace.isDefault).toBe(true);
-    expect(updatedWorkspace.name).toBe('大苍宇宙 · 修仙纪元');
-    expect(updatedWorkspace.description).toBe('长生问道，万界归一');
-    expect(updatedWorkspace.color).toBe('#8b5cf6');
+  it('系列里的书用系列文风，人称仍按书保存', () => {
+    const own = bookWritingStyle(
+      { seriesId: 'saga', settings: { writingStyle: { tone: '旧', pov: 'first_person' } } as Project['settings'] },
+      [saga]
+    );
+    expect(own).toEqual({ tone: '潮湿', pov: 'first_person' });
+    const inherited = bookWritingStyle({ seriesId: 'saga', settings: {} as Project['settings'] }, [saga]);
+    expect(inherited.pov).toBe('third_omniscient');
   });
 });

@@ -10,24 +10,24 @@ vi.mock('@tauri-apps/api/app', () => ({ getVersion: backend.version }));
 beforeEach(() => { vi.resetModules(); vi.resetAllMocks(); });
 
 describe('Tauri desktop contracts', () => {
-  it('routes legacy generation through the shared stream and cancellation path', async () => {
+  it('streams cowrite events to subscribers and stops through the named abort command', async () => {
     let publish: ((event: { payload: { type: string; sessionId: string; delta: string } }) => void) | undefined;
     backend.listen.mockImplementation((_name, callback) => { publish = callback; return Promise.resolve(vi.fn()); });
     backend.invoke.mockImplementation(async (command) => {
-      if (command === TAURI_COMMANDS.CHAT_SESSION_CREATE) return { id: 'legacy' };
       if (command === TAURI_COMMANDS.CHAT_STREAM) {
-        publish?.({ payload: { type: 'text', sessionId: 'legacy', delta: '真实回合' } });
-        await api.agent.cancel();
+        publish?.({ payload: { type: 'text', sessionId: 's1', delta: '真实回合' } });
         return { status: 'paused', fullOutput: '真实回合', turn: {} };
       }
       return { success: true };
     });
     const { createTauriApi } = await import('../../src/renderer/platform/tauri-api');
     const api = createTauriApi();
-    const received = vi.fn(); const off = api.agent.onStream(received);
-    expect(await api.agent.generate({ projectId: 'p', prompt: '写作' })).toBe('真实回合');
-    expect(received).toHaveBeenCalledWith('真实回合');
-    expect(backend.invoke).toHaveBeenCalledWith(TAURI_COMMANDS.CHAT_ABORT, { sessionId: 'legacy' });
+    const received = vi.fn(); const off = api.chat.onStream(received);
+    const result = await api.chat.sendMessage({ sessionId: 's1', projectId: 'p', prompt: '写作' });
+    expect(result.fullOutput).toBe('真实回合');
+    expect(received).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 's1', delta: '真实回合' }));
+    await api.chat.abortMessage('s1');
+    expect(backend.invoke).toHaveBeenCalledWith(TAURI_COMMANDS.CHAT_ABORT, { sessionId: 's1' });
     off();
   });
 

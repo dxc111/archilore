@@ -4,7 +4,6 @@
 // ============================================================================
 
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import {
   X,
   User,
@@ -19,11 +18,11 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
-import { useAgentStore } from '../../stores/agent.store';
 import { showToast } from '../../stores/toast.store';
 import { useDialog } from '../common/useDialog';
+import { NarrativeIdeaForm } from '../common/NarrativeIdeaForm';
 import { InPlaceNameHelper } from '../naming/InPlaceNameHelper';
-import type { Character, CharacterRole, Ability } from '@shared/types/index.js';
+import type { Character, CharacterRole, Ability, LoreScope } from '@shared/types/index.js';
 
 const ROLE_OPTIONS: Array<{ value: CharacterRole; label: string; desc: string }> = [
   { value: 'protagonist', label: '主角', desc: '主线核心视角与行动推动者' },
@@ -42,13 +41,12 @@ export const CharacterModal: React.FC = () => {
     deleteCharacter,
     currentProject,
   } = useProjectStore();
-  const { activeProvider, activeModelId } = useAgentStore();
 
   const [name, setName] = useState('');
   const [aliases, setAliases] = useState<string[]>([]);
   const [aliasInput, setAliasInput] = useState('');
   const [role, setRole] = useState<CharacterRole>('supporting');
-  const [scope, setScope] = useState<'project' | 'universe'>('project');
+  const [scope, setScope] = useState<LoreScope>('project');
   const [summary, setSummary] = useState('');
   const [appearance, setAppearance] = useState('');
   const [visualAnchorPrompt, setVisualAnchorPrompt] = useState('');
@@ -63,7 +61,7 @@ export const CharacterModal: React.FC = () => {
   const [constraintInput, setConstraintInput] = useState('');
 
   const [activeTab, setActiveTab] = useState<'basic' | 'visual' | 'psychology' | 'abilities'>('basic');
-  const [isAiPolishing, setIsAiPolishing] = useState(false);
+  const [stage, setStage] = useState<'idea' | 'review'>('idea');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCopiedPrompt, setIsCopiedPrompt] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -103,10 +101,17 @@ export const CharacterModal: React.FC = () => {
       setConstraints([]);
     }
     setActiveTab('basic');
+    setStage(editingCharacter?.name ? 'review' : 'idea');
     setShowDeleteConfirm(false);
   }, [isCharacterModalOpen, editingCharacter]);
 
   const dialogRef = useDialog(isCharacterModalOpen, closeCharacterModal);
+
+  useEffect(() => {
+    if (isCharacterModalOpen && stage === 'review') {
+      dialogRef.current?.querySelector<HTMLInputElement>('#character-name')?.focus();
+    }
+  }, [isCharacterModalOpen, stage, dialogRef]);
 
   if (!isCharacterModalOpen) return null;
 
@@ -170,53 +175,21 @@ export const CharacterModal: React.FC = () => {
     showToast('插画参考词已复制', 'success');
   };
 
-  // AI 智能润色补全人物
-  const handleAiPolish = async () => {
-    if (!currentProject) return;
-    setIsAiPolishing(true);
-    try {
-      const hint = [
-        name ? `角色名：${name}` : '',
-        summary ? `定位：${summary}` : '',
-        appearance ? `现有外貌：${appearance}` : '',
-        personality.length > 0 ? `性格：${personality.join('、')}` : '',
-        motivation ? `核心动机：${motivation}` : '',
-      ]
-        .filter(Boolean)
-        .join('，');
-
-      const res = await window.api.agent.generateCharacter({
-        projectId: currentProject.id,
-        prompt: hint || '请根据现有世界观设计一个特色人物',
-        provider: activeProvider,
-        modelId: activeModelId,
-      });
-
-      if (res && res.proposal) {
-        const p = res.proposal;
-        if (!name && p.name) setName(p.name);
-        if (!summary && p.summary) setSummary(p.summary);
-        if (p.appearance) setAppearance(p.appearance);
-        if (p.visualAnchorPrompt) setVisualAnchorPrompt(p.visualAnchorPrompt);
-        if (p.personality && p.personality.length > 0) {
-          setPersonality(Array.from(new Set([...personality, ...p.personality])));
-        }
-        if (!backstory && p.backstory) setBackstory(p.backstory);
-        if (!motivation && p.motivation) setMotivation(p.motivation);
-        if (p.weaknesses && p.weaknesses.length > 0) {
-          setWeaknesses(Array.from(new Set([...weaknesses, ...p.weaknesses])));
-        }
-        if (p.abilities && p.abilities.length > 0 && abilities.length === 0) {
-          setAbilities(p.abilities);
-        }
-        showToast('AI 已成功补全人物人设与生图锚点', 'success');
-      }
-    } catch (err) {
-      console.error('AI polish character failed:', err);
-      showToast('AI 补全人物失败，请稍后重试', 'error');
-    } finally {
-      setIsAiPolishing(false);
-    }
+  const applyDraft = (draft: Partial<Character>) => {
+    setName(draft.name || name);
+    setAliases(draft.aliases || aliases);
+    setRole(draft.role || role);
+    setSummary(draft.summary || summary);
+    setAppearance(draft.appearance || appearance);
+    setVisualAnchorPrompt(draft.visualAnchorPrompt || visualAnchorPrompt);
+    setPersonality(draft.personality || personality);
+    setBackstory(draft.backstory || backstory);
+    setMotivation(draft.motivation || motivation);
+    setWeaknesses(draft.weaknesses || weaknesses);
+    setAbilities(draft.abilities || abilities);
+    setConstraints(draft.constraints || constraints);
+    setActiveTab('basic');
+    setStage('review');
   };
 
   // 提交保存
@@ -229,11 +202,12 @@ export const CharacterModal: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      const payload: Partial<Character> & { scope: 'project' | 'universe' } = {
+      const payload: Partial<Character> & { scope: LoreScope } = {
         name: name.trim(),
         aliases,
         role,
-        scope,
+        // 单本书没有共享范围可选
+        scope: currentProject?.seriesId ? scope : 'project',
         summary: summary.trim(),
         appearance: appearance.trim(),
         visualAnchorPrompt: visualAnchorPrompt.trim(),
@@ -288,11 +262,11 @@ export const CharacterModal: React.FC = () => {
         aria-modal="true"
         aria-labelledby="character-dialog-title"
         tabIndex={-1}
-        className="studio-dialog record-dialog w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
+        className="studio-dialog record-dialog w-full max-w-xl max-h-[calc(100dvh-32px)] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 顶部标题栏 */}
-        <div className="flex items-center justify-between px-6 py-5 gap-4">
+        <div className="flex shrink-0 items-start justify-between px-6 py-5 gap-4">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-[var(--character-tint)] text-[var(--character-ink)] flex items-center justify-center">
               <User className="w-4 h-4" />
@@ -302,26 +276,16 @@ export const CharacterModal: React.FC = () => {
                 {isEditing ? `编辑人物：${editingCharacter?.name}` : '新增人物'}
               </h2>
               <p className="mt-1 text-xs text-[var(--label-secondary)]">
-                先记下名字和一句介绍，其他细节随时补充。
+                {stage === 'idea' ? '说出你的想法，让 AI 帮你展开。' : '核对并修改这份草案，确认后再保存。'}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleAiPolish}
-              disabled={isAiPolishing}
-              className="px-2.5 py-1 text-xs font-medium text-[var(--label-secondary)] hover:bg-[var(--fill-secondary)] rounded-lg flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
-              title="根据已填写的信息，生成可修改的人物细节"
-            >
-              {isAiPolishing ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5" />
-              )}
-              <span>{isAiPolishing ? 'AI 构想中...' : 'AI 补全人设'}</span>
-            </button>
+            {stage === 'review' && <button type="button" onClick={() => setStage('idea')}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-accent-ink hover:bg-accent/10">
+              <Sparkles size={14} />AI 调整
+            </button>}
 
             <button
               type="button"
@@ -334,8 +298,22 @@ export const CharacterModal: React.FC = () => {
           </div>
         </div>
 
+        {stage === 'idea' ? <NarrativeIdeaForm
+          key={currentProject?.id}
+          subject="人物" initialPrompt={[name, summary].filter(Boolean).join('，')}
+          manualLabel={name || summary ? '返回草案' : '自己填写'}
+          placeholder="例如：一位不肯承认自己怕海的灯塔守护者，藏着一次失踪的秘密"
+          generate={async (prompt, provider, modelId) => {
+            if (!currentProject) throw new Error('请先打开作品');
+            const request = name || summary ? JSON.stringify({ instruction: prompt, currentDraft: { name, aliases, role, summary, appearance, visualAnchorPrompt, personality, backstory, motivation, weaknesses, abilities, constraints } }) : prompt;
+            const result = await window.api.agent.generateCharacter({ projectId: currentProject.id, prompt: request, provider, modelId });
+            if (result.usedFallback) throw new Error(result.fallbackReason || '模型暂时不可用，请重试');
+            return result.proposal;
+          }}
+          onDraft={applyDraft} onManual={() => setStage('review')}
+        /> : <>
         {/* 标签栏导航 */}
-        <div className="flex items-center px-6 border-b border-zinc-100 dark:border-zinc-800/80 text-xs">
+        <div className="flex shrink-0 items-center px-6 border-b border-zinc-100 dark:border-zinc-800/80 text-xs">
           <button
             type="button"
             onClick={() => setActiveTab('basic')}
@@ -383,7 +361,8 @@ export const CharacterModal: React.FC = () => {
         </div>
 
         {/* 表单内容区 */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="record-body space-y-4">
           {/* Tab 1: 基础身份 */}
           {activeTab === 'basic' && (
             <div className="space-y-4 animate-in fade-in duration-150">
@@ -409,13 +388,15 @@ export const CharacterModal: React.FC = () => {
                       {ROLE_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
                     </select>
                   </div>
-                  <div>
-                    <label htmlFor="character-scope" className="block text-xs font-medium mb-1.5">资料用于</label>
-                    <select id="character-scope" value={scope} onChange={(e) => setScope(e.target.value as 'project' | 'universe')} className="studio-input w-full">
-                      <option value="project">仅这部作品</option>
-                      <option value="universe">同一创作集的所有作品</option>
-                    </select>
-                  </div>
+                  {currentProject?.seriesId && (
+                    <div>
+                      <label htmlFor="character-scope" className="block text-xs font-medium mb-1.5">资料用于</label>
+                      <select id="character-scope" value={scope} onChange={(e) => setScope(e.target.value === 'series' ? 'series' : 'project')} className="studio-input w-full">
+                        <option value="project">仅这本书</option>
+                        <option value="series">系列里的书都能用</option>
+                      </select>
+                    </div>
+                  )}
                   <div>
                     <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
                       代称与别名
@@ -747,8 +728,9 @@ export const CharacterModal: React.FC = () => {
             </div>
           )}
 
+          </div>
           {/* 底部操作工具栏 */}
-          <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between">
+          <div className="record-footer">
             <div>
               {isEditing && (
                 showDeleteConfirm ? (
@@ -801,6 +783,7 @@ export const CharacterModal: React.FC = () => {
             </div>
           </div>
         </form>
+        </>}
       </div>
     </div>
   );

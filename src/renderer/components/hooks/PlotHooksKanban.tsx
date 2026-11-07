@@ -522,7 +522,7 @@ export const PlotHooksKanban: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block font-semibold mb-1">预期填坑章节 (预警锚点)</label>
+                    <label className="block font-semibold mb-1">计划回收的章节</label>
                     <select
                       value={newExpectedNodeId}
                       onChange={(e) => setNewExpectedNodeId(e.target.value)}

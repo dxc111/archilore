@@ -2,7 +2,7 @@
 // Archilore — 共享类型：会话历史、DAG 消息树与实体提议
 // ============================================================================
 
-import type { AxiomCategory } from './project.js';
+import type { AxiomCategory, LoreScope } from './project.js';
 import type { LocationProposalPayload } from './location.js';
 
 export type ChatRole = 'user' | 'assistant' | 'system' | 'tool';
@@ -68,6 +68,8 @@ export interface CharacterProposalPayload {
  * 实体消歧结果
  */
 export interface CharacterProposalResult {
+  usedFallback?: boolean;
+  fallbackReason?: string;
   proposal: CharacterProposalPayload;
   existingMatch?: {
     id: string;
@@ -78,17 +80,17 @@ export interface CharacterProposalResult {
 }
 
 /**
- * 世界观公理与法则草案结构
+ * 规则草案结构
  */
 export interface AxiomProposalPayload {
   title: string;
   content: string;
   category: AxiomCategory;
-  scope?: 'universe' | 'project';
+  scope?: LoreScope;
 }
 
 /**
- * 公理消歧与草案结果
+ * 规则消歧与草案结果
  */
 export interface AxiomProposalResult {
   proposal: AxiomProposalPayload;

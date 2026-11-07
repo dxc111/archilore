@@ -80,18 +80,9 @@ function readDismissedProposals(): string[] {
   }
 }
 
+/** Rust 返回的 metadata 已是对象。 */
 function parseMessageMetadata(metadata: unknown): CowriteMessageMetadata | undefined {
-  if (!metadata) return undefined;
-  if (typeof metadata === 'string') {
-    try {
-      const parsed = JSON.parse(metadata) as unknown;
-      if (parsed && typeof parsed === 'object') return parsed as CowriteMessageMetadata;
-    } catch {
-      return undefined;
-    }
-  }
-  if (typeof metadata === 'object') return metadata as CowriteMessageMetadata;
-  return undefined;
+  return metadata && typeof metadata === 'object' ? (metadata as CowriteMessageMetadata) : undefined;
 }
 
 function isHiddenTranscript(role: string, metadata: unknown): boolean {
@@ -348,9 +339,14 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     if (!modelId) { showToast('请先选择模型', 'error'); return false; }
     set({ isGenerating: true, streamText: '' });
 
-    // 确保有活跃的持久化会话
+    // 伴写总在一本书的持久化会话里进行
+    if (!projectId) {
+      set({ isGenerating: false });
+      showToast('先打开一本书，再开始伴写', 'info');
+      return false;
+    }
     let sessionId = get().currentSessionId;
-    if (!sessionId && projectId) {
+    if (!sessionId) {
       const initialTitle = prompt.trim().slice(0, 16) || '灵感对话';
       try {
         const created = await get().createSession(projectId, activeNodeId || null, initialTitle);
@@ -412,65 +408,48 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     });
 
     try {
-      if (sessionId) {
-        const result = await window.api.chat.sendMessage({
-          sessionId,
-          projectId,
-          activeNodeId: activeNodeId || undefined,
-          prompt,
-          provider,
-          modelId,
-        });
+      const result = await window.api.chat.sendMessage({
+        sessionId,
+        projectId,
+        activeNodeId: activeNodeId || undefined,
+        prompt,
+        provider,
+        modelId,
+      });
 
-        const fullText = result?.fullOutput || currentAssistantText;
-        const assistantMeta = parseMessageMetadata(result?.assistantMessage?.metadata);
-        const settledId = result?.assistantMessage?.id || assistantMsgId;
+      const fullText = result?.fullOutput || currentAssistantText;
+      const assistantMeta = parseMessageMetadata(result?.assistantMessage?.metadata);
+      const settledId = result?.assistantMessage?.id || assistantMsgId;
 
-        set((state) => ({
-          messages: state.messages.map((m) =>
-            m.id === assistantMsgId
-              ? { ...m, id: settledId, content: fullText, metadata: assistantMeta ?? m.metadata, error: result.status === 'error' ? result.turn.error || '这次生成未完成' : undefined }
-              : m.id === userMsgId && result.userMessage
-                ? { ...m, id: result.userMessage.id }
-                : m
-          ),
-        }));
+      set((state) => ({
+        messages: state.messages.map((m) =>
+          m.id === assistantMsgId
+            ? { ...m, id: settledId, content: fullText, metadata: assistantMeta ?? m.metadata, error: result.status === 'error' ? result.turn.error || '这次生成未完成' : undefined }
+            : m.id === userMsgId && result.userMessage
+              ? { ...m, id: result.userMessage.id }
+              : m
+        ),
+      }));
 
-        if (result.status === 'error') {
-          showToast('这次生成未完成，输入与已有草稿已保留', 'error');
-        }
-
-        // 若会话是默认名称且这是第一条提问，自动根据用户问题重命名会话
-        const currentSession = get().sessions.find((s) => s.id === sessionId);
-        if (currentSession && (currentSession.title === '新灵感会话' || !currentSession.title)) {
-          const autoTitle = prompt.trim().slice(0, 18);
-          if (autoTitle) {
-            get().renameSession(sessionId, autoTitle);
-          }
-        }
-
-        // 大纲联动刷新：如果 Agent 内部调用了大纲工具创建/更新了大纲，立即通知大纲 Store 重载
-        if (projectId) {
-          useOutlineStore.getState().loadOutline(projectId);
-        }
-
-        return result.status === 'completed';
-      } else {
-        // Fallback: 离线或无 ProjectId 时的单次生成
-        const fullText = await window.api.agent.generate({
-          projectId,
-          activeNodeId: activeNodeId || undefined,
-          prompt,
-          provider,
-          modelId,
-        });
-        set((state) => ({
-          messages: state.messages.map((m) =>
-            m.id === assistantMsgId ? { ...m, content: fullText } : m
-          ),
-        }));
-        return true;
+      if (result.status === 'error') {
+        showToast('这次生成未完成，输入与已有草稿已保留', 'error');
       }
+
+      // 若会话是默认名称且这是第一条提问，自动根据用户问题重命名会话
+      const currentSession = get().sessions.find((s) => s.id === sessionId);
+      if (currentSession && (currentSession.title === '新灵感会话' || !currentSession.title)) {
+        const autoTitle = prompt.trim().slice(0, 18);
+        if (autoTitle) {
+          get().renameSession(sessionId, autoTitle);
+        }
+      }
+
+      // 大纲联动刷新：如果 Agent 内部调用了大纲工具创建/更新了大纲，立即通知大纲 Store 重载
+      if (projectId) {
+        useOutlineStore.getState().loadOutline(projectId);
+      }
+
+      return result.status === 'completed';
     } catch (err: unknown) {
       if (err instanceof Error && err.name === 'AbortError') {
         console.log('[generateCowrite] Aborted by user');
@@ -549,12 +528,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     if (targetMsg.role !== 'assistant') return;
 
     // 2. 清理暂停占位标记文本
-    const baseText = targetMsg.content
-      .replace(/\n*\s*（创作者已暂停推演）\s*$/g, '')
-      .replace(/\n*\s*（推演已由创作者暂停）\s*$/g, '')
-      .replace(/\n*\s*\*\[创作者已暂停推演\]\*\s*$/g, '')
-      .replace(/\n*\s*\*\[已取消\]\*\s*$/g, '')
-      .trim();
+    const baseText = targetMsg.content.trim();
 
     set({ isGenerating: true, streamText: baseText });
 

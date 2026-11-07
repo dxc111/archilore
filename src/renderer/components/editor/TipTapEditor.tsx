@@ -53,7 +53,7 @@ import { ChapterTitleModal } from './ChapterTitleModal';
 import { ChapterPendingStrip } from '../agent/PendingMentions';
 import { TypographyPopover } from './TypographyPopover';
 import { AgentActionMenu } from '../agent/AgentActionMenu';
-import { useToastStore } from '../../stores/toast.store';
+import { showToast } from '../../stores/toast.store';
 import { Tooltip } from '../common/Tooltip';
 import { paragraphFocusWindow } from './focus-band';
 import type { ContentBlock, Character } from '@shared/types/index.js';
@@ -221,7 +221,6 @@ export const TipTapEditor: React.FC = () => {
   const { lastSavedAt, saveError, loadError, focusSnippet, loadBlocks, saveBlocks, registerInsertHandler, setDraftText } = useEditorStore();
   const [loadAttempt, setLoadAttempt] = useState(0);
   const { isGenerating, generateCowrite, abortCowrite, addMessage } = useAgentStore();
-  const { showToast } = useToastStore();
   const { openModal: openDeAiModal } = useDeAiStore();
   const { locations, openEditLocationModal, openCreateLocationModal } = useLocationStore();
 
@@ -886,7 +885,11 @@ export const TipTapEditor: React.FC = () => {
         }}
       >
         <div className="relative">
-          {editor?.isEmpty && !loadError && <p aria-hidden="true" className="editor-first-line">从一个画面、一句对白，或此刻想到的事写起…</p>}
+          {editor?.isEmpty && !loadError && <div className="editor-start">
+            <p>想从哪一幕开始？</p>
+            <button type="button" onClick={() => useUIStore.getState().openAgentWithTab('chat')}><Sparkles size={16} />让 AI 起草这一段</button>
+            <span>也可以直接在这里写。</span>
+          </div>}
           <EditorContent editor={editor} />
         </div>
       </div>
@@ -1088,7 +1091,7 @@ export const TipTapEditor: React.FC = () => {
               <div className="pt-2 border-t border-zinc-100 dark:border-zinc-700/60 text-[10px] text-zinc-500 dark:text-zinc-400">
                 <span className="font-semibold text-purple-600 dark:text-purple-400 flex items-center gap-1 mb-0.5">
                   <Sparkles className="w-3 h-3 text-purple-500" />
-                  <span>视觉锚点:</span>
+                  <span>外观描述：</span>
                 </span>
                 <span className="italic">{hoveredCharacter.character.visualAnchorPrompt}</span>
               </div>

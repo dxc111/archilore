@@ -4,18 +4,19 @@
 
 import { create } from 'zustand';
 import { useEditorStore } from './editor.store';
-import type { Project, Axiom, Character, ImportTxtOptions, WizardOutput } from '@shared/types/index.js';
+import type { Project, Axiom, Character, ImportTxtOptions, LoreScope, WizardOutput } from '@shared/types/index.js';
 import type { WizardSelection } from '@shared/manuscript-rules';
 import { useAgentStore } from './agent.store.js';
 import { useOutlineStore } from './outline.store.js';
-import { useWorkspaceStore } from './workspace.store.js';
 import { useLocationStore } from './location.store.js';
+import { useUIStore } from './ui.store';
 
 
 interface WizardSeed {
   name: string;
   template: 'novel' | 'short-story';
-  workspaceId?: string;
+  /** 新书所属系列；不填为单本书 */
+  seriesId?: string | null;
 }
 
 interface ProjectState {
@@ -34,7 +35,10 @@ interface ProjectState {
   importInitialFilePath: string | null;
   wizardSeed: WizardSeed | null;
 
-  fetchProjects: (workspaceId?: string) => Promise<void>;
+  /** 书架上的全部书 */
+  fetchProjects: () => Promise<void>;
+  /** 系列归属等变化后，重新读取当前书及其可见设定 */
+  refreshCurrentProject: () => Promise<void>;
   openProject: (id: string) => Promise<void>;
   updateProject: (id: string, data: Partial<Project>) => Promise<Project | null>;
   trashProject: (id: string) => Promise<void>;
@@ -50,12 +54,12 @@ interface ProjectState {
   commitStoryDraft: (
     draft: WizardOutput,
     selection: WizardSelection,
-    workspaceId?: string
+    seriesId?: string | null
   ) => Promise<{ projectId: string; projectName: string }>;
   createBlankProject: (
     name?: string,
     template?: string,
-    workspaceId?: string
+    seriesId?: string | null
   ) => Promise<Project>;
   fetchCharacters: (projectId: string) => Promise<void>;
   deleteProject: (id: string) => Promise<void>;
@@ -63,13 +67,13 @@ interface ProjectState {
     title: string,
     content: string,
     category: string,
-    scope?: 'universe' | 'project'
+    scope?: LoreScope
   ) => Promise<void>;
   updateAxiom: (id: string, data: Partial<Axiom>) => Promise<Axiom | null>;
   deleteAxiom: (id: string) => Promise<void>;
   toggleAxiomScope: (axiomId: string) => Promise<void>;
   createCharacter: (
-    data: Partial<Character> & { scope?: 'universe' | 'project' }
+    data: Partial<Character> & { scope?: LoreScope }
   ) => Promise<boolean>;
   updateCharacter: (id: string, data: Partial<Character>) => Promise<Character | null>;
   deleteCharacter: (id: string) => Promise<void>;
@@ -80,6 +84,7 @@ interface ProjectState {
   ) => void;
   setIsSettingsOpen: (open: boolean, provider?: string) => void;
   setIsBrandingModalOpen: (open: boolean) => void;
+  startNewProject: () => void;
   setIsNewProjectModalOpen: (open: boolean) => void;
   setIsRecycleBinModalOpen: (open: boolean) => void;
   setIsImportModalOpen: (open: boolean, initialFilePath?: string | null) => void;
@@ -117,7 +122,6 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     const dummy: Character = {
       id: '',
       projectId: get().currentProject?.id || '',
-      workspaceId: get().currentProject?.workspaceId || 'default',
       scope: 'project',
       name: initialData?.name || '',
       aliases: initialData?.aliases || [],
@@ -161,17 +165,34 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     set({ isEntityExtractorOpen: open });
   },
 
-  fetchProjects: async (workspaceId?: string) => {
+  fetchProjects: async () => {
     set({ isLoading: true });
     try {
-      const targetWs = workspaceId !== undefined ? workspaceId : useWorkspaceStore.getState().activeWorkspaceId;
-      const projects = await window.api.project.list(targetWs);
-      set({ projects });
+      const projects = await window.api.project.list();
+      set((state) => {
+        const fresh = state.currentProject && projects.find((p) => p.id === state.currentProject?.id);
+        return {
+          projects,
+          currentProject:
+            state.currentProject && fresh
+              ? { ...state.currentProject, ...fresh, axioms: state.currentProject.axioms }
+              : state.currentProject,
+        };
+      });
     } catch (err) {
       console.error('Failed to fetch projects:', err);
     } finally {
       set({ isLoading: false });
     }
+  },
+
+  refreshCurrentProject: async () => {
+    const id = get().currentProject?.id;
+    if (!id) return;
+    const reopened = await window.api.project.open(id);
+    if (reopened && get().currentProject?.id === id) set({ currentProject: reopened });
+    await get().fetchCharacters(id);
+    await useLocationStore.getState().fetchLocations(id);
   },
 
   openProject: async (id: string) => {
@@ -184,18 +205,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         await useLocationStore.getState().fetchLocations(id);
 
         // 同步项目绑定的 Provider 与 ModelId
-        if (currentProject.settings) {
-          try {
-            const s =
-              typeof currentProject.settings === 'string'
-                ? JSON.parse(currentProject.settings)
-                : currentProject.settings;
-            if (s.llmProvider) {
-              useAgentStore.getState().setActiveModel(s.llmProvider, s.llmModel || '');
-            }
-          } catch {
-            // ignore
-          }
+        const { llmProvider, llmModel } = currentProject.settings || {};
+        if (llmProvider) {
+          useAgentStore.getState().setActiveModel(llmProvider, llmModel || '');
         }
       }
     } catch (err) {
@@ -231,8 +243,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       if (get().currentProject?.id === id) {
         set({ currentProject: null });
       }
-      const activeWs = useWorkspaceStore.getState().activeWorkspaceId;
-      await get().fetchProjects(activeWs);
+      await get().fetchProjects();
     } catch (err) {
       console.error(`Failed to move project ${id} to trash:`, err);
       throw err;
@@ -242,8 +253,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   restoreProject: async (id: string) => {
     try {
       await window.api.project.restore(id);
-      const activeWs = useWorkspaceStore.getState().activeWorkspaceId;
-      await get().fetchProjects(activeWs);
+      await get().fetchProjects();
     } catch (err) {
       console.error(`Failed to restore project ${id}:`, err);
       throw err;
@@ -257,8 +267,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       if (get().currentProject?.id === id) {
         set({ currentProject: null });
       }
-      const activeWs = useWorkspaceStore.getState().activeWorkspaceId;
-      await get().fetchProjects(activeWs);
+      await get().fetchProjects();
     } catch (err) {
       console.error(`Failed to permanently destroy project ${id}:`, err);
       throw err;
@@ -270,8 +279,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const projects = await window.api.project.trashList();
       await window.api.project.clearTrash();
       for (const project of projects) useEditorStore.getState().discardDeletedDrafts({ projectId: project.id });
-      const activeWs = useWorkspaceStore.getState().activeWorkspaceId;
-      await get().fetchProjects(activeWs);
+      await get().fetchProjects();
     } catch (err) {
       console.error('Failed to clear trash projects:', err);
       throw err;
@@ -288,27 +296,29 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   previewStoryDraft: async (prompt, provider, modelId) => {
-    const res = await window.api.agent.wizard({ prompt, provider, modelId });
+    const seed = get().wizardSeed;
+    const res = await window.api.agent.wizard({ prompt, provider, modelId, template: seed?.template, seriesId: seed?.seriesId ?? null });
     if (!res.draft) throw new Error('没有得到待确认的草稿');
     return res.draft;
   },
 
-  commitStoryDraft: async (draft, selection, workspaceId) => {
+  commitStoryDraft: async (draft, selection, seriesId) => {
     set({ isLoading: true });
     try {
       const seed = get().wizardSeed;
       const named = seed?.name?.trim() ? { ...draft, projectName: seed.name.trim() } : draft;
-      const targetWs = workspaceId || seed?.workspaceId || useWorkspaceStore.getState().activeWorkspaceId || 'default';
+      const targetSeries = seriesId !== undefined ? seriesId : (seed?.seriesId ?? null);
       const res = await window.api.agent.wizard({
         draft: named,
         selection,
-        workspaceId: targetWs,
+        seriesId: targetSeries,
         template: seed?.template || 'novel',
       });
       if (!res.projectId || !res.projectName) throw new Error('草稿没有写入');
       await get().openProject(res.projectId);
-      await get().fetchProjects(targetWs);
+      await get().fetchProjects();
       set({ isWizardOpen: false, wizardSeed: null });
+      useUIStore.getState().openAgentWithTab('chat');
       return { projectId: res.projectId, projectName: res.projectName };
     } catch (err) {
       console.error('Wizard draft commit failed:', err);
@@ -318,10 +328,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
   },
 
-  createBlankProject: async (name?: string, template: string = 'novel', workspaceId?: string) => {
+  createBlankProject: async (name?: string, template: string = 'novel', seriesId: string | null = null) => {
     set({ isLoading: true });
     try {
-      const targetWs = workspaceId || useWorkspaceStore.getState().activeWorkspaceId || 'default';
       const defaultName =
         name ||
         (template === 'screenplay'
@@ -333,7 +342,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         name: defaultName,
         template: template as any,
         description: '',
-        workspaceId: targetWs,
+        seriesId,
       });
 
       let chapId: string | null = null;
@@ -373,7 +382,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       }
 
       await get().openProject(p.id);
-      await get().fetchProjects(targetWs);
+      await get().fetchProjects();
       const outlineStore = useOutlineStore.getState();
       await outlineStore.loadOutline(p.id);
       if (chapId) {
@@ -402,7 +411,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     title: string,
     content: string,
     category: string,
-    scope: 'universe' | 'project' = 'project'
+    scope: LoreScope = 'project'
   ) => {
     const { currentProject } = get();
     if (!currentProject) return;
@@ -410,7 +419,6 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     try {
       const newAxiom = await window.api.axiom.create({
         projectId: currentProject.id,
-        workspaceId: currentProject.workspaceId,
         title,
         content,
         category: category as any,
@@ -444,7 +452,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
   },
 
-  createCharacter: async (data: Partial<Character> & { scope?: 'universe' | 'project' }) => {
+  createCharacter: async (data: Partial<Character> & { scope?: LoreScope }) => {
     const { currentProject } = get();
     if (!currentProject) return false;
 
@@ -452,7 +460,6 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const newChar = await window.api.character.create({
         ...data,
         projectId: currentProject.id,
-        workspaceId: currentProject.workspaceId,
       });
       set({
         characters: [...get().characters, newChar],
@@ -559,6 +566,11 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     })),
   setIsSettingsOpen: (open, provider) => set({ isSettingsOpen: open, settingsProvider: provider || null }),
   setIsBrandingModalOpen: (open: boolean) => set({ isBrandingModalOpen: open }),
+  startNewProject: () => set({
+    isWizardOpen: true,
+    isNewProjectModalOpen: false,
+    wizardSeed: get().wizardSeed || { name: '', template: 'novel', seriesId: null },
+  }),
   setIsNewProjectModalOpen: (open: boolean) => set({ isNewProjectModalOpen: open }),
   setIsRecycleBinModalOpen: (open: boolean) => set({ isRecycleBinModalOpen: open }),
   setIsImportModalOpen: (open: boolean, initialFilePath?: string | null) =>
@@ -579,8 +591,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       if (firstChapter) {
         useOutlineStore.getState().setActiveNodeId(firstChapter.id);
       }
-      const activeWs = options.workspaceId || useWorkspaceStore.getState().activeWorkspaceId;
-      await get().fetchProjects(activeWs);
+      await get().fetchProjects();
       set({ isImportModalOpen: false, importInitialFilePath: null });
       return imported;
     } catch (err) {

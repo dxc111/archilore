@@ -1,6 +1,6 @@
 // ============================================================================
 // Archilore — 世界观与实体关系图谱画布 (World & Character Graph Canvas)
-// 基于 reactflow 构建，直观呈现人物阵营羁绊、世界观法则公理约束与视觉锚点
+// 基于 reactflow 构建，呈现人物关系、地点与规则约束
 // ============================================================================
 
 import React, { useEffect, useMemo, useState } from 'react';
@@ -94,7 +94,7 @@ const CharacterNodeComponent: React.FC<{
         <div className="p-1.5 bg-purple-50/60 dark:bg-purple-950/30 rounded-lg border border-purple-200/50 dark:border-purple-800/50 mb-2">
           <div className="text-[10px] font-semibold text-purple-700 dark:text-purple-300 flex items-center gap-1">
             <Sparkles className="w-3 h-3" />
-            <span>生图锚点:</span>
+            <span>外观描述：</span>
           </div>
           <div className="text-[9px] font-mono text-purple-600 dark:text-purple-400 truncate mt-0.5">
             {character.visualAnchorPrompt}
@@ -173,7 +173,7 @@ const LocationNodeComponent: React.FC<{
         <div className="p-1.5 bg-emerald-50/60 dark:bg-emerald-950/30 rounded-lg border border-emerald-200/50 dark:border-emerald-800/50 mb-2">
           <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
             <Sparkles className="w-3 h-3" />
-            <span>生图锚点:</span>
+            <span>外观描述：</span>
           </div>
           <div className="text-[9px] font-mono text-emerald-600 dark:text-emerald-400 truncate mt-0.5">
             {location.visualAnchorPrompt}
@@ -202,7 +202,7 @@ const LocationNodeComponent: React.FC<{
   );
 };
 
-// 自定义世界观公理节点组件
+// 规则节点组件
 const AxiomNodeComponent: React.FC<{
   data: {
     axiom: Axiom;
@@ -224,7 +224,7 @@ const AxiomNodeComponent: React.FC<{
               {axiom.title}
             </div>
             <div className="text-[10px] text-amber-600 dark:text-amber-400 font-mono">
-              世界观法则
+              规则
             </div>
           </div>
         </div>
@@ -243,7 +243,7 @@ const AxiomNodeComponent: React.FC<{
           className="text-[10px] text-amber-600 dark:text-amber-400 hover:underline font-medium flex items-center gap-1 cursor-pointer"
         >
           <ArrowDownToLine className="w-3 h-3" />
-          <span>引用法则</span>
+          <span>插入正文</span>
         </button>
       </div>
       <Handle type="source" position={Position.Bottom} className="!w-2 !h-2 !bg-amber-500" />
@@ -310,8 +310,8 @@ export const WorldGraphModal: React.FC = () => {
   };
 
   const handleCiteAxiom = (title: string, content: string) => {
-    insertTextToEditor(`\n【世界观法则：${title}】${content}\n`);
-    showToast(`已引用世界观法则【${title}】至正文`, 'success');
+    insertTextToEditor(`\n【规则：${title}】${content}\n`);
+    showToast(`已把规则「${title}」插入正文`, 'success');
   };
 
   // 生成真实节点与连线拓扑
@@ -356,7 +356,7 @@ export const WorldGraphModal: React.FC = () => {
       });
     });
 
-    // 3. 世界观法则节点布局 (下方横向展开)
+    // 3. 规则节点布局（下方横向展开）
     const locRowCount = Math.ceil(locations.length / 3) || (locations.length > 0 ? 1 : 0);
     const axiomStartY = locStartY + locRowCount * 240 + 40;
 
@@ -377,7 +377,7 @@ export const WorldGraphModal: React.FC = () => {
       });
     });
 
-    // 4. 构建语义关联连线（基于实际存储的关系与角色公理约束，拒绝假数据）
+    // 4. 构建关联连线（只用已保存的关系与人物约束）
     const characterMap = new Map(characters.map((c) => [c.id, c]));
     const locationMap = new Map(locations.map((l) => [l.id, l]));
     const axiomMap = new Map(axioms.map((a) => [a.id, a]));
@@ -411,7 +411,7 @@ export const WorldGraphModal: React.FC = () => {
         const edgeLabel =
           rel.description?.trim() ||
           rel.type ||
-          (isCharToChar ? '人物关系' : '空间/法则绑定');
+          (isCharToChar ? '人物关系' : '地点/规则关联');
 
         edges.push({
           id: `rel-${rel.id}`,
@@ -456,7 +456,7 @@ export const WorldGraphModal: React.FC = () => {
       });
     });
 
-    // (3) 来自角色的真实世界观法则约束绑定 (character.constraints)
+    // (3) 来自人物约束的规则关联 (character.constraints)
     characters.forEach((char) => {
       if (Array.isArray(char.constraints)) {
         char.constraints.forEach((constraint) => {
@@ -480,7 +480,7 @@ export const WorldGraphModal: React.FC = () => {
                 id: edgeId,
                 source: `char-${char.id}`,
                 target: `axiom-${matchedAxiom.id}`,
-                label: '遵循法则',
+                label: '遵循规则',
                 style: { stroke: '#d97706', strokeDasharray: '5,5', strokeWidth: 1.5 },
                 markerEnd: { type: MarkerType.ArrowClosed, color: '#d97706' },
               });
@@ -547,14 +547,14 @@ export const WorldGraphModal: React.FC = () => {
                       {locations.length} 场景
                     </span>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-300 font-mono">
-                      {currentProject?.axioms?.length || 0} 法则
+                      {currentProject?.axioms?.length || 0} 条规则
                     </span>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300 font-mono">
                       {edges.length} 条关联
                     </span>
                   </h2>
                   <p className="text-[11px] text-zinc-500">
-                    可视化查看【{currentProject?.name || '当前作品'}】的人物羁绊、地理空间与世界观法则网络
+                    查看《{currentProject?.name || '当前作品'}》的人物关系、地点与规则
                   </p>
                 </div>
               </div>

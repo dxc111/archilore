@@ -5,13 +5,13 @@
 
 import React, { useEffect } from 'react';
 import { useProjectStore } from './stores/project.store';
-import { useWorkspaceStore } from './stores/workspace.store';
+import { useSeriesStore } from './stores/series.store';
 import { useUIStore } from './stores/ui.store';
 import { OutlineSidebar } from './components/outline/OutlineSidebar';
 import { TipTapEditor } from './components/editor/TipTapEditor';
 import { AgentPanel } from './components/agent/AgentPanel';
 import { StoryWizardModal } from './components/wizard/StoryWizardModal';
-import { WorkspaceModal } from './components/workspace/WorkspaceModal';
+import { SeriesModal } from './components/series/SeriesModal';
 import { SettingsModal } from './components/settings/SettingsModal';
 import { CommandPalette } from './components/common/CommandPalette';
 import { WorldGraphModal } from './components/graph/WorldGraphModal';
@@ -49,13 +49,8 @@ export default function App(): React.JSX.Element {
   } = useUIStore();
 
   useEffect(() => {
-    useWorkspaceStore
-      .getState()
-      .fetchWorkspaces()
-      .then(() => {
-        const activeWs = useWorkspaceStore.getState().activeWorkspaceId;
-        fetchProjects(activeWs);
-      });
+    void useSeriesStore.getState().fetchSeries();
+    void fetchProjects();
   }, []);
 
   // 自适应窗口大小监听：小屏幕自适应收起面板
@@ -167,11 +162,11 @@ export default function App(): React.JSX.Element {
       {/* 底部常驻状态栏 */}
       <StatusBar />
 
-      {/* 4. 浮层弹窗：一句话创世向导 */}
+      {/* 4. 浮层弹窗：AI 构思新作品 */}
       <StoryWizardModal />
 
-      {/* 4.5. 浮层弹窗：IP 宇宙与创世工作区管理 */}
-      <WorkspaceModal />
+      {/* 4.5. 浮层弹窗：系列管理与导出文件夹 */}
+      <SeriesModal />
 
       {/* 5. 浮层弹窗：BYOK 密钥配置与排版阅读 */}
       <SettingsModal />
@@ -209,7 +204,7 @@ export default function App(): React.JSX.Element {
       {/* 7.13. 浮层弹窗：正文实体智能提取工坊 */}
       <EntityExtractorModal />
 
-      {/* 7.14. 浮层弹窗：宇宙万物灵感名录工坊 */}
+      {/* 7.14. 浮层弹窗：起名 */}
       <NamingForgeModal />
 
       {/* 8. 顶级手势交互 Toast 系统 (置于右下角避免遮挡编辑视线) */}

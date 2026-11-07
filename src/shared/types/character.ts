@@ -2,18 +2,18 @@
 // Archilore — 共享类型：角色卡片
 // ============================================================================
 
+import type { LoreScope } from './project.js';
+
 /**
  * 角色卡片 — 完整的角色设定信息。
  * 作为 L1 知识图谱的核心节点。
  */
 export interface Character {
   id: string;
-  /** 所属项目 ID */
+  /** 创建它的书 */
   projectId?: string;
-  /** 所属 IP 宇宙 ID */
-  workspaceId?: string;
-  /** 作用域范围: universe (宇宙全局共享) | project (单部作品专属) */
-  scope?: 'universe' | 'project';
+  /** 仅本书，或系列里的书都能用 */
+  scope?: LoreScope;
   /** 角色名称 */
   name: string;
   /** 别名/昵称 */
@@ -47,7 +47,7 @@ export interface Character {
   // ---- 能力与约束 ----
   /** 能力/技能列表 */
   abilities: Ability[];
-  /** 角色约束（基于世界观公理） */
+  /** 角色约束（基于规则） */
   constraints: string[];
 
   // ---- 关系 ----

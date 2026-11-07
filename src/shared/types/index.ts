@@ -3,7 +3,9 @@
 // ============================================================================
 
 export type {
-  Workspace,
+  Series,
+  SeriesSettings,
+  LoreScope,
   Project,
   ProjectTemplate,
   Axiom,

@@ -53,7 +53,6 @@ export const LocationProposalCard: React.FC<LocationProposalCardProps> = ({
       const created = await window.api.chat.acceptLocationProposal({
         projectId: currentProject.id,
         proposal,
-        workspaceId: currentProject.workspaceId,
       });
 
       setIsAccepted(true);

@@ -1,5 +1,5 @@
 // ============================================================================
-// Archilore — 创世工作台统一回收站 (RecycleBinModal.tsx)
+// Archilore — 回收站 (RecycleBinModal.tsx)
 // 支持【作品回收站】与【章节/分卷回收站】双轨管理
 // 提供一键安全恢复、彻底物理粉碎与全局清空能力
 // ============================================================================
@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
-import { useWorkspaceStore } from '../../stores/workspace.store';
+import { useSeriesStore } from '../../stores/series.store';
 import { showToast } from '../../stores/toast.store';
 import { ConfirmPopover } from '../common/ConfirmPopover';
 import type { Project, OutlineNode } from '@shared/types/index.js';
@@ -47,7 +47,7 @@ export const RecycleBinModal: React.FC = () => {
     clearTrashNodes,
   } = useOutlineStore();
 
-  const { workspaces } = useWorkspaceStore();
+  const series = useSeriesStore((state) => state.series);
 
   const [activeTab, setActiveTab] = useState<'projects' | 'chapters'>('projects');
   const [trashedProjects, setTrashedProjects] = useState<Project[]>([]);
@@ -169,9 +169,9 @@ export const RecycleBinModal: React.FC = () => {
     }
   };
 
-  const getWorkspaceName = (wsId?: string) => {
-    const ws = workspaces.find((w) => w.id === wsId);
-    return ws ? ws.name : '默认宇宙';
+  const getSeriesLabel = (seriesId: string | null) => {
+    const owner = series.find((item) => item.id === seriesId);
+    return owner ? `系列《${owner.name}》` : '单本书';
   };
 
   const getGenreLabel = (template?: string) => {
@@ -347,7 +347,7 @@ export const RecycleBinModal: React.FC = () => {
                           <div className="flex items-center gap-3 text-xs text-zinc-400 dark:text-zinc-500">
                             <span className="flex items-center gap-1">
                               <Layers className="w-3 h-3" />
-                              <span>{getWorkspaceName(p.workspaceId)}</span>
+                              <span>{getSeriesLabel(p.seriesId)}</span>
                             </span>
                             <span>•</span>
                             <span className="flex items-center gap-1">

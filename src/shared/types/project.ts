@@ -2,39 +2,32 @@
 // Archilore — 共享类型：项目与世界观
 // ============================================================================
 
-/**
- * 一个 Archilore 工作区 / IP 宇宙 (Workspace)。
- * 工作区是最高世界观母体，可承载多个系列作品（Project），
- * 并在宇宙内部共享 L0 绝对公理、L1 知识图谱与核心角色资产。
- */
-export interface WorkspaceSettings {
-  /** 宇宙世界观文风与叙事法则配置 (Universe-level Writing Style) */
+export interface SeriesSettings {
+  /** 系列文风。系列里的书共用；人称仍由每本书各自保存。 */
   writingStyle?: Partial<WritingStyleProfile>;
 }
 
-export interface Workspace {
+/**
+ * 系列：可选的一组书，共用设定（人物、地点、规则）与文风。
+ * 单本书不属于任何系列，也不与其他书共享任何东西。
+ */
+export interface Series {
   id: string;
   name: string;
   description: string;
   color?: string;
-  icon?: string;
-  isDefault?: boolean;
-  /** 本地文件系统映射 Vault 路径 (Phase 2 透明文件夹) */
-  vaultPath?: string;
-  /** 宇宙空间设置（包含宇宙级文风法则等） */
-  settings?: WorkspaceSettings;
+  settings?: SeriesSettings;
   createdAt: string;
   updatedAt: string;
 }
 
 /**
- * 一个 Archilore 创作项目。
- * 项目是具体故事叙事载体，包含分卷大纲、正文等创作资产。
+ * 一本书（内部名 Project）：卷、章、正文和本书设定的载体。
  */
 export interface Project {
   id: string;
-  /** 所属工作区 / IP 宇宙 ID */
-  workspaceId?: string;
+  /** 所属系列；单本书为 null */
+  seriesId: string | null;
   /** 项目名称 */
   name: string;
   /** 项目描述 / 一句话脑洞 */
@@ -47,7 +40,7 @@ export interface Project {
   createdAt: string;
   /** 最后修改时间 */
   updatedAt: string;
-  /** 世界观公理 (L0 绝对公理) */
+  /** 本书可见的规则（含系列共享的规则） */
   axioms: Axiom[];
   /** 项目设置 */
   settings: ProjectSettings;
@@ -61,22 +54,25 @@ export type ProjectTemplate =
   | 'custom';         // 自定义虚构体裁
 
 /**
- * L0 绝对公理 — 不可逾越的世界观规则。
- * 按作用域和预算装配到 Prompt 头部。
+ * 设定的共享范围：仅本书，或系列里的书都能用。
+ * `series` 只在书属于某个系列时可选。
+ */
+export type LoreScope = 'project' | 'series';
+
+/**
+ * 规则（内部名 Axiom）：作者确认过、正文不得写反的世界设定。
+ * 按共享范围和预算装配到提示词头部。
  */
 export interface Axiom {
   id: string;
-  /** 所属项目 ID */
+  /** 创建它的书 */
   projectId?: string;
-  /** 所属 IP 宇宙 ID */
-  workspaceId?: string;
-  /** 作用域范围: universe (宇宙全局共享) | project (单部作品专属) */
-  scope?: 'universe' | 'project';
-  /** 公理标题 */
+  scope?: LoreScope;
+  /** 规则标题 */
   title: string;
-  /** 公理详细描述 */
+  /** 规则内容 */
   content: string;
-  /** 公理类别 */
+  /** 规则类别 */
   category: AxiomCategory;
   /** 是否启用 */
   enabled: boolean;
@@ -94,8 +90,8 @@ export type AxiomCategory =
   | 'custom';       // 自定义
 
 /**
- * IP 宇宙创作成文风格档案与叙事法则配置 (Universe-level Writing Style Profile)
- * 作为宇宙内作品共享的叙事风格，动态装配至伴写与润色微内核
+ * 文风档案。单本书存在书上；系列里的书使用系列文风，人称仍按书保存。
+ * 伴写与润色时装配进提示词。
  */
 export interface WritingStyleProfile {
   /** 叙事视角 (POV 锁定) */
@@ -123,8 +119,8 @@ export interface ProjectSettings {
   autoSaveInterval: number;
   /** 导出设置 */
   exportDefaults: ExportDefaults;
-  /** 作品创作文风与叙事法则配置 */
-  writingStyle?: WritingStyleProfile;
+  /** 本书文风；属于系列时只读取其中的人称 */
+  writingStyle?: Partial<WritingStyleProfile>;
 }
 
 export interface ExportDefaults {

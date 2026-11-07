@@ -36,7 +36,7 @@ import {
 import { toast } from 'sonner';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
-import { useWorkspaceStore } from '../../stores/workspace.store';
+import { useSeriesStore } from '../../stores/series.store';
 import { useHookStore } from '../../stores/hook.store';
 import { usePacingStore } from '../../stores/pacing.store';
 import { useUIStore } from '../../stores/ui.store';
@@ -67,8 +67,8 @@ export const OutlineSidebar: React.FC = () => {
     moveToVolume,
   } = useOutlineStore();
   const { toggleLeftSidebar, setIsGraphModalOpen, openWritingStylePanel, openAgentWithTab, agentActiveTab, isRightSidebarOpen } = useUIStore();
-  const { workspaces, getActiveWorkspace, setIsWorkspaceModalOpen, openWorkspaceModal } = useWorkspaceStore();
-  const activeWorkspace = getActiveWorkspace();
+  const { getSeries, openSeriesModal } = useSeriesStore();
+  const currentSeries = getSeries(currentProject?.seriesId);
 
   const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
   const projectDropdownRef = useRef<HTMLDivElement>(null);
@@ -274,7 +274,7 @@ export const OutlineSidebar: React.FC = () => {
           </div>
         </div>
 
-        {/* 第二层：统一宇宙与作品切换胶囊 (Unified Context Selector) */}
+        {/* 第二层：作品切换（书名下注明所属系列） */}
         <div ref={projectDropdownRef} className="relative app-no-drag">
           <div className="flex flex-col">
             <button
@@ -294,9 +294,9 @@ export const OutlineSidebar: React.FC = () => {
                 }`}
               />
             </button>
-            {workspaces.length > 1 && (
+            {currentSeries && (
               <p className="px-1 pb-0.5 text-[11px] text-zinc-400 dark:text-zinc-500 truncate">
-                {activeWorkspace?.name || '系列'}
+                系列《{currentSeries.name}》
               </p>
             )}
           </div>
@@ -311,18 +311,24 @@ export const OutlineSidebar: React.FC = () => {
                 transition={{ duration: 0.12 }}
                 className="menu-panel absolute left-0 right-0 top-full mt-1 z-50 p-1.5 space-y-1"
               >
-                {/* 当前所属宇宙与快捷管理 */}
-                {workspaces.length > 0 && (
+                {/* 这本书的系列归属与文风 */}
+                {currentProject && (
                 <div className="px-2 py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between text-xs mb-1">
                   <div className="flex items-center gap-1.5 truncate min-w-0">
                     <span
                       className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: activeWorkspace?.color || '#5671CB' }}
+                      style={{ backgroundColor: currentSeries?.color || 'var(--accent)' }}
                     />
-                    <span className="text-zinc-500 dark:text-zinc-400 text-[11px]">当前系列</span>
-                    <span className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
-                      {activeWorkspace?.name || '这个系列'}
-                    </span>
+                    {currentSeries ? (
+                      <>
+                        <span className="text-zinc-500 dark:text-zinc-400 text-[11px]">系列</span>
+                        <span className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+                          {currentSeries.name}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-zinc-500 dark:text-zinc-400 text-[11px]">单本书</span>
+                    )}
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0 ml-1 text-[11px] font-medium">
                     <button
@@ -331,7 +337,7 @@ export const OutlineSidebar: React.FC = () => {
                         openWritingStylePanel();
                       }}
                       className="text-accent dark:text-accent-ink hover:underline cursor-pointer"
-                      title="定制当前宇宙创作文风与伴写偏好"
+                      title={currentSeries ? '调整系列文风和这本书的人称' : '调整这本书的文风和人称'}
                     >
                       文风
                     </button>
@@ -339,11 +345,11 @@ export const OutlineSidebar: React.FC = () => {
                     <button
                       onClick={() => {
                         setIsProjectDropdownOpen(false);
-                        setIsWorkspaceModalOpen(true);
+                        openSeriesModal(currentSeries?.id ?? null);
                       }}
                       className="text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:underline cursor-pointer"
                     >
-                      管理
+                      {currentSeries ? '管理系列' : '加入系列'}
                     </button>
                   </div>
                 </div>
@@ -405,7 +411,7 @@ export const OutlineSidebar: React.FC = () => {
                   <button
                     onClick={() => {
                       setIsProjectDropdownOpen(false);
-                      useProjectStore.getState().setIsNewProjectModalOpen(true);
+                      useProjectStore.getState().startNewProject();
                     }}
                     className="w-full text-left px-2.5 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800/80 rounded-lg flex items-center gap-2 cursor-pointer transition"
                   >
@@ -492,7 +498,7 @@ export const OutlineSidebar: React.FC = () => {
                 <span>回收站</span>
               </button>
               <button
-                onClick={() => useProjectStore.getState().setIsNewProjectModalOpen(true)}
+                onClick={() => useProjectStore.getState().startNewProject()}
                 className="text-accent dark:text-accent-ink hover:underline normal-case flex items-center gap-0.5 text-[11px] cursor-pointer"
               >
                 <Plus className="w-3 h-3" />
@@ -1226,7 +1232,7 @@ export const OutlineSidebar: React.FC = () => {
                         <Folder className="w-4 h-4 text-accent" />
                         <div>
                           <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">升为独立顶级分卷 (Volume)</div>
-                          <div className="text-[10px] text-zinc-400">升级后可作为分卷母体，向其中收纳其他章节</div>
+                          <div className="text-[10px] text-zinc-400">改为分卷后，可以把其他章节收进来</div>
                         </div>
                       </div>
                     </button>

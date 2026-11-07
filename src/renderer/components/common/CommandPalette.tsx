@@ -1,6 +1,6 @@
 // ============================================================================
 // Archilore — 全局命令面板组件 (Raycast / Linear 风格 Command Palette)
-// 基于 cmdk 构建，支持章节直达、角色/公理搜索、AI动作触发与全局偏好切换
+// 基于 cmdk 构建，支持章节直达、人物/规则搜索、AI 动作与偏好切换
 // ============================================================================
 
 import React, { useEffect, useState } from 'react';
@@ -40,7 +40,7 @@ export const CommandPalette: React.FC = () => {
     setIsCommandPaletteOpen,
     isZenMode,
     toggleZenMode,
-    paperMode,
+    paperTheme,
     togglePaperMode,
     typewriterMode,
     toggleTypewriterMode,
@@ -50,7 +50,7 @@ export const CommandPalette: React.FC = () => {
     openWritingStylePanel,
   } = useUIStore();
 
-  const { currentProject, characters, setIsNewProjectModalOpen, setIsSettingsOpen, setIsExportModalOpen } = useProjectStore();
+  const { currentProject, characters, startNewProject, setIsSettingsOpen, setIsExportModalOpen } = useProjectStore();
   const { roots, setActiveNodeId } = useOutlineStore();
   const { insertTextToEditor } = useEditorStore();
   const { auditContent, generateCowrite } = useAgentStore();
@@ -110,8 +110,8 @@ export const CommandPalette: React.FC = () => {
   };
 
   const handleSelectAxiom = (title: string, content: string) => {
-    insertTextToEditor(`\n【世界观法则：${title}】${content}\n`);
-    showToast(`已将世界观法则【${title}】引用至正文`, 'success');
+    insertTextToEditor(`\n【规则：${title}】${content}\n`);
+    showToast(`已把规则「${title}」插入正文`, 'success');
     closePalette();
   };
 
@@ -145,7 +145,7 @@ export const CommandPalette: React.FC = () => {
                 <Search className="w-5 h-5 text-zinc-400 shrink-0" />
                 <Command.Input
                   autoFocus
-                  placeholder="搜索章节、在场角色、世界观法则或输入指令..."
+                  placeholder="搜索章节、人物、规则或输入指令…"
                   className="w-full bg-transparent text-sm text-zinc-900 dark:text-zinc-100 outline-none placeholder:text-zinc-400"
                 />
                 <button
@@ -170,7 +170,7 @@ export const CommandPalette: React.FC = () => {
                   <Command.Item
                     onSelect={() => {
                       closePalette();
-                      setIsNewProjectModalOpen(true);
+                      startNewProject();
                     }}
                     className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
                   >
@@ -243,7 +243,7 @@ export const CommandPalette: React.FC = () => {
                     <div className="flex items-center gap-2.5">
                       <Scroll className="w-4 h-4 text-amber-500" />
                       <span className="font-medium">
-                        {paperMode ? '切换至标准护眼配色' : '切换沉浸纸张护眼模式'}
+                        {paperTheme === 'paper' ? '切换至标准护眼配色' : '切换沉浸纸张护眼模式'}
                       </span>
                     </div>
                     <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
@@ -288,7 +288,7 @@ export const CommandPalette: React.FC = () => {
                   >
                     <div className="flex items-center gap-2.5">
                       <Sparkles className="w-4 h-4 text-accent" />
-                      <span className="font-medium">宇宙文风微调设置 (流派、POV叙事视角、白描润色)</span>
+                      <span className="font-medium">文风与人称</span>
                     </div>
                     <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
                   </Command.Item>
@@ -368,10 +368,10 @@ export const CommandPalette: React.FC = () => {
                   </Command.Group>
                 )}
 
-                {/* 4. 世界观公理法则 */}
+                {/* 4. 规则 */}
                 {currentProject?.axioms && currentProject.axioms.length > 0 && (
                   <Command.Group
-                    heading="世界观法则与核心设定"
+                    heading="规则"
                     className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider px-2 py-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-bold [&_[cmdk-group-heading]]:text-zinc-400"
                   >
                     {currentProject.axioms.map((axiom) => (

@@ -8,9 +8,9 @@ import {
 } from '../../src/shared/models.js';
 
 describe('大语言模型注册中心与动态选择测试', () => {
-  it('能够根据 provider 别名正确归一化并返回模型列表', () => {
-    expect(normalizeProviderName('zhipu')).toBe('zai-coding-cn');
-    expect(normalizeProviderName('glm-coding')).toBe('zai-coding-cn');
+  it('provider ID 只统一大小写与空格，并返回模型列表', () => {
+    expect(normalizeProviderName(' ZAI-Coding-CN ')).toBe('zai-coding-cn');
+    expect(normalizeProviderName('')).toBe('zai-coding-cn');
     expect(normalizeProviderName('zai')).toBe('zai');
     expect(normalizeProviderName('deepseek')).toBe('deepseek');
     expect(normalizeProviderName('openai')).toBe('openai');
@@ -19,7 +19,7 @@ describe('大语言模型注册中心与动态选择测试', () => {
     expect(getModelsForProvider('ollama')).toEqual([]);
     expect(getDefaultModelForProvider('ollama')).toBe('');
 
-    const glmModels = getModelsForProvider('zhipu');
+    const glmModels = getModelsForProvider('zai-coding-cn');
     expect(glmModels.length).toBeGreaterThan(0);
     expect(glmModels.some((m) => m.id === 'glm-5.3-flash')).toBe(true);
 

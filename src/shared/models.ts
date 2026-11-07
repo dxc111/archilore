@@ -177,7 +177,7 @@ export const PROVIDER_MODELS: Record<string, ModelMeta[]> = {
       contextWindow: 200000,
       reasoning: true,
       tag: '强逻辑推理',
-      description: '极致逻辑推理与复杂设定公理自洽性检查',
+      description: '擅长逻辑推理与复杂设定的自洽检查',
     },
     {
       id: 'gpt-4-turbo',
@@ -195,7 +195,7 @@ export const PROVIDER_MODELS: Record<string, ModelMeta[]> = {
       contextWindow: 128000,
       reasoning: true,
       tag: '代码/结构生成',
-      description: '擅长结构化大纲生成、公理规则逻辑解析与精准约束执行',
+      description: '擅长结构化大纲生成、规则解析与按约束写作',
     },
   ],
 
@@ -417,32 +417,10 @@ export const PROVIDER_MODELS: Record<string, ModelMeta[]> = {
 };
 
 /**
- * 统一归一化 Provider ID
+ * Provider ID 只取界面提供的固定值，这里只统一大小写和空格；空值回到默认厂商。
  */
 export function normalizeProviderName(provider: string): string {
-  const p = (provider || '').toLowerCase().trim();
-  if (
-    p === 'zhipu' ||
-    p === 'zhipu-coding' ||
-    p === 'glm' ||
-    p === 'glm-coding' ||
-    p === 'zai-coding' ||
-    p === 'zai-coding-cn'
-  ) {
-    return 'zai-coding-cn';
-  }
-  if (p === 'zai' || p === 'z.ai') {
-    return 'zai';
-  }
-  if (
-    p === 'custom' ||
-    p === 'openai-compatible' ||
-    p === 'oneapi' ||
-    p === 'newapi'
-  ) {
-    return 'custom';
-  }
-  return p || 'zai-coding-cn';
+  return (provider || '').toLowerCase().trim() || 'zai-coding-cn';
 }
 
 /**

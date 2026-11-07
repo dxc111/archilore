@@ -35,7 +35,8 @@ export interface TxtAnalysisResult {
 export interface ImportTxtOptions {
   filePath: string;
   projectName: string;
-  workspaceId: string;
+  /** 所属系列；不填为单本书 */
+  seriesId?: string | null;
   description?: string;
   template?: 'novel' | 'screenplay' | 'short-story';
   volumes: ParsedVolumePreview[];

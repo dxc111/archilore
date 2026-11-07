@@ -1,5 +1,5 @@
 // ============================================================================
-// Archilore — Zustand Store: 宇宙万物灵感起名工坊 (Naming Forge Store)
+// Archilore — Zustand Store: 起名 (Naming Store)
 // ============================================================================
 
 import { create } from 'zustand';
@@ -10,7 +10,8 @@ import type {
   NamingResult,
 } from '@shared/types/index.js';
 import { useProjectStore } from './project.store.js';
-import { useWorkspaceStore } from './workspace.store.js';
+import { useSeriesStore } from './series.store.js';
+import { bookWritingStyle } from '@shared/manuscript-rules';
 import { useAgentStore } from './agent.store.js';
 import { showToast } from './toast.store.js';
 
@@ -65,7 +66,7 @@ export const useNamingStore = create<NamingState>((set, get) => ({
       activeCategory: category,
       hint: initialHint,
     });
-    // 打开时若候选为空则自动推演一次
+    // 打开时若候选为空则自动生成一次
     if (get().candidates.length === 0) {
       get().generateCandidates();
     }
@@ -90,13 +91,8 @@ export const useNamingStore = create<NamingState>((set, get) => ({
   generateCandidates: async () => {
     const { activeCategory, hint, surname, gender, tier, element } = get();
     const currentProject = useProjectStore.getState().currentProject;
-    const currentWorkspace = useWorkspaceStore.getState().getActiveWorkspace();
     const { activeProvider, activeModelId } = useAgentStore.getState();
-
-    const workspaceGenre =
-      typeof currentWorkspace?.settings === 'string'
-        ? (JSON.parse(currentWorkspace.settings || '{}')?.writingStyle?.tone as string | undefined)
-        : currentWorkspace?.settings?.writingStyle?.tone;
+    const bookGenre = bookWritingStyle(currentProject, useSeriesStore.getState().series).tone;
 
     set({ isLoading: true });
 
@@ -105,9 +101,9 @@ export const useNamingStore = create<NamingState>((set, get) => ({
         category: activeCategory,
         count: 6,
         projectId: currentProject?.id,
-        workspaceId: currentWorkspace?.id,
+        seriesId: currentProject?.seriesId ?? undefined,
         hint: hint.trim() || undefined,
-        genre: workspaceGenre || undefined,
+        genre: bookGenre || undefined,
         surname: surname.trim() || undefined,
         gender: gender !== 'all' ? gender : undefined,
         tier: tier.trim() || undefined,
@@ -129,7 +125,7 @@ export const useNamingStore = create<NamingState>((set, get) => ({
       }
     } catch (err) {
       console.error('Failed to generate names:', err);
-      showToast('推演名称遇到异常，已转用本地规则保底', 'warning');
+      showToast('没有连上模型，先给出按本地规则生成的名字', 'warning');
     } finally {
       set({ isLoading: false });
     }
@@ -137,22 +133,17 @@ export const useNamingStore = create<NamingState>((set, get) => ({
 
   quickGenerateInPlace: async (options) => {
     const currentProject = useProjectStore.getState().currentProject;
-    const currentWorkspace = useWorkspaceStore.getState().getActiveWorkspace();
     const { activeProvider, activeModelId } = useAgentStore.getState();
-
-    const workspaceGenre =
-      typeof currentWorkspace?.settings === 'string'
-        ? (JSON.parse(currentWorkspace.settings || '{}')?.writingStyle?.tone as string | undefined)
-        : currentWorkspace?.settings?.writingStyle?.tone;
+    const bookGenre = bookWritingStyle(currentProject, useSeriesStore.getState().series).tone;
 
     try {
       const payload: NamingRequestPayload = {
         category: options.category,
         count: options.count || 5,
         projectId: currentProject?.id,
-        workspaceId: currentWorkspace?.id,
+        seriesId: currentProject?.seriesId ?? undefined,
         hint: options.hint,
-        genre: options.genre || workspaceGenre,
+        genre: options.genre || bookGenre,
         gender: options.gender,
         surname: options.surname,
         tier: options.tier,

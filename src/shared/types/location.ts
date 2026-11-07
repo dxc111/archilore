@@ -2,6 +2,8 @@
 // Archilore — 共享类型：场景与地理空间设定
 // ============================================================================
 
+import type { LoreScope } from './project.js';
+
 export type LocationType =
   | 'landmark'  // 地标 / 城邦 / 宗门据点
   | 'interior'  // 室内 / 密室 / 殿堂
@@ -13,12 +15,10 @@ export type LocationType =
  */
 export interface Location {
   id: string;
-  /** 所属作品 ID (若为宇宙全局地点则可为可选或空) */
+  /** 创建它的书 */
   projectId?: string;
-  /** 所属 IP 宇宙 ID */
-  workspaceId: string;
-  /** 作用域范围: universe (宇宙全局共享) | project (单部作品专属) */
-  scope: 'universe' | 'project';
+  /** 仅本书，或系列里的书都能用 */
+  scope: LoreScope;
   /** 场景/地点名称 */
   name: string;
   /** 场景类型 */
@@ -34,7 +34,7 @@ export interface Location {
   visualAnchorPrompt: string;
   /** 归属势力或常驻人群标签 */
   factions: string[];
-  /** 场景特殊法则或禁忌红线（如“禁魔领域”、“入夜百鬼夜行”） */
+  /** 此地规则或禁忌（如“禁魔领域”、“入夜百鬼夜行”） */
   rules: string[];
   /** 首次登场章节节点 ID */
   firstAppearanceNodeId?: string;
@@ -62,6 +62,8 @@ export interface LocationProposalPayload {
  * 场景实体消歧结果
  */
 export interface LocationProposalResult {
+  usedFallback?: boolean;
+  fallbackReason?: string;
   proposal: LocationProposalPayload;
   existingMatch?: {
     id: string;

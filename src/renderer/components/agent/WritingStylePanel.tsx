@@ -1,5 +1,5 @@
 // ============================================================================
-// Archilore — 宇宙文风与叙事视角微调浮层 (WritingStylePopover.tsx)
+// Archilore — 文风与人称浮层 (WritingStylePanel)
 // 严格遵循 Steve Schoger & Adam Wathan《Refactoring UI》交互与视觉原则：
 // 1. 告别边框超载 (Avoid Border Overload)：剔除多重嵌套线框，用微色差与自然留白划分层级
 // 2. 渐进式呈现 (Progressive Disclosure)：核心流派与 POV 一键即时切换；深层禁忌词平滑折叠
@@ -22,9 +22,9 @@ import {
   Eye,
   ShieldCheck,
 } from 'lucide-react';
-import { useWorkspaceStore } from '../../stores/workspace.store';
+import { useSeriesStore } from '../../stores/series.store';
 import { useProjectStore } from '../../stores/project.store';
-import { bookPov } from '@shared/manuscript-rules';
+import { bookPov, bookWritingStyle } from '@shared/manuscript-rules';
 import { showToast } from '../../stores/toast.store';
 import { STYLE_PRESETS } from '@shared/style-presets';
 import type { WritingStyleProfile } from '@shared/types/index.js';
@@ -37,7 +37,7 @@ interface WritingStylePanelProps {
 }
 
 // 推荐的默认自洽白描文风档案
-export const DEFAULT_UNIVERSE_STYLE: WritingStyleProfile = {
+export const DEFAULT_BOOK_STYLE: WritingStyleProfile = {
   pov: 'third_limited',
   tone: '自洽白描，冷峻写实，剔除套话与AI腔',
   cadence: 'balanced',
@@ -67,7 +67,7 @@ const ALL_PRESETS: DisplayPreset[] = [
     name: '自洽白描 (推荐)',
     badge: '冷峻写实 · 沉浸自洽',
     description: '重事实细节与动作白描，彻底消除 AI 味与机械套话，适合严肃文学与深度长篇。',
-    profile: { ...DEFAULT_UNIVERSE_STYLE },
+    profile: { ...DEFAULT_BOOK_STYLE },
   },
   ...STYLE_PRESETS.map((p) => ({
     id: p.id,
@@ -86,47 +86,35 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
 }) => {
   const containerRef = useDialog(isOpen, onClose, anchorRef);
   const panelStyle = useAnchoredPopup(isOpen, anchorRef, containerRef, { width: 295 });
-  const { workspaces, activeWorkspaceId, updateWorkspace } = useWorkspaceStore();
+  const { series, updateSeries } = useSeriesStore();
   const { currentProject, updateProject } = useProjectStore();
 
-  const activeWorkspace = useMemo(
-    () => workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0],
-    [workspaces, activeWorkspaceId]
+  // 单本书的文风存在书上；属于系列时改的是系列文风，人称始终存在书上。
+  const owningSeries = useMemo(
+    () => (currentProject?.seriesId ? series.find((item) => item.id === currentProject.seriesId) : undefined),
+    [series, currentProject?.seriesId]
   );
 
-  const [currentStyle, setCurrentStyle] = useState<WritingStyleProfile>(DEFAULT_UNIVERSE_STYLE);
+  const [currentStyle, setCurrentStyle] = useState<WritingStyleProfile>(DEFAULT_BOOK_STYLE);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [newBannedCliché, setNewBannedCliché] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
-  // 加载当前宇宙的文风设定
+  // 加载这本书实际使用的文风
   useEffect(() => {
-    if (!activeWorkspace) return;
-    try {
-      const s =
-        typeof activeWorkspace.settings === 'string'
-          ? JSON.parse(activeWorkspace.settings || '{}')
-          : activeWorkspace.settings || {};
-      const wsStyle = s.writingStyle as WritingStyleProfile | undefined;
-      const projectPov = currentProject?.settings?.writingStyle?.pov;
-      if (wsStyle) {
-        setCurrentStyle({
-          pov: bookPov(projectPov, wsStyle.pov),
-          tone: wsStyle.tone || DEFAULT_UNIVERSE_STYLE.tone,
-          cadence: wsStyle.cadence || DEFAULT_UNIVERSE_STYLE.cadence,
-          deAiRigor: wsStyle.deAiRigor || DEFAULT_UNIVERSE_STYLE.deAiRigor,
-          bannedClichés: Array.isArray(wsStyle.bannedClichés)
-            ? wsStyle.bannedClichés
-            : [...DEFAULT_UNIVERSE_STYLE.bannedClichés],
-          customStylePrompt: wsStyle.customStylePrompt || '',
-        });
-      } else {
-        setCurrentStyle({ ...DEFAULT_UNIVERSE_STYLE, pov: bookPov(projectPov, undefined) });
-      }
-    } catch {
-      setCurrentStyle({ ...DEFAULT_UNIVERSE_STYLE });
-    }
-  }, [activeWorkspace?.id, activeWorkspace?.settings, currentProject?.id, currentProject?.settings, isOpen]);
+    if (!currentProject) return;
+    const style = bookWritingStyle(currentProject, series);
+    setCurrentStyle({
+      pov: bookPov(style.pov, undefined),
+      tone: style.tone || DEFAULT_BOOK_STYLE.tone,
+      cadence: style.cadence || DEFAULT_BOOK_STYLE.cadence,
+      deAiRigor: style.deAiRigor || DEFAULT_BOOK_STYLE.deAiRigor,
+      bannedClichés: Array.isArray(style.bannedClichés)
+        ? style.bannedClichés
+        : [...DEFAULT_BOOK_STYLE.bannedClichés],
+      customStylePrompt: style.customStylePrompt || '',
+    });
+  }, [owningSeries?.id, owningSeries?.settings, currentProject?.id, currentProject?.settings, series, isOpen]);
 
   // 点击外部及按下 Escape 键自闭
   useEffect(() => {
@@ -142,25 +130,28 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
     };
   }, [isOpen, onClose, anchorRef, containerRef]);
 
-  // 原子化更新并持久化到当前 IP 宇宙 (单次点击即刻生效)
+  // 单次点击即刻保存：属于系列时写系列文风，否则写这本书的文风
   const persistStyle = async (newStyle: WritingStyleProfile, toastMsg?: string) => {
-    if (!activeWorkspace) return;
+    if (!currentProject) return;
     setCurrentStyle(newStyle);
     try {
-      const currentSettings =
-        typeof activeWorkspace.settings === 'string'
-          ? JSON.parse(activeWorkspace.settings || '{}')
-          : activeWorkspace.settings || {};
-
-      const storedPov = currentSettings?.writingStyle?.pov || DEFAULT_UNIVERSE_STYLE.pov;
-      await updateWorkspace(activeWorkspace.id, {
-        settings: { ...currentSettings, writingStyle: { ...newStyle, pov: storedPov } },
-      });
+      if (owningSeries) {
+        const seriesSettings = owningSeries.settings || {};
+        const { pov: _bookPov, ...shared } = newStyle;
+        await updateSeries(owningSeries.id, {
+          settings: { ...seriesSettings, writingStyle: { ...seriesSettings.writingStyle, ...shared } },
+        });
+      } else {
+        const settings = currentProject.settings;
+        await updateProject(currentProject.id, {
+          settings: { ...settings, writingStyle: { ...(settings.writingStyle || {}), ...newStyle } },
+        });
+      }
       if (toastMsg) {
         showToast(toastMsg, 'info');
       }
-    } catch (err: any) {
-      showToast(`保存文风失败: ${err?.message || err}`, 'error');
+    } catch (err: unknown) {
+      showToast(`文风没有保存：${err instanceof Error ? err.message : String(err)}`, 'error');
     }
   };
 
@@ -187,10 +178,7 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
       showToast('先打开一本书，再改这本书的人称', 'info');
       return;
     }
-    const settings =
-      typeof currentProject.settings === 'string'
-        ? JSON.parse(currentProject.settings || '{}')
-        : currentProject.settings || {};
+    const settings = currentProject.settings;
     await updateProject(currentProject.id, {
       settings: {
         ...settings,
@@ -198,7 +186,12 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
       },
     });
     setCurrentStyle({ ...currentStyle, pov });
-    showToast(`这本书的人称已改为${povLabels[pov]}。同一系列的另一本不会跟着变。`, 'info');
+    showToast(
+      owningSeries
+        ? `这本书的人称已改为${povLabels[pov]}。同一系列的其他书不会跟着变。`
+        : `这本书的人称已改为${povLabels[pov]}。`,
+      'info'
+    );
   };
 
   // 3. 切换去 AI 味白描强度
@@ -278,17 +271,17 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
             <div className="flex items-center gap-1.5 truncate">
               <span
                 className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: activeWorkspace?.color || '#5671CB' }}
+                style={{ backgroundColor: owningSeries?.color || 'var(--accent)' }}
               />
               <span className="font-semibold text-zinc-800 dark:text-zinc-200 truncate text-[11px]">
-                {activeWorkspace?.name || '默认宇宙'} · 文风
+                {owningSeries ? `系列《${owningSeries.name}》· 文风` : '这本书的文风'}
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() =>
-                  persistStyle({ ...DEFAULT_UNIVERSE_STYLE }, '已恢复推荐自洽白描')
+                  persistStyle({ ...DEFAULT_BOOK_STYLE }, '已恢复推荐自洽白描')
                 }
                 className="text-[10px] text-zinc-400 hover:text-accent dark:hover:text-accent-ink flex items-center gap-0.5 cursor-pointer transition"
                 title="恢复推荐自洽白描"

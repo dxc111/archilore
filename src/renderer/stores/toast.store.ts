@@ -36,9 +36,3 @@ export const showToast = (
       return toast.info(message, options);
   }
 };
-
-// 保持对旧 useToastStore hook 的完全兼容
-export const useToastStore = () => ({
-  showToast,
-  dismissToast: (id: string | number) => toast.dismiss(id),
-});

@@ -1,6 +1,6 @@
 /**
  * Tauri adapter for window.api.
- * Author-path commands invoke Rust. Encrypted sync stays refused; it is outside the current acceptance.
+ * Every author-path command invokes a named Rust command.
  */
 import { getVersion } from '@tauri-apps/api/app';
 import { TAURI_COMMANDS, DESKTOP_EVENTS } from '@shared/constants';
@@ -17,12 +17,8 @@ import type {
   CowriteTurnResult,
   OutlineNode,
   Project,
-  Workspace,
+  Series,
 } from '@shared/types/index.js';
-
-function notReady(feature: string): never {
-  throw new Error(`${feature} 尚未迁到 Rust 服务（见 docs/MIGRATION.md）`);
-}
 
 const streamListeners = new Set<(event: CowriteStreamEvent) => void>();
 let streamUnlisten: Promise<UnlistenFn> | null = null;
@@ -43,29 +39,30 @@ export function isTauriRuntime(): boolean {
 }
 
 export function createTauriApi(): WindowApi {
-  let legacySession: string | null = null;
-  let legacyGenerating = false;
-  let legacyCancelled = false;
   const exportListeners = new Set<(progress: unknown) => void>();
   const api: WindowApi = {
-    workspace: {
-      list: () => invoke<Workspace[]>(TAURI_COMMANDS.WORKSPACE_LIST),
-      create: (data: Partial<Workspace>) => invoke<Workspace>(TAURI_COMMANDS.WORKSPACE_CREATE, { data }),
-      update: (data: Partial<Workspace> & { id: string }) =>
-        invoke<Workspace>(TAURI_COMMANDS.WORKSPACE_UPDATE, { data }),
-      delete: (id: string) => invoke<{ success: boolean }>(TAURI_COMMANDS.WORKSPACE_DELETE, { id }),
-      getVaultPath: (workspaceId: string) => invoke<string>(TAURI_COMMANDS.VAULT_GET, { workspaceId }),
-      setVaultPath: (workspaceId: string, customPath?: string) =>
-        invoke<string>(TAURI_COMMANDS.VAULT_SET, { workspaceId, path: customPath }),
-      revealVault: (workspaceId: string) => invoke<string>(TAURI_COMMANDS.VAULT_REVEAL, { workspaceId }),
-      syncVault: (workspaceId: string) =>
-        invoke<{ success: boolean; path: string; filesCount: number }>(TAURI_COMMANDS.VAULT_SYNC, { workspaceId }),
+    series: {
+      list: () => invoke<Series[]>(TAURI_COMMANDS.SERIES_LIST),
+      create: (data: Partial<Series>, projectIds?: string[]) =>
+        invoke<Series>(TAURI_COMMANDS.SERIES_CREATE, { data, projectIds }),
+      update: (data: Partial<Series> & { id: string }) =>
+        invoke<Series>(TAURI_COMMANDS.SERIES_UPDATE, { data }),
+      delete: (id: string) => invoke<{ success: boolean }>(TAURI_COMMANDS.SERIES_DELETE, { id }),
+    },
+    vault: {
+      getPath: () => invoke<string>(TAURI_COMMANDS.VAULT_GET),
+      setPath: (customPath?: string) =>
+        invoke<string | null>(TAURI_COMMANDS.VAULT_SET, { path: customPath }),
+      reveal: () => invoke<string>(TAURI_COMMANDS.VAULT_REVEAL),
+      sync: () =>
+        invoke<{ success: boolean; path: string; filesCount: number }>(TAURI_COMMANDS.VAULT_SYNC),
     },
     project: {
-      create: (data: Partial<Project> & { workspaceId?: string }) =>
-        invoke<Project>(TAURI_COMMANDS.PROJECT_CREATE, { data }),
+      create: (data: Partial<Project>) => invoke<Project>(TAURI_COMMANDS.PROJECT_CREATE, { data }),
       open: (id: string) => invoke<(Project & { axioms: Axiom[] }) | null>(TAURI_COMMANDS.PROJECT_OPEN, { id }),
-      list: (workspaceId?: string) => invoke<Project[]>(TAURI_COMMANDS.PROJECT_LIST, { workspaceId }),
+      list: () => invoke<Project[]>(TAURI_COMMANDS.PROJECT_LIST),
+      setSeries: (projectId: string, seriesId: string | null) =>
+        invoke<Project>(TAURI_COMMANDS.PROJECT_SET_SERIES, { projectId, seriesId }),
       save: (data: Partial<Project>) => invoke<Project>(TAURI_COMMANDS.PROJECT_SAVE, { data }),
       delete: (id: string) => invoke<{ success: boolean }>(TAURI_COMMANDS.PROJECT_DELETE, { id }),
       trash: (id: string) => invoke<{ success: boolean }>(TAURI_COMMANDS.PROJECT_TRASH, { id }),
@@ -165,23 +162,6 @@ export function createTauriApi(): WindowApi {
       rewrite: (data) => invoke(TAURI_COMMANDS.DEAI_REWRITE, { data }),
     },
     agent: {
-      generate: async (data) => {
-        if (legacyGenerating) throw new Error('仍在生成，请先暂停');
-        legacyGenerating = true;
-        legacyCancelled = false;
-        try {
-          await ensureStreamBus();
-          const session = await api.chat.createSession({ projectId: data.projectId, nodeId: data.activeNodeId, title: data.prompt.slice(0, 16) });
-          legacySession = session.id;
-          if (legacyCancelled) throw new DOMException('已取消', 'AbortError');
-          const result = await api.chat.sendMessage({ ...data, sessionId: session.id });
-          if (result.status === 'error') throw new Error(result.turn.error || '生成失败');
-          return result.fullOutput;
-        } finally {
-          legacySession = null;
-          legacyGenerating = false;
-        }
-      },
       audit: (data: { projectId: string; text: string; provider?: string; modelId?: string }) =>
         invoke(TAURI_COMMANDS.AGENT_AUDIT, data),
       wizard: (payload: unknown) => invoke(TAURI_COMMANDS.AGENT_WIZARD, { payload }),
@@ -192,13 +172,6 @@ export function createTauriApi(): WindowApi {
       generateAxiom: (data: unknown) => invoke(TAURI_COMMANDS.AGENT_AXIOM, { data }),
       extractEntities: (data: unknown) => invoke(TAURI_COMMANDS.AGENT_EXTRACT, { data }),
       generateNames: (payload: unknown) => invoke(TAURI_COMMANDS.AGENT_NAMES, { payload }),
-      cancel: async () => {
-        legacyCancelled = true;
-        if (legacySession) await api.chat.abortMessage(legacySession);
-      },
-      onStream: (callback: (chunk: string) => void) => api.chat.onStream((event) => {
-        if (event.sessionId === legacySession && event.type === 'text') callback(event.delta);
-      }),
     },
     chat: {
       listSessions: (projectId: string, nodeId?: string | null) =>
@@ -260,12 +233,10 @@ export function createTauriApi(): WindowApi {
       acceptCharacterProposal: (data: {
         projectId: string;
         proposal: unknown;
-        workspaceId?: string;
       }) => invoke(TAURI_COMMANDS.CHAT_ACCEPT_CHARACTER, data),
       acceptLocationProposal: (data: {
         projectId: string;
         proposal: unknown;
-        workspaceId?: string;
       }) => invoke(TAURI_COMMANDS.CHAT_ACCEPT_LOCATION, data),
       acceptForeshadowing: (data: { projectId: string; proposal: unknown }) =>
         invoke(TAURI_COMMANDS.CHAT_ACCEPT_FORESHADOWING, data),
@@ -304,11 +275,6 @@ export function createTauriApi(): WindowApi {
         modelId?: string;
         baseUrl?: string;
       }) => invoke(TAURI_COMMANDS.BYOK_TEST_CONNECTION, { params }),
-    },
-    sync: {
-      configure: () => notReady('加密同步'),
-      start: () => notReady('加密同步'),
-      status: async () => ({ status: 'idle' as const }),
     },
     export: {
       reveal: (path) => invoke<void>(TAURI_COMMANDS.EXPORT_REVEAL, { path }),

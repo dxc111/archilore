@@ -33,6 +33,7 @@ import {
   Theater,
   Puzzle,
   ChevronDown,
+  ChevronRight,
   Cpu,
   BrainCircuit,
   Sliders,
@@ -55,9 +56,9 @@ import { useAgentStore, type AgentChatMessage } from '../../stores/agent.store';
 import { useProjectStore } from '../../stores/project.store';
 import { ChapterReviewList } from './ChapterReviewList';
 import { OutlineDraftList } from './OutlineDraftList';
-import { MANUSCRIPT_LEAVES_NOTICE, bookPov, draftFailureNote, insertableDraft } from '@shared/manuscript-rules';
+import { MANUSCRIPT_LEAVES_NOTICE, bookPov, bookWritingStyle, insertableDraft } from '@shared/manuscript-rules';
 import { useLocationStore } from '../../stores/location.store';
-import { useWorkspaceStore } from '../../stores/workspace.store';
+import { useSeriesStore } from '../../stores/series.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { useEditorStore } from '../../stores/editor.store';
 import { useUIStore } from '../../stores/ui.store';
@@ -77,14 +78,13 @@ import { AgentActionMenu } from './AgentActionMenu';
 import { CharacterProposalCard } from './CharacterProposalCard';
 import { LocationProposalCard } from './LocationProposalCard';
 import { ForeshadowConfirm, OutlineDeletionConfirm } from './PendingConfirmCard';
-import type { LocationType, CharacterRole, Axiom, AxiomCategory, CowriteMessageMetadata } from '@shared/types/index.js';
+import type { Axiom, AxiomCategory, CowriteMessageMetadata, LoreScope } from '@shared/types/index.js';
 
-function draftPaused(metadata: CowriteMessageMetadata | undefined, content: string): boolean {
-  if (!metadata) return content.includes('创作者已暂停推演');
+function draftPaused(metadata: CowriteMessageMetadata | undefined): boolean {
+  if (!metadata) return false;
   if (metadata.isPaused === true) return true;
   const turn = metadata.turn;
-  if (turn && typeof turn === 'object' && (turn as { status?: string }).status === 'paused') return true;
-  return content.includes('创作者已暂停推演');
+  return Boolean(turn && typeof turn === 'object' && (turn as { status?: string }).status === 'paused');
 }
 
 function turnError(message: AgentChatMessage): string {
@@ -130,7 +130,7 @@ const OUTLINE_INSPIRATION_CHIPS = [
   { label: '批量增加章节', icon: Plus, prompt: '请拟后续 3 章的标题和冲突。这只是待确认的草案，不要直接改大纲。' },
   { label: '创建新分卷', icon: Layers, prompt: '请拟下一个分卷的标题和开篇。这只是待确认的草案，不要直接改大纲。' },
   { label: '梳理主线节奏', icon: BrainCircuit, prompt: '请全面梳理当前大纲的主线冲突与节奏发展，分析高潮曲线与伏笔回收的合理性。' },
-  { label: '世界观合规检查', icon: ShieldCheck, prompt: '审查当前作品大纲设计是否与世界观法则或主要人物性格底线存在矛盾或吃书风险。' },
+  { label: '设定核对', icon: ShieldCheck, prompt: '核对当前大纲是否和已有规则或主要人物的设定矛盾。' },
 ];
 
 const TABS = [
@@ -167,7 +167,7 @@ export const AgentPanel: React.FC = () => {
     openCreateLocationModal,
     openEditLocationModal,
   } = useLocationStore();
-  const { workspaces, activeWorkspaceId } = useWorkspaceStore();
+  const series = useSeriesStore((state) => state.series);
   const { activeNode, updateNode } = useOutlineStore();
   const { insertTextToEditor } = useEditorStore();
   const {
@@ -197,11 +197,9 @@ export const AgentPanel: React.FC = () => {
     setAgentActiveTab: setActiveTab,
   } = useUIStore();
 
-  const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0];
-  const activeWritingStyle =
-    (typeof activeWorkspace?.settings === 'string'
-      ? JSON.parse(activeWorkspace.settings || '{}')?.writingStyle
-      : activeWorkspace?.settings?.writingStyle) || currentProject?.settings?.writingStyle;
+  const activeWritingStyle = bookWritingStyle(currentProject, series);
+  // 只有属于系列的书才有“共享”这回事；单本书不显示任何共享选项。
+  const inSeries = Boolean(currentProject?.seriesId);
 
   const currentSession = sessions.find((s) => s.id === currentSessionId);
 
@@ -319,7 +317,7 @@ export const AgentPanel: React.FC = () => {
   const [newAxiomTitle, setNewAxiomTitle] = useState('');
   const [newAxiomContent, setNewAxiomContent] = useState('');
   const [newAxiomCategory, setNewAxiomCategory] = useState<AxiomCategory>('power');
-  const [newAxiomScope, setNewAxiomScope] = useState<'project' | 'universe'>('project');
+  const [newAxiomScope, setNewAxiomScope] = useState<LoreScope>('project');
   const [isAddingAxiom, setIsAddingAxiom] = useState(false);
   const [editingAxiomId, setEditingAxiomId] = useState<string | null>(null);
   const [deletingAxiomId, setDeletingAxiomId] = useState<string | null>(null);
@@ -328,26 +326,18 @@ export const AgentPanel: React.FC = () => {
   const [isAxiomPromptOpen, setIsAxiomPromptOpen] = useState(false);
   const [axiomPromptSeed, setAxiomPromptSeed] = useState('');
   const [axiomPromptCategory, setAxiomPromptCategory] = useState<AxiomCategory>('power');
-  const [axiomPromptScope, setAxiomPromptScope] = useState<'project' | 'universe'>('project');
+  const [axiomPromptScope, setAxiomPromptScope] = useState<LoreScope>('project');
   const [isGeneratingAxiom, setIsGeneratingAxiom] = useState(false);
 
   // 角色检索与 AI 构想状态
   const [characterSearchQuery, setCharacterSearchQuery] = useState('');
   const [selectedRoleFilter, setSelectedRoleFilter] = useState<string>('all');
   const [deletingCharacterId, setDeletingCharacterId] = useState<string | null>(null);
-  const [isCharPromptOpen, setIsCharPromptOpen] = useState(false);
-  const [charPromptSeed, setCharPromptSeed] = useState('');
-  const [charPromptRole, setCharPromptRole] = useState<CharacterRole>('supporting');
-  const [isGeneratingChar, setIsGeneratingChar] = useState(false);
 
   // 场景检索与 AI 构想状态
   const [locationSearchQuery, setLocationSearchQuery] = useState('');
   const [selectedLocationType, setSelectedLocationType] = useState<string>('all');
   const [deletingLocationId, setDeletingLocationId] = useState<string | null>(null);
-  const [isLocPromptOpen, setIsLocPromptOpen] = useState(false);
-  const [locPromptSeed, setLocPromptSeed] = useState('');
-  const [locPromptType, setLocPromptType] = useState<LocationType>('landmark');
-  const [isGeneratingLoc, setIsGeneratingLoc] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -390,12 +380,12 @@ export const AgentPanel: React.FC = () => {
         category: newAxiomCategory,
         scope: newAxiomScope,
       });
-      showToast(`世界观法则【${newAxiomTitle.trim()}】已更新`, 'success');
+      showToast(`规则「${newAxiomTitle.trim()}」已更新`, 'success');
       setEditingAxiomId(null);
     } else {
       await createAxiom(newAxiomTitle.trim(), newAxiomContent.trim(), newAxiomCategory, newAxiomScope);
       showToast(
-        `世界观法则【${newAxiomTitle.trim()}】已建立（${newAxiomScope === 'universe' ? '宇宙共享' : '本作专属'}）`,
+        `规则「${newAxiomTitle.trim()}」已建立${newAxiomScope === 'series' ? '，系列里的书都能用' : ''}`,
         'success'
       );
     }
@@ -409,7 +399,7 @@ export const AgentPanel: React.FC = () => {
     title: string;
     content: string;
     category: AxiomCategory;
-    scope?: 'universe' | 'project';
+    scope?: LoreScope;
   }) => {
     setEditingAxiomId(ax.id);
     setNewAxiomTitle(ax.title);
@@ -424,10 +414,10 @@ export const AgentPanel: React.FC = () => {
     try {
       await deleteAxiom(axiomId);
       setDeletingAxiomId(null);
-      showToast('设定法则已成功删除', 'success');
+      showToast('规则已删除', 'success');
     } catch (err) {
       console.error('Delete axiom failed:', err);
-      showToast('删除设定法则失败', 'error');
+      showToast('没有删掉这条规则，请重试', 'error');
     }
   };
 
@@ -435,10 +425,10 @@ export const AgentPanel: React.FC = () => {
     if (!currentProject) return;
     setIsGeneratingAxiom(true);
     try {
-      showToast('AI 正在基于世界体系与逻辑因果构思法则设定...', 'info');
+      showToast('正在起草规则…', 'info');
       const seedText = axiomPromptSeed.trim()
         ? `【设定构思】${axiomPromptSeed.trim()}`
-        : '请基于当前作品世界观与体系，推演一条逻辑严密且具代价反噬的核心法则。';
+        : '请根据这本书已有的设定，起草一条说明机制、限制和代价的规则。';
 
       const result = await window.api.agent.generateAxiom({
         projectId: currentProject.id,
@@ -457,9 +447,9 @@ export const AgentPanel: React.FC = () => {
       setNewAxiomTitle(proposal.title);
       setNewAxiomContent(proposal.content);
       setNewAxiomCategory(proposal.category);
-      setNewAxiomScope(proposal.scope || 'project');
+      setNewAxiomScope(inSeries && proposal.scope === 'series' ? 'series' : 'project');
       setIsAddingAxiom(true);
-      showToast(`已生成【${proposal.title}】法则草案，请核对定稿`, 'success');
+      showToast(`已起草「${proposal.title}」，核对后再保存`, 'success');
     } catch (err) {
       console.error('Generate axiom failed:', err);
       showToast('AI 构想设定失败', 'error');
@@ -505,63 +495,6 @@ export const AgentPanel: React.FC = () => {
     }
   };
 
-  const handleAiGenerateCharacter = async () => {
-    if (!currentProject) return;
-    setIsGeneratingChar(true);
-    try {
-      showToast('AI 正在基于世界法则与剧情构思人物人设...', 'info');
-      const seedText = charPromptSeed.trim()
-        ? `【人物定位】${charPromptRole}。\n【创作灵感】${charPromptSeed.trim()}`
-        : `【人物定位】${charPromptRole}。请基于当前世界观设定与剧情发展自由构思。`;
-
-      const result = await window.api.agent.generateCharacter({
-        projectId: currentProject.id,
-        prompt: seedText,
-        provider: activeProvider,
-        modelId: activeModelId,
-      });
-
-      const proposal = result.proposal;
-      setIsCharPromptOpen(false);
-      setCharPromptSeed('');
-      openCreateCharacterModal(proposal);
-      showToast(`已生成【${proposal.name}】人设草案，请在档案工坊中核对定稿`, 'success');
-    } catch (err) {
-      console.error('Generate character failed:', err);
-      showToast('AI 构想人物失败', 'error');
-    } finally {
-      setIsGeneratingChar(false);
-    }
-  };
-
-  const handleAiGenerateLocation = async () => {
-    if (!currentProject) return;
-    setIsGeneratingLoc(true);
-    try {
-      showToast('AI 正在构想场景空间与感官氛围细节...', 'info');
-      const seedText = locPromptSeed.trim()
-        ? `【场景类别】${locPromptType}。\n【创作构想】${locPromptSeed.trim()}`
-        : `【场景类别】${locPromptType}。请基于当前世界观地理与剧情发展自由构思。`;
-
-      const result = await window.api.agent.generateLocation({
-        projectId: currentProject.id,
-        prompt: seedText,
-        provider: activeProvider,
-        modelId: activeModelId,
-      });
-
-      const proposal = result.proposal;
-      setIsLocPromptOpen(false);
-      setLocPromptSeed('');
-      openCreateLocationModal(proposal);
-      showToast(`已生成【${proposal.name}】场景草案，请在工坊中核对定稿`, 'success');
-    } catch (err) {
-      console.error('Generate location failed:', err);
-      showToast('AI 构想场景失败', 'error');
-    } finally {
-      setIsGeneratingLoc(false);
-    }
-  };
 
   const handleSetLocationToChapter = async (locName: string) => {
     if (!currentProject || !activeNode) return;
@@ -967,7 +900,7 @@ export const AgentPanel: React.FC = () => {
               )}
             </div>
 
-            {/* 右侧：宇宙文风与叙事视角胶囊 */}
+            {/* 右侧：文风与人称胶囊 */}
             <div className="relative min-w-0 flex-1">
               <button
                 type="button"
@@ -980,7 +913,7 @@ export const AgentPanel: React.FC = () => {
                   setIsModelMenuOpen(false);
                 }}
                 className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 hover:text-accent dark:hover:text-accent-ink transition min-w-0 max-w-full cursor-pointer"
-                title="调整这个系列的文风和人称"
+                title={inSeries ? '调整系列文风和这本书的人称' : '调整这本书的文风和人称'}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" />
                 <span className="truncate">{activeStylePresetTitle} · {povShortLabel}</span>
@@ -991,7 +924,7 @@ export const AgentPanel: React.FC = () => {
                 />
               </button>
 
-              {/* 宇宙文风悬浮卡片 (Refactoring UI 悬浮无阻断设计，点击外部自闭) */}
+              {/* 文风浮层，点击外部关闭 */}
               <WritingStylePanel
                 isOpen={isWritingStylePanelOpen}
                 anchorRef={styleTriggerRef}
@@ -1013,7 +946,7 @@ export const AgentPanel: React.FC = () => {
                 </p>
                 <div className="flex items-center gap-1.5 pt-1">
                   <button
-                    onClick={() => useProjectStore.getState().setIsNewProjectModalOpen(true)}
+                    onClick={() => useProjectStore.getState().startNewProject()}
                     className="px-3 py-1 rounded-md text-[10px] font-medium flex items-center gap-1 cursor-pointer text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800"
                   >
                     <Sparkles className="w-3 h-3" />
@@ -1022,6 +955,14 @@ export const AgentPanel: React.FC = () => {
                 </div>
               </div>
             )}
+
+            {currentProject && !isGenerating && !messages.some((message) => message.role === 'user') && <div className="companion-start">
+              <Sparkles size={22} className="text-accent-ink" />
+              <h3>这一段，我们一起写</h3>
+              <p>说说接下来发生什么，AI 会先给你一版草稿。</p>
+              {['帮我构思这一章的开场', '根据当前情节续写下一段', '检查这一章与已有设定是否矛盾'].map((prompt) => <button type="button" key={prompt}
+                onClick={() => { setInputText(prompt); inputRef.current?.focus(); }}>{prompt}<ChevronRight size={14} /></button>)}
+            </div>}
 
             {messages.map((m) => (
               <div
@@ -1045,7 +986,7 @@ export const AgentPanel: React.FC = () => {
                       <span>正在写…</span>
                     </div>
                   ) : (
-                    !turnError(m) && <span className="text-zinc-500">{draftPaused(m.metadata, m.content) ? '已暂停，尚未生成正文' : '本轮没有正文'}</span>
+                    !turnError(m) && <span className="text-zinc-500">{draftPaused(m.metadata) ? '已暂停，尚未生成正文' : '本轮没有正文'}</span>
                   )}
                 </div>
                 {turnError(m) && (
@@ -1105,7 +1046,7 @@ export const AgentPanel: React.FC = () => {
 
                 {m.role === 'assistant' && <OutlineDraftList text={m.content} />}
 
-                {m.role === 'assistant' && m.id !== 'init' && !isGenerating && draftPaused(m.metadata, m.content) && (
+                {m.role === 'assistant' && m.id !== 'init' && !isGenerating && draftPaused(m.metadata) && (
                   <div className="mt-2 flex w-full items-center justify-between gap-2 text-[11px]">
                     <span className="inline-flex items-center gap-1 whitespace-nowrap text-zinc-500">
                       <Pause className="h-3 w-3 shrink-0" />已暂停
@@ -1136,8 +1077,7 @@ export const AgentPanel: React.FC = () => {
                           </button>
                         );
                       }
-                      const failure = draftFailureNote(m.content);
-                      return failure ? <span className="min-w-0 flex-1">{failure}</span> : null;
+                      return null;
                     })()}
                     <AgentActionMenu
                       label="草稿更多操作"
@@ -1230,7 +1170,7 @@ export const AgentPanel: React.FC = () => {
               <ScrollText className="w-10 h-10 text-zinc-400 mx-auto opacity-70" />
               <p className="font-semibold text-zinc-700 dark:text-zinc-300 text-xs">未打开具体作品</p>
               <p className="text-[11px] text-zinc-500 leading-relaxed">
-                世界观设定用于保障故事世界、力量法则与逻辑严谨一致。请先在左侧选择或新建作品。
+                规则记下这本书里不能写反的设定。先打开或新建一本书。
               </p>
               <button
                 onClick={() => useProjectStore.getState().createBlankProject('未命名小说', 'novel')}
@@ -1332,7 +1272,7 @@ export const AgentPanel: React.FC = () => {
                     </div>
                     <input
                       type="text"
-                      placeholder="输入设定构思灵感（如：修真渡劫雷罚机制），或留空自由推演..."
+                      placeholder="写下规则的想法（如：渡劫时的雷罚机制），也可以留空让 AI 起草"
                       value={axiomPromptSeed}
                       onChange={(e) => setAxiomPromptSeed(e.target.value)}
                       className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs outline-none focus:ring-1 focus:ring-accent"
@@ -1349,14 +1289,17 @@ export const AgentPanel: React.FC = () => {
                         <option value="society">社会阶层</option>
                         <option value="constraint">行为红线</option>
                       </select>
-                      <select
-                        value={axiomPromptScope}
-                        onChange={(e) => setAxiomPromptScope(e.target.value === 'universe' ? 'universe' : 'project')}
-                        className="w-full px-2 py-1 text-xs border border-zinc-200 dark:border-zinc-700 rounded-md bg-white dark:bg-zinc-900 font-medium text-zinc-800 dark:text-zinc-200"
-                      >
-                        <option value="project">📖 本书专属</option>
-                        <option value="universe">🌌 宇宙共享</option>
-                      </select>
+                      {inSeries && (
+                        <select
+                          value={axiomPromptScope}
+                          aria-label="共享范围"
+                          onChange={(e) => setAxiomPromptScope(e.target.value === 'series' ? 'series' : 'project')}
+                          className="w-full px-2 py-1 text-xs border border-zinc-200 dark:border-zinc-700 rounded-md bg-white dark:bg-zinc-900 font-medium text-zinc-800 dark:text-zinc-200"
+                        >
+                          <option value="project">仅本书</option>
+                          <option value="series">系列里的书都能用</option>
+                        </select>
+                      )}
                     </div>
                     <div className="flex justify-end items-center gap-1.5 pt-1 border-t border-zinc-200/60 dark:border-zinc-700/60">
                       <button
@@ -1415,7 +1358,7 @@ export const AgentPanel: React.FC = () => {
                     />
                     <textarea
                       rows={3}
-                      placeholder="具体不可违背的法则、设定细节、边界限制与触碰反噬代价..."
+                      placeholder="这条规则说什么：机制、限制、触发条件和代价"
                       value={newAxiomContent}
                       onChange={(e) => setNewAxiomContent(e.target.value)}
                       className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs resize-none outline-none focus:ring-1 focus:ring-accent"
@@ -1432,14 +1375,17 @@ export const AgentPanel: React.FC = () => {
                         <option value="society">社会阶层</option>
                         <option value="constraint">行为红线</option>
                       </select>
-                      <select
-                        value={newAxiomScope}
-                        onChange={(e) => setNewAxiomScope(e.target.value === 'universe' ? 'universe' : 'project')}
-                        className="w-full px-2 py-1 text-xs border border-zinc-200 dark:border-zinc-700 rounded-md bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 font-medium"
-                      >
-                        <option value="project">📖 本书专属</option>
-                        <option value="universe">🌌 宇宙共享</option>
-                      </select>
+                      {inSeries && (
+                        <select
+                          value={newAxiomScope}
+                          aria-label="共享范围"
+                          onChange={(e) => setNewAxiomScope(e.target.value === 'series' ? 'series' : 'project')}
+                          className="w-full px-2 py-1 text-xs border border-zinc-200 dark:border-zinc-700 rounded-md bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 font-medium"
+                        >
+                          <option value="project">仅本书</option>
+                          <option value="series">系列里的书都能用</option>
+                        </select>
+                      )}
                     </div>
                     <div className="flex justify-between items-center pt-1.5 border-t border-zinc-200/60 dark:border-zinc-700/60 gap-2">
                       <button
@@ -1447,7 +1393,7 @@ export const AgentPanel: React.FC = () => {
                         onClick={handleAiPolishAxiom}
                         disabled={isGeneratingAxiom}
                         className="text-accent dark:text-accent-ink hover:bg-accent/10 px-2 py-1 rounded text-xs flex items-center gap-1 font-medium cursor-pointer transition shrink-0 whitespace-nowrap disabled:opacity-50"
-                        title="基于已有名称或草案，由 AI 智能扩写充实法则机制与红线代价"
+                        title="根据标题或草稿，让 AI 补全机制、限制和代价"
                       >
                         {isGeneratingAxiom ? (
                           <Loader2 className="w-3 h-3 animate-spin shrink-0" />
@@ -1502,13 +1448,9 @@ export const AgentPanel: React.FC = () => {
                             <span className="font-bold text-zinc-800 dark:text-zinc-200 truncate">
                               {idx + 1}. {ax.title}
                             </span>
-                            {ax.scope === 'universe' ? (
-                              <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 font-semibold border border-purple-200 dark:border-purple-800 shrink-0">
-                                🌌 宇宙共享
-                              </span>
-                            ) : (
-                              <span className="text-[9px] px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-zinc-700 text-zinc-500 font-medium shrink-0">
-                                📖 本作专属
+                            {inSeries && ax.scope === 'series' && (
+                              <span className="text-[9px] px-1.5 py-0.2 rounded bg-accent/10 text-accent-ink font-medium shrink-0">
+                                系列共享
                               </span>
                             )}
                           </div>
@@ -1528,18 +1470,20 @@ export const AgentPanel: React.FC = () => {
                               <Edit3 className="w-2.5 h-2.5 shrink-0" />
                               <span>编辑</span>
                             </button>
-                            <button
-                              onClick={() => toggleAxiomScope(ax.id)}
-                              className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition cursor-pointer shrink-0 whitespace-nowrap"
-                              title={ax.scope === 'universe' ? '只在这本书里使用' : '这个系列里的书都能用'}
-                            >
-                              {ax.scope === 'universe' ? '仅本作使用' : '系列共享'}
-                            </button>
+                            {inSeries && (
+                              <button
+                                onClick={() => toggleAxiomScope(ax.id)}
+                                className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition cursor-pointer shrink-0 whitespace-nowrap"
+                                title={ax.scope === 'series' ? '系列里的其他书将看不到它' : '系列里的其他书也能用它'}
+                              >
+                                {ax.scope === 'series' ? '改为仅本书' : '与系列共享'}
+                              </button>
+                            )}
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             <button
                               onClick={() =>
-                                insertTextToEditor(`\n【设定法则：${ax.title}】${ax.content}\n`)
+                                insertTextToEditor(`\n【规则：${ax.title}】${ax.content}\n`)
                               }
                               className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 font-medium flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
                               title="在当前光标处引用该设定"
@@ -1567,7 +1511,7 @@ export const AgentPanel: React.FC = () => {
                               <button
                                 onClick={() => setDeletingAxiomId(ax.id)}
                                 className="text-zinc-400 hover:text-rose-500 p-0.5 transition cursor-pointer shrink-0"
-                                title="删除该设定法则"
+                                title="删除这条规则"
                               >
                                 <Trash2 className="w-3 h-3 shrink-0" />
                               </button>
@@ -1608,16 +1552,15 @@ export const AgentPanel: React.FC = () => {
                 </span>
                 <button
                   onClick={(event) => { event.currentTarget.focus(); openCreateCharacterModal(); }}
-                  className="text-zinc-800 dark:text-zinc-200 font-semibold hover:text-accent text-xs flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                  className="btn-primary h-8 px-3 text-xs flex items-center gap-1.5 shrink-0 whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5 shrink-0" />
-                  <span>新增人物</span>
+                  <span>构思人物</span>
                 </button>
               </div>
 
               <div className="flex justify-end">
                 <AgentActionMenu label="人物工具" items={[
-                  { label: 'AI 构思人物', icon: Sparkles, active: isCharPromptOpen, onSelect: () => setIsCharPromptOpen(!isCharPromptOpen) },
                   { label: '从正文提取', icon: Search, onSelect: () => setIsEntityExtractorOpen(true) },
                   { label: '帮忙起名', icon: Sparkles, onSelect: () => useNamingStore.getState().openNamingForge('character') },
                 ]}>更多工具</AgentActionMenu>
@@ -1658,70 +1601,6 @@ export const AgentPanel: React.FC = () => {
                 </div>
               </div>}
 
-              {/* AI 智能构想展开面板 */}
-              <AnimatePresence>
-                {isCharPromptOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="p-3 bg-zinc-50 dark:bg-zinc-800/80 rounded-xl border border-zinc-200/90 dark:border-zinc-700/80 space-y-2 overflow-hidden shadow-2xs"
-                  >
-                    <div className="flex items-center justify-between text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                      <span className="flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-accent" />
-                        <span>AI 智能构想新人物</span>
-                      </span>
-                      <button
-                        onClick={() => setIsCharPromptOpen(false)}
-                        className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 text-[10px] cursor-pointer"
-                      >
-                        收起
-                      </button>
-                    </div>
-                    <input
-                      type="text"
-                      placeholder="输入人设灵感或留空由 AI 基于当前世界观与剧情自由发散..."
-                      value={charPromptSeed}
-                      onChange={(e) => setCharPromptSeed(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs outline-none focus:ring-1 focus:ring-accent"
-                    />
-                    <div className="flex justify-between items-center gap-2 pt-1 border-t border-zinc-200/60 dark:border-zinc-700/60">
-                      <select
-                        value={charPromptRole}
-                        onChange={(e) => setCharPromptRole(e.target.value as CharacterRole)}
-                        className="px-2 py-1 text-xs border border-zinc-200 dark:border-zinc-700 rounded-md bg-white dark:bg-zinc-900 font-medium shrink-0"
-                      >
-                        <option value="protagonist">主角</option>
-                        <option value="antagonist">反派</option>
-                        <option value="supporting">配角</option>
-                        <option value="minor">龙套</option>
-                      </select>
-                      <div className="flex gap-1.5 shrink-0">
-                        <button
-                          onClick={() => setIsCharPromptOpen(false)}
-                          className="px-2.5 py-1 text-xs text-zinc-500 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 rounded-md cursor-pointer shrink-0 whitespace-nowrap"
-                        >
-                          取消
-                        </button>
-                        <button
-                          disabled={isGeneratingChar}
-                          onClick={handleAiGenerateCharacter}
-                          className="btn-primary px-3 py-1 rounded-md text-xs font-medium flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
-                        >
-                          {isGeneratingChar ? (
-                            <Loader2 className="w-3 h-3 animate-spin shrink-0" />
-                          ) : (
-                            <Sparkles className="w-3 h-3 shrink-0" />
-                          )}
-                          <span>{isGeneratingChar ? '构思中...' : '生成并微调'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
               {/* 角色卡片列表 */}
               {characters
                 .filter((char) => {
@@ -1754,13 +1633,9 @@ export const AgentPanel: React.FC = () => {
                           )}
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
-                          {char.scope === 'universe' ? (
-                            <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 font-semibold border border-purple-200 dark:border-purple-800 shrink-0">
-                              🌌 宇宙共享
-                            </span>
-                          ) : (
-                            <span className="text-[9px] px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 font-medium shrink-0">
-                              📖 本作专属
+                          {inSeries && char.scope === 'series' && (
+                            <span className="text-[9px] px-1.5 py-0.2 rounded bg-accent/10 text-accent-ink font-medium shrink-0">
+                              系列共享
                             </span>
                           )}
                           <span className={`text-[10px] px-2 py-0.2 rounded-full font-semibold border ${roleInfo.color}`}>
@@ -1828,13 +1703,15 @@ export const AgentPanel: React.FC = () => {
                             <Edit3 className="w-2.5 h-2.5" />
                             <span>编辑档案</span>
                           </button>
-                          <button
-                            onClick={() => toggleCharacterScope(char.id)}
-                            title={char.scope === 'universe' ? '只在这本书里使用' : '这个系列里的书都能用'}
-                            className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition cursor-pointer"
-                          >
-                            {char.scope === 'universe' ? '仅本作使用' : '系列共享'}
-                          </button>
+                          {inSeries && (
+                            <button
+                              onClick={() => toggleCharacterScope(char.id)}
+                              title={char.scope === 'series' ? '系列里的其他书将看不到它' : '系列里的其他书也能用它'}
+                              className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition cursor-pointer"
+                            >
+                              {char.scope === 'series' ? '改为仅本书' : '与系列共享'}
+                            </button>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-2">
@@ -1878,7 +1755,7 @@ export const AgentPanel: React.FC = () => {
                 })}
 
               {characters.length === 0 && (
-                <div className="material-empty material-empty--character"><Users aria-hidden="true" /><p>让故事里的人物留下名字</p><span>点击「新增人物」，先记下一句介绍，写作时随时查阅。</span></div>
+                <div className="material-empty material-empty--character"><Users aria-hidden="true" /><p>让故事里的人物留下名字</p><span>描述人物想法，让 AI 帮你展开人设，确认后保存。</span></div>
               )}
             </>
           )}
@@ -1908,16 +1785,15 @@ export const AgentPanel: React.FC = () => {
                 </span>
                 <button
                   onClick={(event) => { event.currentTarget.focus(); openCreateLocationModal(); }}
-                  className="text-zinc-800 dark:text-zinc-200 font-semibold hover:text-accent text-xs flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                  className="btn-primary h-8 px-3 text-xs flex items-center gap-1.5 shrink-0 whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5 shrink-0" />
-                  <span>新增地点</span>
+                  <span>构思地点</span>
                 </button>
               </div>
 
               <div className="flex justify-end">
                 <AgentActionMenu label="地点工具" items={[
-                  { label: 'AI 构思地点', icon: Sparkles, active: isLocPromptOpen, onSelect: () => setIsLocPromptOpen(!isLocPromptOpen) },
                   { label: '从正文提取', icon: Search, onSelect: () => setIsEntityExtractorOpen(true) },
                   { label: '帮忙起名', icon: Sparkles, onSelect: () => useNamingStore.getState().openNamingForge('location') },
                 ]}>更多工具</AgentActionMenu>
@@ -1958,70 +1834,6 @@ export const AgentPanel: React.FC = () => {
                 </div>
               </div>}
 
-              {/* AI 场景构想展开面板 */}
-              <AnimatePresence>
-                {isLocPromptOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="p-3 bg-zinc-50 dark:bg-zinc-800/80 rounded-xl border border-zinc-200/90 dark:border-zinc-700/80 space-y-2 overflow-hidden shadow-2xs"
-                  >
-                    <div className="flex items-center justify-between text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                      <span className="flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-accent" />
-                        <span>AI 智能构想新场景</span>
-                      </span>
-                      <button
-                        onClick={() => setIsLocPromptOpen(false)}
-                        className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 text-[10px] cursor-pointer"
-                      >
-                        收起
-                      </button>
-                    </div>
-                    <input
-                      type="text"
-                      placeholder="输入场景灵感或留空由 AI 基于世界观与大纲自由发散 (如: 迷雾古刹、赛博黑市)..."
-                      value={locPromptSeed}
-                      onChange={(e) => setLocPromptSeed(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs outline-none focus:ring-1 focus:ring-accent"
-                    />
-                    <div className="flex justify-between items-center gap-2 pt-1 border-t border-zinc-200/60 dark:border-zinc-700/60">
-                      <select
-                        value={locPromptType}
-                        onChange={(e) => setLocPromptType(e.target.value as LocationType)}
-                        className="px-2 py-1 text-xs border border-zinc-200 dark:border-zinc-700 rounded-md bg-white dark:bg-zinc-900 font-medium shrink-0"
-                      >
-                        <option value="landmark">地标据点</option>
-                        <option value="interior">室内空间</option>
-                        <option value="exterior">旷野险境</option>
-                        <option value="realm">秘境位面</option>
-                      </select>
-                      <div className="flex gap-1.5 shrink-0">
-                        <button
-                          onClick={() => setIsLocPromptOpen(false)}
-                          className="px-2.5 py-1 text-xs text-zinc-500 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 rounded-md cursor-pointer shrink-0 whitespace-nowrap"
-                        >
-                          取消
-                        </button>
-                        <button
-                          disabled={isGeneratingLoc}
-                          onClick={handleAiGenerateLocation}
-                          className="btn-primary px-3 py-1 rounded-md text-xs font-medium flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
-                        >
-                          {isGeneratingLoc ? (
-                            <Loader2 className="w-3 h-3 animate-spin shrink-0" />
-                          ) : (
-                            <Sparkles className="w-3 h-3 shrink-0" />
-                          )}
-                          <span>{isGeneratingLoc ? '构想中...' : '生成并微调'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
               {/* 场景卡片列表 */}
               {locations
                 .filter((loc) => {
@@ -2061,13 +1873,9 @@ export const AgentPanel: React.FC = () => {
                           )}
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
-                          {loc.scope === 'universe' ? (
-                            <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 font-semibold border border-purple-200 dark:border-purple-800 shrink-0">
-                              🌌 宇宙共享
-                            </span>
-                          ) : (
-                            <span className="text-[9px] px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 font-medium shrink-0">
-                              📖 本作专属
+                          {inSeries && loc.scope === 'series' && (
+                            <span className="text-[9px] px-1.5 py-0.2 rounded bg-accent/10 text-accent-ink font-medium shrink-0">
+                              系列共享
                             </span>
                           )}
                           <span className={`text-[10px] px-2 py-0.2 rounded-full font-semibold border ${typeInfo.color}`}>
@@ -2096,7 +1904,7 @@ export const AgentPanel: React.FC = () => {
                               key={`rule_${rIdx}`}
                               className="text-[9.5px] px-1.5 py-0.2 rounded bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800"
                             >
-                              铁律: {rule}
+                              规则：{rule}
                             </span>
                           ))}
                         </div>
@@ -2143,13 +1951,15 @@ export const AgentPanel: React.FC = () => {
                             <Edit3 className="w-2.5 h-2.5" />
                             <span>编辑地点</span>
                           </button>
-                          <button
-                            onClick={() => toggleLocationScope(loc.id)}
-                            title={loc.scope === 'universe' ? '只在这本书里使用' : '这个系列里的书都能用'}
-                            className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition cursor-pointer"
-                          >
-                            {loc.scope === 'universe' ? '仅本作使用' : '系列共享'}
-                          </button>
+                          {inSeries && (
+                            <button
+                              onClick={() => toggleLocationScope(loc.id)}
+                              title={loc.scope === 'series' ? '系列里的其他书将看不到它' : '系列里的其他书也能用它'}
+                              className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition cursor-pointer"
+                            >
+                              {loc.scope === 'series' ? '改为仅本书' : '与系列共享'}
+                            </button>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-2">
@@ -2203,7 +2013,7 @@ export const AgentPanel: React.FC = () => {
                 })}
 
               {locations.length === 0 && (
-                <div className="material-empty"><MapPin aria-hidden="true" /><p>故事会在哪里发生？</p><span>点击「新增地点」，记下一座城、一间屋子，或任何重要的地方。</span></div>
+                <div className="material-empty"><MapPin aria-hidden="true" /><p>故事会在哪里发生？</p><span>描述一座城、一间屋子，让 AI 帮你补充场景细节。</span></div>
               )}
             </>
           )}

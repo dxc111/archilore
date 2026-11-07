@@ -1,6 +1,6 @@
 // ============================================================================
-// Archilore — 宇宙万物灵感名录工坊模态框 (Naming Forge Modal)
-// 支持角色、场景、功法、法宝、势力 5 大小说核心维度推演，全链路防重名与一键采纳建档
+// Archilore — 起名 (Naming Forge Modal)
+// 支持人物、地点、功法、法宝、势力五类名字，避开已有名字，作者采纳后才建档
 // ============================================================================
 
 import React, { useEffect, useState } from 'react';
@@ -115,10 +115,10 @@ export const NamingForgeModal: React.FC = () => {
             </div>
             <div>
               <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                宇宙万物灵感名录工坊
+                起名
               </h2>
               <p className="text-[11px] text-zinc-500">
-                深度感知当前 IP 宇宙文风与世界观法则，全模态推演名称并自动消歧防重名
+                参考这本书的文风和规则起名，避开已经用过的名字
               </p>
             </div>
           </div>
@@ -241,7 +241,7 @@ export const NamingForgeModal: React.FC = () => {
               className="px-3.5 py-1.5 bg-accent hover:bg-[#4860b5] text-white text-xs font-medium rounded-lg flex items-center gap-1.5 transition cursor-pointer shadow-xs disabled:opacity-50 shrink-0"
             >
               <RotateCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              <span>{isLoading ? '推演中...' : '灵感推演'}</span>
+              <span>{isLoading ? '正在起名…' : '起名'}</span>
             </button>
           </div>
         </div>
@@ -251,11 +251,11 @@ export const NamingForgeModal: React.FC = () => {
           {isLoading && candidates.length === 0 ? (
             <div className="py-16 text-center text-xs text-zinc-400 flex flex-col items-center justify-center gap-3">
               <RotateCw className="w-6 h-6 animate-spin text-accent" />
-              <p>正在基于宇宙文风推演专属名录，并与在册实体消歧防撞...</p>
+              <p>正在起名，并和已有的人物、地点比对…</p>
             </div>
           ) : candidates.length === 0 ? (
             <div className="py-16 text-center text-xs text-zinc-400 space-y-2">
-              <p>暂无候选，请点击上方“灵感推演”生成</p>
+              <p>还没有候选，点击上方“起名”生成</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -337,7 +337,7 @@ export const NamingForgeModal: React.FC = () => {
         <div className="px-6 py-3 border-t border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/40 flex items-center justify-between text-xs text-zinc-500">
           <div className="flex items-center gap-2 text-[11px]">
             <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-            <span>已启用宇宙级实体消歧，自动避让同名与音似冲突</span>
+            <span>会避开这本书及所属系列里已有的名字</span>
             {collisionCount > 0 && (
               <span className="text-accent">（本次已成功规避 {collisionCount} 处重名）</span>
             )}

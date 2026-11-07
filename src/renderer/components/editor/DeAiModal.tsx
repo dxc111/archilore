@@ -20,11 +20,11 @@ import {
   Check,
 } from 'lucide-react';
 import { useDeAiStore } from '../../stores/de-ai.store';
-import { useToastStore } from '../../stores/toast.store';
+import { showToast } from '../../stores/toast.store';
 import { useProjectStore } from '../../stores/project.store';
-import { useWorkspaceStore } from '../../stores/workspace.store';
+import { useSeriesStore } from '../../stores/series.store';
 import type { DeAiPolishStyle } from '@shared/types/index.js';
-import { bookPov, povMismatchNote } from '@shared/manuscript-rules';
+import { bookPov, bookWritingStyle, povMismatchNote } from '@shared/manuscript-rules';
 import { useDialog } from '../common/useDialog';
 
 const STYLE_OPTIONS: Array<{
@@ -70,17 +70,9 @@ export const DeAiModal: React.FC = () => {
     applyAndClose,
   } = useDeAiStore();
 
-  const { showToast } = useToastStore();
   const currentProject = useProjectStore((state) => state.currentProject);
-  const workspaces = useWorkspaceStore((state) => state.workspaces);
-  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
-  const workspace = workspaces.find(
-    (item) => item.id === (currentProject?.workspaceId || activeWorkspaceId)
-  );
-  const pov = bookPov(
-    currentProject?.settings?.writingStyle?.pov,
-    workspace?.settings?.writingStyle?.pov
-  );
+  const series = useSeriesStore((state) => state.series);
+  const pov = bookPov(bookWritingStyle(currentProject, series).pov, undefined);
   const povNote = rewriteResult ? povMismatchNote(rewriteResult.polishedText, pov) : null;
   const [copied, setCopied] = useState(false);
   const dialogRef = useDialog(isModalOpen, closeModal);

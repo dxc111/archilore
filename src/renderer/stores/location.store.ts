@@ -4,7 +4,6 @@
 
 import { create } from 'zustand';
 import type { Location, LocationProposalPayload } from '@shared/types/index.js';
-import { useWorkspaceStore } from './workspace.store.js';
 import { showToast } from './toast.store.js';
 
 interface LocationState {
@@ -15,7 +14,7 @@ interface LocationState {
   editingLocation: Location | null;
 
   fetchLocations: (projectId: string) => Promise<void>;
-  createLocation: (data: Partial<Location> & { workspaceId?: string; scope?: string }) => Promise<Location | null>;
+  createLocation: (data: Partial<Location> & { projectId: string }) => Promise<Location | null>;
   updateLocation: (id: string, data: Partial<Location>) => Promise<Location | null>;
   deleteLocation: (id: string) => Promise<void>;
   toggleLocationScope: (id: string) => Promise<void>;
@@ -43,7 +42,7 @@ export const useLocationStore = create<LocationState>((set, get) => ({
     }
   },
 
-  createLocation: async (data: Partial<Location> & { workspaceId?: string; scope?: string }) => {
+  createLocation: async (data: Partial<Location> & { projectId: string }) => {
     try {
       const created = await window.api.location.create(data);
       if (created) {
@@ -100,19 +99,18 @@ export const useLocationStore = create<LocationState>((set, get) => ({
         set((state) => ({
           locations: state.locations.map((l) => (l.id === id ? updated : l)),
         }));
-        const scopeLabel = updated.scope === 'universe' ? '宇宙母体共享' : '本书专属';
-        showToast(`场景【${updated.name}】已转为【${scopeLabel}】`, 'success');
+        const scopeLabel = updated.scope === 'series' ? '系列里的书都能用' : '只在这本书里使用';
+        showToast(`地点「${updated.name}」现在${scopeLabel}`, 'success');
       }
     } catch (err) {
       console.error(`Failed to toggle location scope ${id}:`, err);
-      showToast('切换场景作用域失败', 'error');
+      showToast(err instanceof Error ? err.message : '没有改成功，请重试', 'error');
     }
   },
 
   openCreateLocationModal: (initialData?: Partial<Location>) => {
     const dummy: Location = {
       id: '',
-      workspaceId: useWorkspaceStore.getState().activeWorkspaceId || 'default',
       scope: 'project',
       name: initialData?.name || '',
       type: initialData?.type || 'landmark',

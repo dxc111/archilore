@@ -14,7 +14,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
-import { useWorkspaceStore } from '../../stores/workspace.store';
+import { useSeriesStore } from '../../stores/series.store';
 import { showToast } from '../../stores/toast.store';
 import type { TxtAnalysisResult } from '@shared/types/import.js';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
@@ -28,7 +28,7 @@ export const ImportTxtModal: React.FC = () => {
     importInitialFilePath,
     importTxtProject,
   } = useProjectStore();
-  const { workspaces, activeWorkspaceId, getActiveWorkspace } = useWorkspaceStore();
+  const series = useSeriesStore((state) => state.series);
 
   const [filePath, setFilePath] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<TxtAnalysisResult | null>(null);
@@ -40,7 +40,8 @@ export const ImportTxtModal: React.FC = () => {
   // 编辑字段
   const [projectName, setProjectName] = useState('');
   const [projectDescription, setProjectDescription] = useState('');
-  const [targetWorkspaceId, setTargetWorkspaceId] = useState(activeWorkspaceId || 'default');
+  // 导入的书默认是单本书；已有系列时可以直接放进去
+  const [targetSeriesId, setTargetSeriesId] = useState('');
 
   const [isDragOver, setIsDragOver] = useState(false);
   const [selectedCandidateIds, setSelectedCandidateIds] = useState<string[]>([]);
@@ -66,7 +67,7 @@ export const ImportTxtModal: React.FC = () => {
       setProjectDescription(result.preamble.slice(0, 300));
       setSelectedCandidateIds([]);
       setSelectedChapter(0);
-      setTargetWorkspaceId(activeWorkspaceId || 'default');
+      setTargetSeriesId('');
     } catch (err) {
       console.error('Failed to parse file:', err);
       showToast(
@@ -104,7 +105,7 @@ export const ImportTxtModal: React.FC = () => {
       showToast(`无法接收拖入的文件：${String(error)}`, 'error');
     });
     return () => { void unlisten.then((off) => off(), () => undefined); };
-  }, [isImportModalOpen, isImporting, isAnalyzing, activeWorkspaceId]);
+  }, [isImportModalOpen, isImporting, isAnalyzing]);
 
   // 调起系统原生文件选择器
   const handlePickFile = async () => {
@@ -139,7 +140,7 @@ export const ImportTxtModal: React.FC = () => {
       await importTxtProject({
         filePath,
         projectName: name,
-        workspaceId: targetWorkspaceId,
+        seriesId: targetSeriesId || null,
         description: projectDescription.trim(),
         template: 'novel',
         volumes: analysis.volumes,
@@ -286,11 +287,12 @@ export const ImportTxtModal: React.FC = () => {
                     <label htmlFor="import-book-name" className="text-xs font-medium">作品名称</label>
                     <input ref={nameRef} id="import-book-name" type="text" value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="作品名称" className="w-full rounded-md border border-zinc-200 dark:border-zinc-700 bg-transparent px-3 py-2 text-xs" />
                   </div>
-                  {workspaces.length > 1 && (
+                  {series.length > 0 && (
                     <div className="space-y-1.5">
                       <label htmlFor="import-series" className="text-xs font-medium">所属系列</label>
-                      <select id="import-series" value={targetWorkspaceId} onChange={(e) => setTargetWorkspaceId(e.target.value)} className="w-full rounded-md border border-zinc-200 dark:border-zinc-700 bg-transparent px-3 py-2 text-xs">
-                        {workspaces.map((ws) => <option key={ws.id} value={ws.id}>{ws.name}</option>)}
+                      <select id="import-series" value={targetSeriesId} onChange={(e) => setTargetSeriesId(e.target.value)} className="w-full rounded-md border border-zinc-200 dark:border-zinc-700 bg-transparent px-3 py-2 text-xs">
+                        <option value="">不属于系列（单本书）</option>
+                        {series.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                       </select>
                     </div>
                   )}

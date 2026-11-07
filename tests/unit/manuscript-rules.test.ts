@@ -4,7 +4,6 @@ import {
   chaptersForExport,
   confirmedWizardPieces,
   describeHookRecovery,
-  draftFailureNote,
   extractArchiveCandidates,
   extractOutlineDraft,
   formatChapterSavedAt,
@@ -41,9 +40,9 @@ describe('稿纸规则', () => {
   });
 
   it('一本书的人称不会改到另一本', () => {
-    const workspacePov = 'third_limited';
-    const book1 = bookPov('first_person', workspacePov);
-    const book2 = bookPov(undefined, workspacePov);
+    const seriesPov = 'third_limited';
+    const book1 = bookPov('first_person', seriesPov);
+    const book2 = bookPov(undefined, seriesPov);
     expect(book1).toBe('first_person');
     expect(book2).toBe('third_limited');
   });
@@ -65,7 +64,7 @@ describe('稿纸规则', () => {
     });
     expect(plan.keepPrevious).toBe(false);
     expect(plan.omissions).toContain('这次没有带上前情');
-    expect(plan.omissions).not.toContain('这次没有带上全部法则');
+    expect(plan.omissions).not.toContain('这次没有带上全部规则');
   });
 
   it('全部不勾选时只留下书名', () => {
@@ -121,12 +120,11 @@ describe('稿纸规则', () => {
       { title: '夜诊', synopsis: '出诊' },
       { title: '回城', synopsis: '' },
     ]);
-    expect(insertableDraft('这次没有生成。密钥不可用')).toBeNull();
-    expect(draftFailureNote('这次没有生成。密钥不可用')).toBe('这次没有生成。密钥不可用');
-    expect(insertableDraft('灯还没亮。\n\n（创作者已暂停推演）')).toBe('灯还没亮。');
+    expect(insertableDraft('  灯还没亮。 ')).toBe('灯还没亮。');
+    expect(insertableDraft('   ')).toBeNull();
   });
 
-  it('起草可以只留下其中一条法则', () => {
+  it('起草可以只留下其中一条规则', () => {
     const pieces = confirmedWizardPieces(
       {
         projectName: '青石夜',

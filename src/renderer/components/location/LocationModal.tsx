@@ -1,10 +1,9 @@
 // ============================================================================
 // Archilore — 场景与地理空间工坊 (Location Modal)
-// 遵循 Refactoring UI 原则构建：感官细节、生图锚点锁定、就近操作与 AI 智能润色
+// 地点档案：感官细节、外观描述、就近操作与 AI 起草
 // ============================================================================
 
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import {
   type LucideIcon,
   X,
@@ -26,11 +25,11 @@ import {
 import { useLocationStore } from '../../stores/location.store';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
-import { useAgentStore } from '../../stores/agent.store';
 import { showToast } from '../../stores/toast.store';
 import { useDialog } from '../common/useDialog';
+import { NarrativeIdeaForm } from '../common/NarrativeIdeaForm';
 import { InPlaceNameHelper } from '../naming/InPlaceNameHelper';
-import type { Location, LocationType } from '@shared/types/index.js';
+import type { Location, LocationType, LoreScope } from '@shared/types/index.js';
 
 const TYPE_OPTIONS: Array<{ value: LocationType; label: string; desc: string; icon: LucideIcon }> = [
   { value: 'landmark', label: '地标据点', desc: '城邦、宗门、宫殿或繁华聚集区', icon: Castle },
@@ -50,11 +49,10 @@ export const LocationModal: React.FC = () => {
   } = useLocationStore();
   const { currentProject } = useProjectStore();
   const { activeNode, updateNode } = useOutlineStore();
-  const { activeProvider, activeModelId } = useAgentStore();
 
   const [name, setName] = useState('');
   const [type, setType] = useState<LocationType>('landmark');
-  const [scope, setScope] = useState<'project' | 'universe'>('project');
+  const [scope, setScope] = useState<LoreScope>('project');
   const [summary, setSummary] = useState('');
   const [description, setDescription] = useState('');
   const [visualAnchorPrompt, setVisualAnchorPrompt] = useState('');
@@ -63,7 +61,7 @@ export const LocationModal: React.FC = () => {
   const [rules, setRules] = useState<string[]>([]);
   const [ruleInput, setRuleInput] = useState('');
 
-  const [isAiPolishing, setIsAiPolishing] = useState(false);
+  const [stage, setStage] = useState<'idea' | 'review'>('idea');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCopiedPrompt, setIsCopiedPrompt] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -92,10 +90,17 @@ export const LocationModal: React.FC = () => {
       setFactions([]);
       setRules([]);
     }
+    setStage(editingLocation?.name ? 'review' : 'idea');
     setShowDeleteConfirm(false);
   }, [isLocationModalOpen, editingLocation]);
 
   const dialogRef = useDialog(isLocationModalOpen, closeLocationModal);
+
+  useEffect(() => {
+    if (isLocationModalOpen && stage === 'review') {
+      dialogRef.current?.querySelector<HTMLInputElement>('#location-name')?.focus();
+    }
+  }, [isLocationModalOpen, stage, dialogRef]);
 
   if (!isLocationModalOpen) return null;
 
@@ -126,47 +131,15 @@ export const LocationModal: React.FC = () => {
     showToast('插画参考词已复制', 'success');
   };
 
-  // AI 智能丰富场景
-  const handleAiPolish = async () => {
-    if (!currentProject) return;
-    setIsAiPolishing(true);
-    try {
-      const hint = [
-        name ? `场景名：${name}` : '',
-        summary ? `定位：${summary}` : '',
-        description ? `现有描写：${description}` : '',
-      ]
-        .filter(Boolean)
-        .join('，');
-
-      const res = await window.api.agent.generateLocation({
-        projectId: currentProject.id,
-        prompt: hint || '请根据现有世界观设计一个特色场景',
-        provider: activeProvider,
-        modelId: activeModelId,
-      });
-
-      if (res && res.proposal) {
-        const p = res.proposal;
-        if (!name && p.name) setName(p.name);
-        if (p.type) setType(p.type);
-        if (!summary && p.summary) setSummary(p.summary);
-        if (p.description) setDescription(p.description);
-        if (p.visualAnchorPrompt) setVisualAnchorPrompt(p.visualAnchorPrompt);
-        if (p.factions && p.factions.length > 0) {
-          setFactions(Array.from(new Set([...factions, ...p.factions])));
-        }
-        if (p.rules && p.rules.length > 0) {
-          setRules(Array.from(new Set([...rules, ...p.rules])));
-        }
-        showToast('AI 已成功丰富场景感官描写与生图锚点', 'success');
-      }
-    } catch (err) {
-      console.error('AI polish location failed:', err);
-      showToast('AI 补全场景失败，请稍后重试', 'error');
-    } finally {
-      setIsAiPolishing(false);
-    }
+  const applyDraft = (draft: Partial<Location>) => {
+    setName(draft.name || name);
+    setType(draft.type || type);
+    setSummary(draft.summary || summary);
+    setDescription(draft.description || description);
+    setVisualAnchorPrompt(draft.visualAnchorPrompt || visualAnchorPrompt);
+    setFactions(draft.factions || factions);
+    setRules(draft.rules || rules);
+    setStage('review');
   };
 
   // 设为当前章节地点
@@ -190,14 +163,16 @@ export const LocationModal: React.FC = () => {
       showToast('请填写场景地点名称', 'warning');
       return;
     }
+    if (!currentProject) return;
 
     setIsSubmitting(true);
     try {
-      const payload: Partial<Location> & { scope: 'project' | 'universe' } = {
-        projectId: currentProject?.id,
+      const payload: Partial<Location> & { projectId: string; scope: LoreScope } = {
+        projectId: currentProject.id,
         name: name.trim(),
         type,
-        scope,
+        // 单本书没有共享范围可选
+        scope: currentProject.seriesId ? scope : 'project',
         summary: summary.trim(),
         description: description.trim(),
         visualAnchorPrompt: visualAnchorPrompt.trim(),
@@ -242,11 +217,11 @@ export const LocationModal: React.FC = () => {
         aria-modal="true"
         aria-labelledby="location-dialog-title"
         tabIndex={-1}
-        className="studio-dialog record-dialog w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
+        className="studio-dialog record-dialog w-full max-w-xl max-h-[calc(100dvh-32px)] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 顶部标题栏 */}
-        <div className="flex items-center justify-between px-6 py-5 gap-4">
+        <div className="flex shrink-0 items-start justify-between px-6 py-5 gap-4">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-[var(--world-tint)] text-[var(--world-ink)] flex items-center justify-center">
               <Compass className="w-4 h-4" />
@@ -256,26 +231,16 @@ export const LocationModal: React.FC = () => {
                 {isEditing ? `编辑地点：${editingLocation?.name}` : '新增地点'}
               </h2>
               <p className="mt-1 text-xs text-[var(--label-secondary)]">
-                先记下名字和一句介绍，其他细节随时补充。
+                {stage === 'idea' ? '说出你的想法，让 AI 帮你展开。' : '核对并修改这份草案，确认后再保存。'}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleAiPolish}
-              disabled={isAiPolishing}
-              className="px-2.5 py-1 text-xs font-medium text-[var(--label-secondary)] hover:bg-[var(--fill-secondary)] rounded-lg flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
-              title="根据已填写的信息，生成可修改的地点细节"
-            >
-              {isAiPolishing ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5" />
-              )}
-              <span>{isAiPolishing ? 'AI 构想中...' : 'AI 补充细节'}</span>
-            </button>
+            {stage === 'review' && <button type="button" onClick={() => setStage('idea')}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-accent-ink hover:bg-accent/10">
+              <Sparkles size={14} />AI 调整
+            </button>}
 
             <button
               type="button"
@@ -288,8 +253,23 @@ export const LocationModal: React.FC = () => {
           </div>
         </div>
 
+        {stage === 'idea' ? <NarrativeIdeaForm
+          key={currentProject?.id}
+          subject="地点" initialPrompt={[name, summary].filter(Boolean).join('，')}
+          manualLabel={name || summary ? '返回草案' : '自己填写'}
+          placeholder="例如：一座每逢退潮才出现的集市，来客必须用记忆交换货物"
+          generate={async (prompt, provider, modelId) => {
+            if (!currentProject) throw new Error('请先打开作品');
+            const request = name || summary ? JSON.stringify({ instruction: prompt, currentDraft: { name, type, summary, description, visualAnchorPrompt, factions, rules } }) : prompt;
+            const result = await window.api.agent.generateLocation({ projectId: currentProject.id, prompt: request, provider, modelId });
+            if (result.usedFallback) throw new Error(result.fallbackReason || '模型暂时不可用，请重试');
+            return result.proposal;
+          }}
+          onDraft={applyDraft} onManual={() => setStage('review')}
+        /> : <>
         {/* 表单内容区 */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="record-body space-y-4">
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label htmlFor="location-name" className="text-sm font-medium">地点名字</label>
@@ -313,13 +293,15 @@ export const LocationModal: React.FC = () => {
                     {TYPE_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
                   </select>
                 </div>
-                <div>
-                  <label htmlFor="location-scope" className="block text-xs font-medium mb-1.5">资料用于</label>
-                  <select id="location-scope" value={scope} onChange={(e) => setScope(e.target.value as 'project' | 'universe')} className="studio-input w-full">
-                    <option value="project">仅这部作品</option>
-                    <option value="universe">同一创作集的所有作品</option>
-                  </select>
-                </div>
+                {currentProject?.seriesId && (
+                  <div>
+                    <label htmlFor="location-scope" className="block text-xs font-medium mb-1.5">资料用于</label>
+                    <select id="location-scope" value={scope} onChange={(e) => setScope(e.target.value === 'series' ? 'series' : 'project')} className="studio-input w-full">
+                      <option value="project">仅这本书</option>
+                      <option value="series">系列里的书都能用</option>
+                    </select>
+                  </div>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
@@ -416,7 +398,7 @@ export const LocationModal: React.FC = () => {
                 <div>
                   <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1">
                     <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />
-                    <span>场景特殊铁律与禁忌</span>
+                    <span>此地规则与禁忌</span>
                   </label>
                   <div className="flex items-center gap-2 mb-2">
                     <input
@@ -465,8 +447,9 @@ export const LocationModal: React.FC = () => {
             </div>
           </details>
 
+          </div>
           {/* 底部操作工具栏 */}
-          <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between">
+          <div className="record-footer">
             <div className="flex items-center gap-2">
               {isEditing && (
                 showDeleteConfirm ? (
@@ -531,6 +514,7 @@ export const LocationModal: React.FC = () => {
             </div>
           </div>
         </form>
+        </>}
       </div>
     </div>
   );

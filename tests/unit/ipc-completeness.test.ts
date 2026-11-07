@@ -5,7 +5,10 @@ import type { Character, Axiom, OutlineNode } from '@shared/types/index.js';
 describe('IPC 通道与数据接口完备性验证 (IPC Channel & Interface Completeness)', () => {
   it('桌面入口使用具名 Tauri 命令，流式通知使用独立事件', () => {
     expect(TAURI_COMMANDS).toMatchObject({
-      WORKSPACE_LIST: 'workspace_list',
+      SERIES_LIST: 'series_list',
+      SERIES_CREATE: 'series_create',
+      SERIES_DELETE: 'series_delete',
+      PROJECT_SET_SERIES: 'project_set_series',
       VAULT_SYNC: 'vault_sync',
       PROJECT_CREATE: 'project_create',
       PROJECT_CLEAR_TRASH: 'project_clear_trash',
@@ -62,7 +65,6 @@ describe('IPC 通道与数据接口完备性验证 (IPC Channel & Interface Comp
     const originalChar: Character = {
       id: 'char-1',
       projectId: 'p1',
-      workspaceId: 'default',
       name: '陆无涯',
       aliases: ['无涯剑客'],
       role: 'protagonist',
@@ -114,11 +116,10 @@ describe('IPC 通道与数据接口完备性验证 (IPC Channel & Interface Comp
     expect(searchResults[0].id).toBe('char-1');
   });
 
-  it('世界观公理启用切换与范围调整测试', () => {
+  it('规则启用切换与共享范围调整测试', () => {
     const originalAxiom: Axiom = {
       id: 'ax-1',
       projectId: 'p1',
-      workspaceId: 'default',
       scope: 'project',
       title: '灵气守恒定律',
       content: '灵气不可凭空产生',
@@ -127,12 +128,12 @@ describe('IPC 通道与数据接口完备性验证 (IPC Channel & Interface Comp
       createdAt: new Date().toISOString(),
     };
 
-    // 切换为全宇宙通用公理
+    // 系列里的书改为共享
     const toggledScopeAxiom: Axiom = {
       ...originalAxiom,
-      scope: originalAxiom.scope === 'universe' ? 'project' : 'universe',
+      scope: originalAxiom.scope === 'series' ? 'project' : 'series',
     };
-    expect(toggledScopeAxiom.scope).toBe('universe');
+    expect(toggledScopeAxiom.scope).toBe('series');
 
     // 禁用公理
     const disabledAxiom: Axiom = {

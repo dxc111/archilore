@@ -2,8 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Sparkles } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
-import { useWorkspaceStore } from '../../stores/workspace.store';
-import { showToast } from '../../stores/toast.store';
+import { useSeriesStore } from '../../stores/series.store';
 import { useDialog } from '../common/useDialog';
 
 const fieldClass = 'studio-input';
@@ -11,51 +10,51 @@ const fieldClass = 'studio-input';
 export const NewProjectModal: React.FC = () => {
   const {
     isNewProjectModalOpen,
+    isWizardOpen,
     setIsNewProjectModalOpen,
     createBlankProject,
     setIsWizardOpen,
     wizardSeed,
   } = useProjectStore();
-  const { workspaces, activeWorkspaceId } = useWorkspaceStore();
+  const series = useSeriesStore((state) => state.series);
   const [name, setName] = useState('');
   const [template, setTemplate] = useState<'novel' | 'short-story'>('novel');
-  const [targetWorkspaceId, setTargetWorkspaceId] = useState(
-    activeWorkspaceId || 'default',
-  );
+  // 新书默认是单本书；已有系列时可以直接放进去
+  const [targetSeriesId, setTargetSeriesId] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const closeModal = () => setIsNewProjectModalOpen(false);
   const dialogRef = useDialog(isNewProjectModalOpen, closeModal);
 
   useEffect(() => {
     if (isNewProjectModalOpen) {
+      setCreateError(null);
       setName(wizardSeed?.name || '');
       setTemplate(wizardSeed?.template || 'novel');
-      setTargetWorkspaceId(
-        wizardSeed?.workspaceId || activeWorkspaceId || 'default',
-      );
+      setTargetSeriesId(wizardSeed?.seriesId || '');
     }
-  }, [isNewProjectModalOpen, activeWorkspaceId, wizardSeed]);
+  }, [isNewProjectModalOpen, wizardSeed]);
 
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
     if (isSubmitting) return;
     setIsSubmitting(true);
+    setCreateError(null);
     try {
       await createBlankProject(
         name.trim() || undefined,
         template,
-        targetWorkspaceId,
+        targetSeriesId || null,
       );
       closeModal();
     } catch (error) {
-      showToast(
-        `创建失败：${error instanceof Error ? error.message : String(error)}`,
-        'error',
-      );
+      setCreateError(error instanceof Error ? error.message : String(error));
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  if (isWizardOpen) return null;
 
   return (
     <AnimatePresence>
@@ -86,10 +85,10 @@ export const NewProjectModal: React.FC = () => {
                   id="new-project-title"
                   className="text-[20px] font-semibold"
                 >
-                  开始新作品
+                  创建空白作品
                 </h2>
                 <p className="mt-1 text-[13px] text-zinc-600 dark:text-zinc-400">
-                  先给故事留一页，其他的慢慢补齐。
+                  创建第一章，随时可以打开 AI 伴写。
                 </p>
               </div>
               <button
@@ -157,7 +156,7 @@ export const NewProjectModal: React.FC = () => {
                 </div>
               </fieldset>
 
-              {workspaces.length > 1 && (
+              {series.length > 0 && (
                 <div>
                   <label
                     htmlFor="project-workspace"
@@ -167,15 +166,16 @@ export const NewProjectModal: React.FC = () => {
                   </label>
                   <select
                     id="project-workspace"
-                    value={targetWorkspaceId}
+                    value={targetSeriesId}
                     onChange={(event) =>
-                      setTargetWorkspaceId(event.target.value)
+                      setTargetSeriesId(event.target.value)
                     }
                     className={fieldClass}
                   >
-                    {workspaces.map((workspace) => (
-                      <option key={workspace.id} value={workspace.id}>
-                        {workspace.name}
+                    <option value="">不属于系列（单本书）</option>
+                    {series.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
                       </option>
                     ))}
                   </select>
@@ -183,6 +183,15 @@ export const NewProjectModal: React.FC = () => {
               )}
 
               <p className="text-[12px] leading-relaxed text-[var(--label-secondary)]">创建后会打开第一章。正文自动保存，书名可以随时修改。</p>
+              {createError !== null && (
+                <div className="rounded-lg bg-rose-50 p-3 text-xs text-rose-800 dark:bg-rose-950/30 dark:text-rose-200">
+                  <p role="alert">暂时无法创建作品。填写的内容已保留，可以重试。</p>
+                  <details className="mt-2">
+                    <summary className="cursor-pointer">查看错误详情</summary>
+                    <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words text-[11px]">{createError}</pre>
+                  </details>
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <button
                   type="button"
@@ -192,20 +201,20 @@ export const NewProjectModal: React.FC = () => {
                     setIsWizardOpen(true, {
                       name: name.trim(),
                       template,
-                      workspaceId: targetWorkspaceId,
+                      seriesId: targetSeriesId || null,
                     });
                   }}
                   className="inline-flex items-center gap-1.5 rounded text-[13px] text-zinc-600 hover:text-zinc-900 disabled:opacity-40 dark:text-zinc-400 dark:hover:text-zinc-100"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  {wizardSeed ? '继续 AI 构思' : '先用 AI 构思大纲'}
+                  {wizardSeed ? '继续 AI 构思' : '用 AI 构思故事'}
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
                   className="btn-primary px-4 py-2 text-[13px] disabled:opacity-40"
                 >
-                  {isSubmitting ? '正在创建…' : '开始写作'}
+                  {isSubmitting ? '正在创建…' : createError !== null ? '重试创建' : '开始写作'}
                 </button>
               </div>
             </form>
