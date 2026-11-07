@@ -8,9 +8,8 @@ use archilore_library::{
     Success, SuccessCount, TrashedOutlineNode, Series, SeriesInput,
 };
 use archilore_models::{
-    default_base_url, test_connection, ProviderStatus, TestConnectionParams, TestConnectionResult,
+    test_connection, ProviderStatus, TestConnectionParams, TestConnectionResult,
 };
-use archilore_narrative::{propose_character, CharacterProposal, ProposeCharacterInput};
 use archilore_secrets::{
     get_meta, has_api_key, save_api_key, set_base_url, set_default_model, KNOWN_PROVIDERS,
 };
@@ -140,16 +139,18 @@ pub async fn outline_update_node(
     let lib = host::library(&app)?;
     let node = lib.update_outline_node(data).map_err(map_err)?;
     if finalized {
-        archilore_agent::metabolize_chapter(
-            lib,
-            &node.project_id,
-            &node.id,
-            crate::author::creds(&app, None, None),
-        )
-        .await?;
-        return lib
-            .require_node(&node.project_id, &node.id)
-            .map_err(map_err);
+        // Summarize in the background with the author's model; finalizing
+        // returns at once and the outline picks up the summary when done.
+        let config = crate::author::creds(&app, None, None);
+        let (project, id) = (node.project_id.clone(), node.id.clone());
+        let app_emit = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let result = archilore_agent::metabolize_chapter(lib, &project, &id, config).await;
+            let _ = app_emit.emit(
+                crate::MEMORY_UPDATED,
+                serde_json::json!({"projectId": project, "nodeId": id, "ok": result.is_ok(), "error": result.err()}),
+            );
+        });
     }
     Ok(node)
 }
@@ -311,14 +312,6 @@ pub async fn byok_test_connection(
     test_connection(params).await.map_err(map_err)
 }
 
-#[tauri::command(rename_all = "camelCase")]
-pub fn narrative_propose_character(
-    data: ProposeCharacterInput,
-) -> Result<CharacterProposal, String> {
-    // Tool body is constructed on first call; never inserts into the library.
-    propose_character(data).map_err(map_err)
-}
-
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatSend {
@@ -328,6 +321,22 @@ pub struct ChatSend {
     active_node_id: Option<String>,
     provider: Option<String>,
     model_id: Option<String>,
+    /// `chat` | `draft` | `rewrite` | …; inferred when absent.
+    #[serde(default)]
+    mode: Option<String>,
+    #[serde(default)]
+    selection: Option<ChatSelection>,
+    #[serde(default)]
+    cursor: Option<archilore_agent::Cursor>,
+    #[serde(default)]
+    fallback_window: Option<archilore_agent::ProseFallback>,
+    #[serde(default)]
+    attached_lore_ids: Vec<String>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct ChatSelection {
+    text: String,
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -428,21 +437,8 @@ pub fn chat_prune_tools(
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn chat_stream(app: AppHandle, data: ChatSend) -> Result<serde_json::Value, String> {
-    let provider =
-        archilore_secrets::normalize_provider(data.provider.as_deref().unwrap_or("openai"));
-    let root = host::data_root(&app)?.clone();
-    let meta = archilore_secrets::get_meta(&root, &provider).map_err(map_err)?;
-    let api_key = archilore_secrets::get_api_key(&provider)
-        .map_err(map_err)?
-        .unwrap_or_default();
-    if api_key.is_empty() && provider != "custom" && provider != "ollama" {
-        return Err("未保存 API Key，请先在设置里测试并保存".into());
-    }
-    let model_id = data
-        .model_id
-        .or(meta.default_model)
-        .unwrap_or_else(|| default_model(&provider).into());
-    let base_url = meta.base_url.unwrap_or_else(|| default_base_url(&provider));
+    let creds = crate::author::creds(&app, data.provider.clone(), data.model_id.clone())?;
+    crate::author::remember_model(&app, &creds.provider, &creds.model);
     let library = host::library(&app)?;
     let app_emit = app.clone();
     run_turn(
@@ -453,16 +449,30 @@ pub async fn chat_stream(app: AppHandle, data: ChatSend) -> Result<serde_json::V
             active_node_id: data.active_node_id,
             resume_message_id: None,
             prompt: data.prompt,
-            provider,
-            model_id,
-            api_key,
-            base_url,
+            provider: creds.provider,
+            model_id: creds.model,
+            api_key: creds.key,
+            base_url: creds.base,
+            mode: data.mode,
+            selection: data.selection.map(|s| s.text),
+            cursor: data.cursor,
+            fallback: data.fallback_window.map(|mut f| {
+                f.before = tail_chars(&f.before, 4000);
+                f.after = f.after.chars().take(1000).collect();
+                f
+            }),
+            attached_lore_ids: data.attached_lore_ids,
         },
         move |event| {
             let _ = app_emit.emit(crate::CHAT_STREAM, event);
         },
     )
     .await
+}
+
+fn tail_chars(text: &str, limit: usize) -> String {
+    let count = text.chars().count();
+    text.chars().skip(count.saturating_sub(limit)).collect()
 }
 
 pub(crate) fn default_model(provider: &str) -> &'static str {

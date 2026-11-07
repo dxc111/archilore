@@ -51,3 +51,30 @@ it('keeps the user message available after a rejected request', async () => {
   expect(useAgentStore.getState().messages[1].error).toBe('服务不可用');
   expect(useAgentStore.getState().isGenerating).toBe(false);
 });
+
+it('saves the page first and sends the cursor as structured material, not inside the prompt', async () => {
+  const sendMessage = vi.fn(async () => ({ status: 'completed', fullOutput: '续写', turn: { status: 'completed' } }));
+  vi.stubGlobal('window', { api: {
+    chat: { onStream: () => vi.fn(), sendMessage, listSessions: async () => [] },
+    outline: { load: async () => ({ projectId: 'book', roots: [] }) },
+  } });
+  const { useEditorStore } = await import('../../src/renderer/stores/editor.store');
+  const { useAgentStore } = await import('../../src/renderer/stores/agent.store');
+  const order: string[] = [];
+  useEditorStore.setState({
+    flushEditor: async () => { order.push('flush'); return true; },
+    cursorContext: (withSelection: boolean) => ({
+      cursor: { nodeId: 'chapter', offset: 4, quoteBefore: '雨落下来' },
+      fallbackWindow: { before: '雨落下来', after: '' },
+      ...(withSelection ? { selection: { text: '不该带上' } } : {}),
+    }),
+  });
+  sendMessage.mockImplementation(async () => { order.push('send'); return { status: 'completed', fullOutput: '续写', turn: { status: 'completed' } }; });
+  useAgentStore.setState({ currentSessionId: 'session', messages: [], activeModelId: 'author-selected' });
+  await useAgentStore.getState().generateCowrite('book', 'chapter', '接着写');
+  expect(order).toEqual(['flush', 'send']);
+  const sent = sendMessage.mock.calls[0][0] as Record<string, unknown>;
+  expect(sent.prompt).toBe('接着写');
+  expect(sent.cursor).toEqual({ nodeId: 'chapter', offset: 4, quoteBefore: '雨落下来' });
+  expect(sent.selection).toBeUndefined();
+});

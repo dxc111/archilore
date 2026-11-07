@@ -207,6 +207,34 @@ impl Library {
         })
     }
 
+    /// Every live node in reading order: depth first, siblings by `sort_order`.
+    /// Children are left empty; use `parent_id` for the tree.
+    pub fn reading_order(&self, project_id: &str) -> Result<Vec<OutlineNode>> {
+        fn walk(nodes: Vec<OutlineNode>, out: &mut Vec<OutlineNode>) {
+            for mut node in nodes {
+                let children = std::mem::take(&mut node.children);
+                out.push(node);
+                walk(children, out);
+            }
+        }
+        let mut out = Vec::new();
+        walk(self.load_outline(project_id)?.roots, &mut out);
+        Ok(out)
+    }
+
+    /// The chapter's prose as plain text, notes excluded. Paragraphs are
+    /// separated by a blank line, the same text the editor offsets refer to.
+    pub fn chapter_prose(&self, project_id: &str, node_id: &str) -> Result<String> {
+        Ok(self
+            .load_blocks(project_id, node_id)?
+            .iter()
+            .filter(|b| b.block_type != "note")
+            .map(|b| crate::prose_text(&b.content))
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n"))
+    }
+
     pub fn load_blocks(&self, project_id: &str, node_id: &str) -> Result<Vec<ContentBlock>> {
         self.require_node(project_id, node_id)?;
         Ok(load_blocks(self.data_root(), project_id, node_id)?)

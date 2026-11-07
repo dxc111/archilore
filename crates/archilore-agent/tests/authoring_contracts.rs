@@ -100,17 +100,19 @@ async fn summaries_survive_reopen_and_do_not_confirm_candidate_entities() {
         .unwrap()
         .context_summary
         .contains("旅人"));
-    assert!(lib
-        .require_node(&p.id, &n.id)
-        .unwrap()
-        .ai_summary
-        .unwrap()
-        .contains("旅人"));
-    assert_eq!(lib.rolling_summaries(&p.id).unwrap().len(), 1);
+    // A session memo describes the discussion; it never becomes the
+    // chapter's 前情.
+    assert!(lib.require_node(&p.id, &n.id).unwrap().ai_summary.is_none());
+    assert!(lib.rolling_summaries(&p.id).unwrap().is_empty());
+    lib.save_chapter_digest(&p.id, &n.id, &json!({"summary":"旅人推开了门"}), "hash")
+        .unwrap();
     metabolize_session(&lib, &s.id, Err("offline".into()))
         .await
         .unwrap();
-    assert_eq!(lib.rolling_summaries(&p.id).unwrap().len(), 1);
+    assert_eq!(
+        lib.rolling_summaries(&p.id).unwrap()[0]["summary"],
+        "旅人推开了门"
+    );
     lib.trash_outline_node(&n.id).unwrap();
     assert!(lib.rolling_summaries(&p.id).unwrap().is_empty());
 }

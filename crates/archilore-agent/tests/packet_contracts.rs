@@ -1,0 +1,410 @@
+//! Context packets for synthetic short, long and ultra-long books
+//! (docs/specs/AI_DESIGN.md §3–§6). No model is called.
+
+use archilore_agent::{
+    build_packet, plan_budget, Budget, Mode, Packet, PacketError, PacketInput, Tier,
+};
+use archilore_library::{ChatMessage, ChatSessionInput, Library, OutlineNodeInput, ProjectInput};
+use archilore_models::ModelCaps;
+use serde_json::{from_value, json};
+use std::sync::Arc;
+
+struct Book {
+    _dir: tempfile::TempDir,
+    lib: Arc<Library>,
+    project: String,
+    /// The chapter being written.
+    current: String,
+}
+
+fn chapter_text(i: usize, chars: usize) -> String {
+    let sentence = format!("第{i}章里，雨一直下着，街灯照着湿漉漉的石板路。");
+    let mut text = String::new();
+    while text.chars().count() < chars {
+        text.push_str(&sentence);
+    }
+    format!("<p>{text}</p>")
+}
+
+/// `volumes` × `per_volume` chapters. Chapters with prose get `prose_chars`
+/// characters; every chapter before the current one has a summary.
+fn book(
+    volumes: usize,
+    per_volume: usize,
+    prose_chars: usize,
+    characters: usize,
+    template: &str,
+) -> Book {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = Arc::new(Library::open(&dir.path().join("db"), dir.path().into()).unwrap());
+    let project = lib
+        .create_project(ProjectInput {
+            name: Some("雾港".into()),
+            description: Some("港城调查员追查一封没有寄出的信。".into()),
+            template: Some(template.into()),
+            ..Default::default()
+        })
+        .unwrap()
+        .id;
+    lib.create_axiom(json!({"projectId":project,"title":"灯不灭","content":"港城的灯夜里不能全灭","enabled":true}))
+        .unwrap();
+    let mut ids = Vec::new();
+    for i in 0..characters {
+        let name = match i {
+            0 => "林霜".to_string(),
+            1 => "沈默".to_string(),
+            2 => "顾舟".to_string(),
+            _ => format!("路人{i}"),
+        };
+        let aliases = if i == 0 { json!(["霜儿"]) } else { json!([]) };
+        let c = lib
+            .create_character(json!({"projectId":project,"name":name,"aliases":aliases,"role":"supporting","summary":format!("{name}的一句话介绍"),"appearance":"青衣","constraints":["不能离开港城"]}))
+            .unwrap();
+        ids.push(c["id"].as_str().unwrap().to_string());
+    }
+    lib.create_location(json!({"projectId":project,"name":"旧客栈","summary":"门前有灯","rules":["子时后不许点灯"]}))
+        .unwrap();
+    let mut chapters = Vec::new();
+    for v in 0..volumes {
+        let parent = if volumes > 1 {
+            Some(
+                lib.create_outline_node(
+                    from_value(json!({"projectId":project,"level":"volume","title":format!("第{}卷","一二三四五六七八九十".chars().nth(v).unwrap()),"order":v})).unwrap(),
+                )
+                .unwrap()
+                .id,
+            )
+        } else {
+            None
+        };
+        let batch: Vec<OutlineNodeInput> = (0..per_volume)
+            .map(|c| {
+                from_value(json!({"projectId":project,"parentId":parent,"level":"chapter","title":format!("第{}章", v * per_volume + c + 1),"synopsis":"雨夜追查","order":c}))
+                    .unwrap()
+            })
+            .collect();
+        chapters.extend(
+            lib.create_outline_batch(batch)
+                .unwrap()
+                .into_iter()
+                .map(|n| n.id),
+        );
+    }
+    let current_index = chapters.len() - 2;
+    for (i, id) in chapters.iter().enumerate().take(current_index + 1) {
+        if prose_chars > 0 || i == current_index {
+            let chars = if prose_chars > 0 { prose_chars } else { 600 };
+            lib.save_blocks(
+                &project,
+                id,
+                from_value(json!([{"id":format!("b{i}"),"content":chapter_text(i + 1, chars)}]))
+                    .unwrap(),
+            )
+            .unwrap();
+        }
+        if i < current_index {
+            lib.save_chapter_digest(&project, id, &json!({"summary":format!("第{}章：林霜在雨夜找到一条新线索，线索指向旧港。", i + 1)}), "h")
+                .unwrap();
+        }
+    }
+    let current = chapters[current_index].clone();
+    let cast = [ids[0].clone(), ids[1].clone()];
+    lib.update_outline_node(
+        from_value(
+            json!({"id":current,"characterIds":cast,"location":"旧客栈","timeline":"第三夜"}),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    lib.create_relationship_for_tests(&project, &ids[0], &ids[2]);
+    Book {
+        _dir: dir,
+        lib,
+        project,
+        current,
+    }
+}
+
+trait TestRelations {
+    fn create_relationship_for_tests(&self, project: &str, a: &str, b: &str);
+}
+
+impl TestRelations for Library {
+    /// Relationships are created when a character proposal is accepted.
+    fn create_relationship_for_tests(&self, project: &str, a: &str, _b: &str) {
+        let name = self
+            .list_characters(project)
+            .unwrap()
+            .into_iter()
+            .find(|c| c["id"] == a)
+            .unwrap()["name"]
+            .clone();
+        self.accept_character_proposal(
+            project,
+            &json!({"name":"新角色","summary":"测试","visualAnchorPrompt":"x","relationToActiveCharacters":[{"targetCharacterName":name,"relationType":"师徒","description":"多年前拜师"}]}),
+        )
+        .unwrap();
+    }
+}
+
+fn budget(input: usize) -> Budget {
+    plan_budget(
+        ModelCaps {
+            window: 1_000_000,
+            max_output: 8192,
+            known: true,
+        },
+        Tier::Full,
+        4096,
+        None,
+        0,
+    )
+    .with_input(input)
+}
+
+fn packet(
+    b: &Book,
+    history: &[ChatMessage],
+    request: &str,
+    selection: Option<&str>,
+    input: usize,
+) -> Result<Packet, PacketError> {
+    packet_with(b, history, request, selection, &[], input)
+}
+
+fn packet_with(
+    b: &Book,
+    history: &[ChatMessage],
+    request: &str,
+    selection: Option<&str>,
+    attached: &[String],
+    input: usize,
+) -> Result<Packet, PacketError> {
+    build_packet(
+        &b.lib,
+        &PacketInput {
+            project_id: &b.project,
+            node_id: Some(&b.current),
+            mode: if selection.is_some() {
+                Mode::Rewrite
+            } else {
+                Mode::Draft
+            },
+            history,
+            request,
+            selection,
+            cursor: None,
+            fallback: None,
+            attached,
+            draft_tail: None,
+            tools: true,
+        },
+        &budget(input),
+        0,
+    )
+}
+
+#[test]
+fn short_books_send_earlier_chapters_and_all_cards_in_the_stable_prefix() {
+    let b = book(1, 12, 1600, 4, "short-story");
+    let p = packet(&b, &[], "继续写", None, 49_152).unwrap();
+    assert_eq!(p.provenance["profile"], "short");
+    assert!(p.system.contains("【前文】"));
+    assert!(p.system.contains("第1章里，雨一直下着"));
+    assert!(p.system.contains("【设定】"));
+    assert!(p.system.contains("【人物】路人3"));
+    assert!(
+        p.final_user.ends_with("【作者的话】\n继续写"),
+        "task comes last"
+    );
+    assert!(p.final_user.contains("【本章已写（光标前）】"));
+}
+
+#[test]
+fn long_books_select_relevant_cards_and_keep_the_rest_in_the_catalog() {
+    let b = book(3, 40, 1200, 30, "novel");
+    let p = packet(&b, &[], "让顾舟出场，和霜儿对话", None, 49_152).unwrap();
+    assert_eq!(p.provenance["profile"], "long");
+    assert!(p.tokens <= 49_152);
+    assert!(p.system.contains("【设定目录】"));
+    assert!(p.system.contains("- 人物｜路人17"));
+    assert!(
+        p.final_user.contains("【人物】林霜（别名：霜儿）"),
+        "present cast"
+    );
+    assert!(
+        p.final_user.contains("【人物】顾舟"),
+        "named in the request"
+    );
+    assert!(p.final_user.contains("【地点】旧客栈"));
+    assert!(
+        !p.final_user.contains("【人物】路人17"),
+        "unrelated characters stay in the catalog"
+    );
+    assert!(p.system.contains("【前情】"));
+    assert!(p.system.contains("当前卷：第三卷"));
+    assert!(p.final_user.contains("在场：林霜、沈默"));
+    assert!(p.final_user.contains("故事内时间：第三夜"));
+    assert!(p.final_user.contains("【下一章】"));
+    assert!(
+        !p.system.contains("createdAt") && !p.final_user.contains("updatedAt"),
+        "no raw JSON"
+    );
+    // Every card is whole.
+    for card in p
+        .final_user
+        .split("\n\n")
+        .filter(|c| c.starts_with("【人物】"))
+    {
+        assert!(card.contains("一句话："), "cut card: {card}");
+    }
+}
+
+#[test]
+fn packets_are_deterministic_and_unrelated_edits_keep_the_system_prefix() {
+    let b = book(3, 40, 1200, 30, "novel");
+    let first = packet(&b, &[], "继续", None, 49_152).unwrap();
+    let again = packet(&b, &[], "继续", None, 49_152).unwrap();
+    assert_eq!(first.system, again.system);
+    assert_eq!(first.final_user, again.final_user);
+    let other = b
+        .lib
+        .list_characters(&b.project)
+        .unwrap()
+        .into_iter()
+        .find(|c| c["name"] == "路人20")
+        .unwrap();
+    b.lib
+        .update_character(
+            json!({"id":other["id"],"backstory":"新写的来历","appearance":"改了外貌"}),
+        )
+        .unwrap();
+    let after = packet(&b, &[], "换一句话", None, 49_152).unwrap();
+    assert_eq!(
+        first.system, after.system,
+        "cache prefix survives an unrelated edit"
+    );
+}
+
+#[test]
+fn ultra_long_books_fit_every_tier_and_say_what_was_left_out() {
+    let b = book(10, 60, 0, 200, "novel");
+    for input in [49_152, 16_384] {
+        let p = packet(&b, &[], "继续写", None, input).unwrap();
+        assert!(p.tokens <= input, "{} > {input}", p.tokens);
+        assert!(
+            p.omissions.iter().any(|o| o.contains("前情")),
+            "{:?}",
+            p.omissions
+        );
+        assert!(p.final_user.contains("【人物】林霜"));
+    }
+}
+
+#[test]
+fn shrinking_budgets_keep_the_cast_by_dropping_levels_and_never_cut_the_authors_words() {
+    let b = book(3, 40, 1200, 30, "novel");
+    // The author pulls a crowd into the scene.
+    let crowd: Vec<String> = b
+        .lib
+        .list_characters(&b.project)
+        .unwrap()
+        .iter()
+        .filter(|c| c["name"].as_str().unwrap().starts_with("路人"))
+        .map(|c| c["id"].as_str().unwrap().to_string())
+        .collect();
+    let selection = "她把信放回桌上，没有拆开。";
+    let mut last_level = 0;
+    for input in [40_000, 12_000, 6_000, 3_500] {
+        let p = packet_with(&b, &[], "改得更克制", Some(selection), &crowd, input).unwrap();
+        assert!(p.tokens <= input);
+        let level = p.provenance["level"].as_u64().unwrap();
+        assert!(
+            level >= last_level,
+            "detail only goes down as the budget shrinks"
+        );
+        last_level = level;
+        if level > 0 {
+            assert!(p
+                .omissions
+                .iter()
+                .any(|o| o.contains(&format!("第 {level} 级"))));
+        }
+        if level < 5 {
+            for name in ["路人3", "路人17", "路人29"] {
+                assert!(
+                    p.final_user.contains(name),
+                    "{name} dropped at {input}/L{level}"
+                );
+            }
+        }
+        assert!(p.final_user.contains(&format!("【选段】\n{selection}")));
+        assert!(p.final_user.ends_with("【作者的话】\n改得更克制"));
+    }
+    assert!(last_level >= 3, "small budgets switch to compact cards");
+    let huge = "很长的选段。".repeat(2000);
+    let err = packet(&b, &[], "改", Some(&huge), 1_800).unwrap_err();
+    assert!(err.to_string().contains("窗口更大的模型"), "{err}");
+}
+
+#[test]
+fn long_conversations_fold_in_blocks_and_alternate() {
+    let b = book(1, 4, 400, 3, "novel");
+    let session = b
+        .lib
+        .create_session(ChatSessionInput {
+            project_id: Some(b.project.clone()),
+            ..Default::default()
+        })
+        .unwrap();
+    let mut parent: Option<String> = None;
+    for i in 0..28 {
+        let (role, content) = if i % 2 == 0 {
+            (
+                "user",
+                if i == 0 {
+                    "首要诉求：找到写信人".to_string()
+                } else {
+                    format!("作者第{i}轮")
+                },
+            )
+        } else {
+            ("assistant", format!("伴写第{i}轮"))
+        };
+        let m = b
+            .lib
+            .append_message(&session.id, parent.as_deref(), role, &content, &json!({}))
+            .unwrap();
+        parent = Some(m.id);
+        if i == 3 {
+            let t = b
+                .lib
+                .append_message(
+                    &session.id,
+                    parent.as_deref(),
+                    "tool",
+                    "{\"raw\":true}",
+                    &json!({"kind":"tool_result"}),
+                )
+                .unwrap();
+            parent = Some(t.id);
+        }
+    }
+    let history = b.lib.active_path(&session.id).unwrap();
+    let p = packet(&b, &history[..26], "继续", None, 49_152).unwrap();
+    assert_eq!(p.history[0].0, "user");
+    assert!(p.history[0].1.contains("【此前协商备忘】"));
+    assert!(p.history[0].1.contains("首要诉求：找到写信人"));
+    for pair in p.history.windows(2) {
+        assert_ne!(pair[0].0, pair[1].0, "roles alternate");
+    }
+    assert!(
+        p.history.iter().all(|(_, c)| !c.contains("\"raw\"")),
+        "tool rows stay out"
+    );
+    let later = packet(&b, &history[..28], "继续", None, 49_152).unwrap();
+    assert_eq!(
+        p.history[0], later.history[0],
+        "fold boundary moves in blocks"
+    );
+}

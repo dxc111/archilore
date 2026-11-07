@@ -1,8 +1,18 @@
-use crate::context::{estimate_tokens, prepare_context};
+use crate::context::budget_blend as blend_ratio;
+use crate::context::{
+    build_packet, estimate_tokens, fit_latest, plan_budget, Budget, Cursor, Mode, PacketInput,
+    ProseFallback, Tier, MAX_LEVEL,
+};
 use archilore_library::{walk_active_path, Library};
-use archilore_models::{completion_model, model_limits, redact_error};
-use archilore_narrative::cowrite_tools;
+use archilore_models::{
+    completion_model, context_exceeded, model_caps, parse_context_limit, parse_prompt_tokens,
+    redact_error,
+};
+use archilore_narrative::{cowrite_tools, ToolOptions};
+use archilore_secrets::{get_model_profile, update_model_profile};
 use futures::StreamExt;
+use rig::completion::{CacheRetention, GenerationOptions, OnUnsupported};
+use rig::message::Message;
 use rig::prelude::{AgentBuilder, MultiTurnStreamItem};
 use rig::streaming::{Item, StreamEvent};
 use serde_json::{json, Value};
@@ -138,7 +148,7 @@ impl Drop for ActiveTurn {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct TurnRequest {
     pub session_id: String,
     pub project_id: String,
@@ -149,6 +159,27 @@ pub struct TurnRequest {
     pub model_id: String,
     pub api_key: String,
     pub base_url: String,
+    /// `draft`, `rewrite`, `chat`, …; inferred when absent.
+    pub mode: Option<String>,
+    /// The passage the author selected, sent verbatim.
+    pub selection: Option<String>,
+    pub cursor: Option<Cursor>,
+    pub fallback: Option<ProseFallback>,
+    pub attached_lore_ids: Vec<String>,
+}
+
+/// Estimated tokens of the tool definitions the request carries.
+fn tool_tokens(tools: &[rig::tool::DynamicTool]) -> usize {
+    tools
+        .iter()
+        .map(|tool| {
+            let def = tool.definition();
+            estimate_tokens(&format!(
+                "{}{}{}",
+                def.name, def.description, def.parameters
+            )) + 8
+        })
+        .sum()
 }
 
 pub async fn run_turn(
@@ -214,39 +245,104 @@ pub async fn run_turn(
         None
     };
     let base = original.as_ref().map(|m| m.content.as_str()).unwrap_or("");
-    let prompt = if original.is_some() {
-        format!("接着以下草稿继续写，不重复已有句子，不解释续写指令：\n{base}")
+    // Continuing a draft keeps the request that started it; only the
+    // draft's ending is sent (§6.6).
+    let author_words = if original.is_some() {
+        while history.last().is_some_and(|m| m.role == "tool") {
+            history.pop();
+        }
+        match history.last() {
+            Some(m) if m.role == "user" => history.pop().map(|m| m.content).unwrap_or_default(),
+            _ => String::new(),
+        }
     } else {
         request.prompt.clone()
     };
-    if prompt.trim().is_empty() {
+    if original.is_none() && author_words.trim().is_empty() {
         return Err("请输入本轮创作要求".into());
     }
+    let selection = request
+        .selection
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let mode = match &original {
+        Some(m) => Mode::parse(m.metadata["turn"]["mode"].as_str().or(Some("draft")), false),
+        None => Mode::parse(request.mode.as_deref(), selection.is_some()),
+    };
     let provider = archilore_secrets::normalize_provider(&request.provider);
-    let (input_budget, output_budget) = model_limits(&provider, &request.model_id);
-    let tools = cowrite_tools(
-        library.clone(),
-        &request.project_id,
-        Some(archilore_models::ModelConfig {
-            provider: provider.clone(),
-            model: request.model_id.clone(),
-            key: request.api_key.clone(),
-            base: request.base_url.clone(),
-        }),
-    );
-    let tool_tokens: usize = tools
-        .iter()
-        .map(|tool| estimate_tokens(&tool.definition().parameters.to_string()))
-        .sum();
-    let budget = input_budget.saturating_sub(tool_tokens + 256);
-    let mut context = prepare_context(
-        &library,
-        &request.project_id,
-        active_node,
-        &history,
-        &prompt,
-        budget,
-    )?;
+    let root = library.data_root().to_path_buf();
+    let profile = get_model_profile(&root, &provider, &request.model_id).unwrap_or_default();
+    let mut caps = model_caps(&provider, &request.model_id, profile.context_window);
+    let tier = Tier::from_setting(&library.get_setting("ai.budgetTier").unwrap_or(Value::Null));
+    let use_tools = profile.supports_tools != Some(false);
+    let model_config = archilore_models::ModelConfig {
+        provider: provider.clone(),
+        model: request.model_id.clone(),
+        key: request.api_key.clone(),
+        base: request.base_url.clone(),
+    };
+    let probe = if use_tools {
+        cowrite_tools(
+            library.clone(),
+            &request.project_id,
+            None,
+            ToolOptions::default(),
+        )
+    } else {
+        Vec::new()
+    };
+    let definitions = tool_tokens(&probe);
+    let selection_tokens = selection.map(estimate_tokens).unwrap_or(0);
+    let plan = |caps: archilore_models::ModelCaps| {
+        plan_budget(
+            caps,
+            tier,
+            mode.output_want(selection_tokens),
+            profile.token_ratio,
+            definitions,
+        )
+    };
+    let mut budget = plan(caps);
+    let tools = if use_tools {
+        cowrite_tools(
+            library.clone(),
+            &request.project_id,
+            Some(model_config),
+            ToolOptions {
+                read_budget_chars: (budget.input / 4).clamp(2_000, 20_000),
+                chapter_page_chars: (budget.input / 8).clamp(1_000, 4_000),
+            },
+        )
+    } else {
+        Vec::new()
+    };
+    let draft_tail = original
+        .as_ref()
+        .map(|_| fit_latest(base, (budget.input / 8).clamp(200, 1500)));
+    let packet_for = |budget: &Budget, level: u8| {
+        build_packet(
+            &library,
+            &PacketInput {
+                project_id: &request.project_id,
+                node_id: active_node,
+                mode,
+                history: &history,
+                request: &author_words,
+                selection,
+                cursor: request.cursor.as_ref(),
+                fallback: request.fallback.as_ref(),
+                attached: &request.attached_lore_ids,
+                draft_tail: draft_tail.as_deref(),
+                tools: use_tools,
+            },
+            budget,
+            level,
+        )
+        .map_err(|e| e.to_string())
+    };
+    let mut packet = packet_for(&budget, 0)?;
+    let mut omissions = packet.omissions.clone();
     let user_message = if original.is_none() {
         Some(
             library
@@ -290,6 +386,8 @@ pub async fn run_turn(
     let mut status = "completed";
     let mut error = None;
     let mut retried = false;
+    let mut first_input: Option<u64> = None;
+    let mut last_output = 0u64;
     loop {
         let model = match completion_model(
             &provider,
@@ -304,17 +402,44 @@ pub async fn run_turn(
                 break;
             }
         };
-        let agent = AgentBuilder::new(model)
+        let mut options = GenerationOptions::new().on_unsupported(OnUnsupported::Ignore);
+        match provider.as_str() {
+            "anthropic" => options = options.cache(CacheRetention::Short),
+            "openai" => options = options.cache_key(request.project_id.clone()),
+            _ => {}
+        }
+        let mut builder = AgentBuilder::new(model)
             .provider_option(
                 rig::providers::openai::extension::OpenAiOptions::default().store(false),
             )
-            .preamble(&context.preamble)
+            .options(options)
+            .preamble(&packet.system)
             .dynamic_tools(tools.clone())
-            .max_tokens(output_budget as u64)
-            .default_max_turns(8)
-            .build();
-        let mut stream = agent.prompt(&context.prompt).stream();
-        let mut retry = false;
+            .max_tokens(budget.output as u64)
+            .default_max_turns(mode.max_turns());
+        if provider == "ollama" {
+            builder = builder.provider_option(
+                rig::providers::ollama::extension::OllamaOptions::default()
+                    .num_ctx(caps.window as u32),
+            );
+        }
+        let agent = builder.build();
+        let prior: Vec<Message> = packet
+            .history
+            .iter()
+            .map(|(role, content)| {
+                if role == "user" {
+                    Message::user(content.clone())
+                } else {
+                    Message::assistant(content.clone())
+                }
+            })
+            .collect();
+        let mut stream = agent
+            .prompt(packet.final_user.as_str())
+            .history(prior)
+            .stream();
+        let mut retry: Option<String> = None;
         loop {
             if *cancel.borrow() {
                 status = "paused";
@@ -422,17 +547,30 @@ pub async fn run_turn(
                     }
                 }
                 Ok(MultiTurnStreamItem::CompletionCall(call)) => {
-                    usage[0] += call.usage.input_tokens.unwrap_or(0);
+                    let input = call.usage.input_tokens.unwrap_or(0);
+                    let cached = call.usage.cached_input_tokens.unwrap_or(0);
+                    let created = call.usage.cache_creation_input_tokens.unwrap_or(0);
+                    if first_input.is_none() && input > 0 {
+                        // Anthropic reports cached prompt tokens apart from
+                        // `input_tokens`; OpenAI-style usage already includes them.
+                        first_input = Some(if provider == "anthropic" {
+                            input + cached + created
+                        } else {
+                            input
+                        });
+                    }
+                    usage[0] += input;
                     usage[1] += call.usage.output_tokens.unwrap_or(0);
-                    usage[2] += call.usage.cached_input_tokens.unwrap_or(0);
-                    usage[3] += call.usage.cache_creation_input_tokens.unwrap_or(0);
+                    usage[2] += cached;
+                    usage[3] += created;
+                    last_output = call.usage.output_tokens.unwrap_or(0);
                 }
                 Ok(_) => {}
                 Err(err) => {
                     let reason = redact_error(&err.to_string(), &request.api_key);
                     if !retried && text.is_empty() && traces.is_empty() && context_exceeded(&reason)
                     {
-                        retry = true;
+                        retry = Some(reason);
                     } else {
                         status = "error";
                         error = Some(reason);
@@ -441,23 +579,37 @@ pub async fn run_turn(
                 }
             }
         }
-        if retry {
+        if let Some(reason) = retry {
             retried = true;
-            let previous_omissions = context.omissions.clone();
-            match prepare_context(
-                &library,
-                &request.project_id,
-                active_node,
-                &history,
-                &prompt,
-                budget / 2,
-            ) {
-                Ok(mut reduced) => {
-                    reduced.omissions.extend(previous_omissions);
-                    reduced
-                        .omissions
-                        .push("模型报告上下文过长，已压缩材料并重试一次".into());
-                    context = reduced;
+            // Learn the real limit when the vendor states it, then retry one
+            // level smaller and in proportion to the overrun (§6.3).
+            if let Some(limit) = parse_context_limit(&reason) {
+                if (limit as usize) < caps.window {
+                    let _ = update_model_profile(&root, &provider, &request.model_id, |p| {
+                        p.context_window = Some(limit)
+                    });
+                    caps = model_caps(&provider, &request.model_id, Some(limit));
+                }
+            }
+            let mut next = plan(caps);
+            let scaled = match parse_prompt_tokens(&reason) {
+                Some(sent) if sent > 0 => {
+                    let limit = caps.window.saturating_sub(budget.output) as f64;
+                    (packet.tokens as f64 * (limit / sent as f64) * 0.9) as usize
+                }
+                _ => budget.input * 6 / 10,
+            };
+            next = next.with_input(next.input.min(scaled).min(budget.input * 9 / 10));
+            budget = next;
+            match packet_for(&budget, (packet.level + 1).min(MAX_LEVEL)) {
+                Ok(reduced) => {
+                    packet = reduced;
+                    for note in &packet.omissions {
+                        if !omissions.contains(note) {
+                            omissions.push(note.clone());
+                        }
+                    }
+                    omissions.push("模型报告上下文过长，已按它的上限压缩材料并重试一次".into());
                     emit(
                         json!({"type":"reset","turnId":turn_id,"sessionId":request.session_id,"reason":"context_retry"}),
                     );
@@ -475,8 +627,26 @@ pub async fn run_turn(
         status = "error";
         error = Some("模型未返回正文，请重试或检查所选模型".into());
     }
+    if status == "completed"
+        && !text.trim().is_empty()
+        && last_output as usize >= budget.output.saturating_sub(16)
+    {
+        status = "paused";
+        omissions.push("写到了这次的输出上限，可以点继续写".into());
+    }
+    if let Some(actual) = first_input {
+        let raw = packet.tokens as f64 / budget.ratio + definitions as f64;
+        if raw > 500.0 {
+            let observed = actual as f64 / raw;
+            let _ = update_model_profile(&root, &provider, &request.model_id, |p| {
+                p.token_ratio = Some(blend_ratio(p.token_ratio, observed))
+            });
+        }
+    }
+    let mut provenance = packet.provenance.clone();
+    provenance["actualInput"] = json!(first_input);
     let full = join_continuation(base, &text);
-    let record = json!({"turnId":turn_id,"provider":provider,"modelId":request.model_id,"ttftMs":ttft,"totalMs":started.elapsed().as_millis() as u64,"usage":{"input":usage[0],"output":usage[1],"cacheRead":usage[2],"cacheWrite":usage[3]},"tools":traces,"omissions":context.omissions,"retriedAfterContextExceeded":retried,"status":status,"error":error,"proposals":metadata["proposals"],"locationProposals":metadata["locationProposals"],"foreshadowingProposals":metadata["foreshadowingProposals"],"outlineDeletions":metadata["outlineDeletions"]});
+    let record = json!({"turnId":turn_id,"provider":provider,"modelId":request.model_id,"mode":mode.as_str(),"ttftMs":ttft,"totalMs":started.elapsed().as_millis() as u64,"usage":{"input":usage[0],"output":usage[1],"cacheRead":usage[2],"cacheWrite":usage[3]},"tools":traces,"omissions":omissions,"packet":provenance,"contextLevel":packet.level,"retriedAfterContextExceeded":retried,"status":status,"error":error,"proposals":metadata["proposals"],"locationProposals":metadata["locationProposals"],"foreshadowingProposals":metadata["foreshadowingProposals"],"outlineDeletions":metadata["outlineDeletions"]});
     metadata["turn"] = record.clone();
     metadata["isPaused"] = json!(status == "paused");
     metadata["omissions"] = record["omissions"].clone();
@@ -496,30 +666,12 @@ pub async fn run_turn(
     library
         .prune_tool_results(&request.session_id, 2)
         .map_err(|e| e.to_string())?;
-    if !context.folded.is_empty() {
-        library
-            .set_context_summary(&request.session_id, &context.folded)
-            .map_err(|e| e.to_string())?;
-    }
     emit(
         json!({"type":"done","turnId":turn_id,"sessionId":request.session_id,"status":status,"error":error}),
     );
     Ok(
         json!({"status":status,"userMessage":user_message,"assistantMessage":assistant,"fullOutput":full,"turn":record}),
     )
-}
-
-fn context_exceeded(error: &str) -> bool {
-    let text = error.to_lowercase();
-    [
-        "context_length_exceeded",
-        "maximum context length",
-        "prompt is too long",
-        "too many tokens",
-        "context window",
-    ]
-    .iter()
-    .any(|p| text.contains(p))
 }
 
 fn join_continuation(base: &str, extra: &str) -> String {

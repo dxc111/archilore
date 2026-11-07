@@ -15,12 +15,41 @@ fn lib(app: &AppHandle) -> Result<&'static std::sync::Arc<archilore_library::Lib
     host::library(app)
 }
 
+/// Settings key for the model the author last used in the co-writer.
+pub(crate) const ACTIVE_MODEL: &str = "ai.activeModel";
+
+/// Remember the model the author picked, so background work (chapter
+/// summaries, session memos) uses it instead of a fixed vendor.
+pub(crate) fn remember_model(app: &AppHandle, provider: &str, model_id: &str) {
+    if let Ok(lib) = lib(app) {
+        let _ = lib.set_setting(
+            ACTIVE_MODEL,
+            &json!({"provider": provider, "modelId": model_id}),
+        );
+    }
+}
+
+/// Credentials for a model call. Without an explicit provider, the model the
+/// author last used in the co-writer is chosen.
 pub(crate) fn creds(
     app: &AppHandle,
     provider: Option<String>,
     model_id: Option<String>,
 ) -> Result<ModelConfig, String> {
-    let provider = archilore_secrets::normalize_provider(provider.as_deref().unwrap_or("openai"));
+    let active = lib(app)?.get_setting(ACTIVE_MODEL).unwrap_or(Value::Null);
+    let active_provider = active["provider"].as_str().map(str::to_string);
+    let explicit = provider.is_some();
+    let provider = archilore_secrets::normalize_provider(
+        provider
+            .or(active_provider.clone())
+            .as_deref()
+            .unwrap_or("openai"),
+    );
+    let model_id = model_id.or_else(|| {
+        (!explicit || active_provider.as_deref() == Some(provider.as_str()))
+            .then(|| active["modelId"].as_str().map(str::to_string))
+            .flatten()
+    });
     let root = host::data_root(app)?.clone();
     let meta = archilore_secrets::get_meta(&root, &provider).map_err(map_err)?;
     let key = archilore_secrets::get_api_key(&provider)
@@ -43,10 +72,6 @@ pub(crate) fn creds(
 
 async fn complete_json(creds: &ModelConfig, system: &str, user: &str) -> Result<Value, String> {
     creds.json(system, user).await
-}
-
-fn prose(content: &Value) -> String {
-    archilore_library::prose_text(content)
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -73,8 +98,14 @@ pub fn character_delete(app: AppHandle, id: String) -> Result<Value, String> {
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub fn character_search(app: AppHandle, query: String) -> Result<Vec<Value>, String> {
-    lib(&app)?.search_characters(&query).map_err(map_err)
+pub fn character_search(
+    app: AppHandle,
+    project_id: String,
+    query: String,
+) -> Result<Vec<Value>, String> {
+    lib(&app)?
+        .search_characters(&project_id, &query)
+        .map_err(map_err)
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -524,7 +555,7 @@ pub async fn chat_resume(app: AppHandle, data: Value) -> Result<Value, String> {
         .get("modelId")
         .and_then(|item| item.as_str())
         .map(str::to_string);
-    let creds = creds(&app, provider.clone(), model_id)?;
+    let creds = creds(&app, provider, model_id)?;
 
     let app_emit = app.clone();
     run_turn(
@@ -538,10 +569,11 @@ pub async fn chat_resume(app: AppHandle, data: Value) -> Result<Value, String> {
                 .and_then(Value::as_str)
                 .map(str::to_string),
             resume_message_id: Some(message_id),
-            provider: provider.unwrap_or_else(|| "openai".into()),
+            provider: creds.provider,
             model_id: creds.model,
             api_key: creds.key,
             base_url: creds.base,
+            ..Default::default()
         },
         move |event| {
             let _ = app_emit.emit(crate::CHAT_STREAM, event);
@@ -629,32 +661,20 @@ pub fn pacing_evaluate(
 #[tauri::command(rename_all = "camelCase")]
 pub fn pacing_analyze(app: AppHandle, project_id: String) -> Result<Value, String> {
     let library = lib(&app)?;
-    let tree = library.load_outline(&project_id).map_err(map_err)?;
     let mut metrics = Vec::new();
     let mut order = 0i64;
-    fn walk(
-        library: &archilore_library::Library,
-        project_id: &str,
-        nodes: &[archilore_library::OutlineNode],
-        metrics: &mut Vec<Value>,
-        order: &mut i64,
-    ) -> Result<(), String> {
-        for node in nodes {
-            if node.level != "volume" {
-                *order += 1;
-                let blocks = library.load_blocks(project_id, &node.id).map_err(map_err)?;
-                let text = blocks
-                    .iter()
-                    .map(|block| prose(&block.content))
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                metrics.push(evaluate_chapter(&node.id, &node.title, *order, &text));
-            }
-            walk(library, project_id, &node.children, metrics, order)?;
-        }
-        Ok(())
+    for node in library
+        .reading_order(&project_id)
+        .map_err(map_err)?
+        .iter()
+        .filter(|node| node.level != "volume")
+    {
+        order += 1;
+        let text = library
+            .chapter_prose(&project_id, &node.id)
+            .map_err(map_err)?;
+        metrics.push(evaluate_chapter(&node.id, &node.title, order, &text));
     }
-    walk(library, &project_id, &tree.roots, &mut metrics, &mut order)?;
     let avg = |key: &str| -> i64 {
         if metrics.is_empty() {
             return 0;

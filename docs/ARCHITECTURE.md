@@ -57,7 +57,7 @@ Rig 0.45 为命名厂商使用对应客户端；OpenAI 使用 Responses，自定
 
 伴写监听就绪后发送，文本、工具、提议与终态完整返回。取消通过 Tokio watch 唤醒；续写原位更新消息，保留 ID 和分支。人物、地点、伏笔先提议，删除先确认，草稿由作者插入正文。
 
-上下文包括当前章节、关联档案、前情、关系、伏笔及文风。摘要采用结构化模型提取和离线回退；候选实体不会自动成为档案。细节见 [伴写](specs/AGENT_SYSTEM.md)、[上下文](specs/CONTEXT_WINDOW_GOVERNANCE.md) 与 [记忆](specs/MEMORY_SYSTEM.md)。
+每轮伴写由 `archilore-agent` 的上下文引擎装配：规则与文风、设定目录和前情放在可缓存的 system 前缀；对话作为真实多轮消息；相关设定卡、光标前后的正文和本轮任务放在最后一条消息。材料超出预算时整级精简并说明少了什么。摘要采用结构化模型提取和离线回退；候选设定不会自动进入档案。细节见 [伴写设计](specs/AI_DESIGN.md)、[伴写回合](specs/AGENT_SYSTEM.md) 与 [记忆](specs/MEMORY_SYSTEM.md)。
 
 ## 当前范围之外
 

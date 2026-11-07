@@ -28,24 +28,161 @@ pub fn redact_error(error: &str, key: &str) -> String {
         .collect()
 }
 
-pub fn model_limits(provider: &str, model: &str) -> (usize, usize) {
-    let reference = format!(
-        "{}/{model}",
-        if provider == "google" {
-            "google"
-        } else {
-            provider
-        }
-    );
+/// What a model can take, before any budget tier is applied.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModelCaps {
+    /// Context window in tokens.
+    pub window: usize,
+    /// Largest output the model accepts.
+    pub max_output: usize,
+    /// `true` when the window came from the vendor catalog or the author,
+    /// not from the default.
+    pub known: bool,
+}
+
+/// Window used when neither the author nor the catalog knows the model.
+/// Ollama defaults small because its own default is small and it truncates
+/// silently; we send this value as `num_ctx` so both sides agree.
+pub fn default_window(provider: &str) -> usize {
+    match normalize_provider(provider).as_str() {
+        "ollama" => 8192,
+        _ => 32768,
+    }
+}
+
+pub fn model_caps(provider: &str, model: &str, window_override: Option<u32>) -> ModelCaps {
+    let provider = normalize_provider(provider);
+    let reference = format!("{provider}/{model}");
     let spec = rig::catalog::Catalog::builtin()
         .resolve(&reference)
         .ok()
         .map(|r| r.spec);
-    let window = spec.and_then(|s| s.context_window).unwrap_or(8192) as usize;
-    let output = (window / 4)
-        .clamp(1024, 4096)
-        .min(spec.and_then(|s| s.max_output_tokens).unwrap_or(4096) as usize);
-    (window.saturating_sub(output).min(32768), output)
+    let catalog_window = spec.and_then(|s| s.context_window).map(|w| w as usize);
+    let window = window_override
+        .map(|w| w as usize)
+        .or(catalog_window)
+        .unwrap_or_else(|| default_window(&provider))
+        .max(2048);
+    let max_output = spec
+        .and_then(|s| s.max_output_tokens)
+        .map(|w| w as usize)
+        .unwrap_or(8192)
+        .min(window / 2)
+        .max(512);
+    ModelCaps {
+        window,
+        max_output,
+        known: window_override.is_some() || catalog_window.is_some(),
+    }
+}
+
+/// Input and output budget for one-shot calls (authoring, summaries): the
+/// standard tier, without the per-turn packet planning.
+pub fn model_limits(provider: &str, model: &str) -> (usize, usize) {
+    let caps = model_caps(provider, model, None);
+    let output = (caps.window / 4).clamp(1024, 4096).min(caps.max_output);
+    (
+        (caps.window.saturating_sub(output) * 9 / 10).min(49152),
+        output,
+    )
+}
+
+/// Whether a vendor error means the request was longer than the model takes.
+pub fn context_exceeded(error: &str) -> bool {
+    let text = error.to_lowercase();
+    [
+        "context_length_exceeded",
+        "maximum context length",
+        "prompt is too long",
+        "too many tokens",
+        "context window",
+        "input is too long",
+        "exceeds the context",
+        "reduce the length",
+    ]
+    .iter()
+    .any(|p| text.contains(p))
+}
+
+/// The real context limit, when the vendor's error states it, e.g.
+/// "maximum context length is 6000 tokens" or
+/// "prompt is too long: 210000 tokens > 200000 maximum".
+pub fn parse_context_limit(error: &str) -> Option<u32> {
+    use std::sync::LazyLock;
+    static PATTERNS: LazyLock<Vec<regex::Regex>> = LazyLock::new(|| {
+        [
+            r"(?i)maximum context length (?:is|of) (\d+)",
+            r"(?i)context (?:window|length) (?:is|of) (\d+)",
+            r"(?i)>\s*(\d+)\s*maximum",
+            r"(?i)(?:limit|maximum) (?:is|of) (\d+) tokens",
+            r"(?i)n_ctx[^0-9]*(\d+)",
+        ]
+        .iter()
+        .map(|p| regex::Regex::new(p).expect("valid limit pattern"))
+        .collect()
+    });
+    PATTERNS.iter().find_map(|pattern| {
+        pattern
+            .captures(error)
+            .and_then(|c| c[1].parse::<u32>().ok())
+            .filter(|limit| *limit >= 512)
+    })
+}
+
+/// Tokens the vendor reported for a prompt we estimated, when the error says.
+pub fn parse_prompt_tokens(error: &str) -> Option<u32> {
+    use std::sync::LazyLock;
+    static PATTERNS: LazyLock<Vec<regex::Regex>> = LazyLock::new(|| {
+        [
+            r"(?i)prompt is too long:\s*(\d+)\s*tokens",
+            r"(?i)you requested (\d+) tokens",
+            r"(?i)resulted in (\d+) tokens",
+            r"(?i)your messages? resulted in (\d+)",
+        ]
+        .iter()
+        .map(|p| regex::Regex::new(p).expect("valid usage pattern"))
+        .collect()
+    });
+    PATTERNS.iter().find_map(|pattern| {
+        pattern
+            .captures(error)
+            .and_then(|c| c[1].parse::<u32>().ok())
+    })
+}
+
+#[cfg(test)]
+mod limit_tests {
+    use super::*;
+
+    #[test]
+    fn vendor_limits_are_read_from_errors() {
+        assert_eq!(
+            parse_context_limit("This model's maximum context length is 6000 tokens. However, you requested 9000 tokens"),
+            Some(6000)
+        );
+        assert_eq!(
+            parse_prompt_tokens("This model's maximum context length is 6000 tokens. However, you requested 9000 tokens"),
+            Some(9000)
+        );
+        assert_eq!(
+            parse_context_limit("prompt is too long: 210000 tokens > 200000 maximum"),
+            Some(200000)
+        );
+        assert_eq!(parse_context_limit("rate limited"), None);
+        assert!(context_exceeded("Error: context_length_exceeded"));
+        assert!(!context_exceeded("429 Too Many Requests"));
+    }
+
+    #[test]
+    fn unknown_models_get_a_usable_default_and_overrides_win() {
+        let custom = model_caps("custom", "fixture", None);
+        assert_eq!(custom.window, 32768);
+        assert!(!custom.known);
+        assert_eq!(model_caps("ollama", "unknown-local", None).window, 8192);
+        let set = model_caps("custom", "fixture", Some(128000));
+        assert_eq!(set.window, 128000);
+        assert!(set.known);
+    }
 }
 
 #[derive(Debug, Error)]

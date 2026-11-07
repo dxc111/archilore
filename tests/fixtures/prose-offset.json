@@ -1,0 +1,14 @@
+{
+  "html": "<p>第一段，有&amp;符号。</p><p>第二段<br>换行后。</p><p></p><p>第三段😀结束。</p>",
+  "doc": {
+    "type": "doc",
+    "content": [
+      { "type": "paragraph", "content": [{ "type": "text", "text": "第一段，有&符号。" }] },
+      { "type": "paragraph", "content": [{ "type": "text", "text": "第二段" }, { "type": "hardBreak" }, { "type": "text", "text": "换行后。" }] },
+      { "type": "paragraph" },
+      { "type": "paragraph", "content": [{ "type": "text", "text": "第三段😀结束。" }] }
+    ]
+  },
+  "cursorAfter": "第三段😀",
+  "expectedOffset": 28
+}

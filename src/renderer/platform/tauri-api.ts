@@ -15,6 +15,7 @@ import type {
   ContentBlock,
   CowriteStreamEvent,
   CowriteTurnResult,
+  CowriteSendData,
   OutlineNode,
   Project,
   Series,
@@ -109,7 +110,8 @@ export function createTauriApi(): WindowApi {
       create: (data: unknown) => invoke(TAURI_COMMANDS.CHARACTER_CREATE, { data }),
       update: (data: unknown) => invoke(TAURI_COMMANDS.CHARACTER_UPDATE, { data }),
       delete: (id: string) => invoke(TAURI_COMMANDS.CHARACTER_DELETE, { id }),
-      search: (query: string) => invoke(TAURI_COMMANDS.CHARACTER_SEARCH, { query }),
+      search: (projectId: string, query: string) =>
+        invoke(TAURI_COMMANDS.CHARACTER_SEARCH, { projectId, query }),
       toggleScope: (id: string) => invoke(TAURI_COMMANDS.CHARACTER_TOGGLE_SCOPE, { id }),
     },
     location: {
@@ -200,14 +202,7 @@ export function createTauriApi(): WindowApi {
           sessionId,
           keepRecentTurns,
         }),
-      sendMessage: async (data: {
-        sessionId: string;
-        projectId: string;
-        activeNodeId?: string;
-        prompt: string;
-        provider?: string;
-        modelId?: string;
-      }) => {
+      sendMessage: async (data: CowriteSendData) => {
         await ensureStreamBus();
         return invoke<CowriteTurnResult>(TAURI_COMMANDS.CHAT_STREAM, { data });
       },

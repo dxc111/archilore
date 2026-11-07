@@ -134,6 +134,70 @@ export interface CowriteToolTrace {
   summary: string;
 }
 
+/** 伴写本轮的任务；缺省时由后端按入口推断（有选段为改写，否则为对话）。 */
+export type CowriteMode = 'chat' | 'draft' | 'rewrite' | 'plan' | 'brainstorm' | 'ask' | 'check';
+
+/** 光标在本章纯文本中的位置。offset 为 UTF-16 偏移，段落之间是一个空行。 */
+export interface CowriteCursor {
+  nodeId: string;
+  offset: number;
+  /** 光标前最多 32 个字，用于在已保存正文里重新找到光标 */
+  quoteBefore: string;
+}
+
+/** 稿纸上的原文。已保存正文和光标对不上时，后端改用这段文字。 */
+export interface CowriteFallbackWindow {
+  before: string;
+  after: string;
+}
+
+/** 随伴写请求发送的结构化材料：作者原话之外，不再把正文拼进 prompt。 */
+export interface CowriteRequestContext {
+  mode?: CowriteMode;
+  selection?: { text: string };
+  cursor?: CowriteCursor;
+  fallbackWindow?: CowriteFallbackWindow;
+  attachedLoreIds?: string[];
+}
+
+export interface CowriteSendData extends CowriteRequestContext {
+  sessionId: string;
+  projectId: string;
+  activeNodeId?: string;
+  prompt: string;
+  provider?: string;
+  modelId?: string;
+}
+
+/** 这一轮带上和没带上的材料，按层记录（见 docs/specs/AI_DESIGN.md §4.4）。 */
+export interface CowritePacketItem {
+  kind: string;
+  id?: string;
+  label: string;
+  reason?: string;
+}
+
+export interface CowritePacketLayer {
+  layer: string;
+  included: CowritePacketItem[];
+  omitted: CowritePacketItem[];
+  estimatedTokens: number;
+}
+
+export interface CowritePacketProvenance {
+  profile: 'short' | 'long' | 'ultra';
+  tier: 'lean' | 'standard' | 'full';
+  level: number;
+  mode: CowriteMode;
+  layers: CowritePacketLayer[];
+  fetched: Array<{ tool: string; label: string }>;
+  skills: string[];
+  usedUnsavedText: boolean;
+  estimatedInput: number;
+  actualInput?: number | null;
+  ambiguousNames: string[];
+}
+
 export interface CowriteTurnRecord {
   turnId: string;
   provider: string;
@@ -143,6 +207,9 @@ export interface CowriteTurnRecord {
   usage: CowriteTurnUsage;
   tools: CowriteToolTrace[];
   omissions: string[];
+  mode?: CowriteMode;
+  packet?: CowritePacketProvenance;
+  contextLevel?: number;
   retriedAfterContextExceeded: boolean;
   status: CowriteTurnStatus;
   error?: string;

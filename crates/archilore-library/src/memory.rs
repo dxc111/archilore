@@ -12,33 +12,24 @@ impl Library {
         })
     }
 
-    /// Save memory, never turn extracted candidates into confirmed lore records.
+    /// Save the session memo. It describes the discussion, not the prose, so it
+    /// never touches the chapter digests that later chapters read as 前情.
     pub fn save_session_digest(
         &self,
         session_id: &str,
         digest: &Value,
-        source_hash: &str,
+        _source_hash: &str,
     ) -> Result<()> {
-        let session = self
-            .get_session(session_id)?
+        self.get_session(session_id)?
             .ok_or_else(|| LibraryError::Message("会话未找到".into()))?;
-        let node = session
-            .node_id
-            .as_deref()
-            .map(|id| self.require_node(&session.project_id, id))
-            .transpose()?;
         let summary = digest["summary"]
             .as_str()
             .ok_or_else(|| LibraryError::Message("摘要格式无效".into()))?;
-        self.transaction(|conn| {
-            let now = iso_now();
+        self.with_conn(|conn| {
             conn.execute(
                 "UPDATE chat_sessions SET context_summary = ?1, updated_at = ?2 WHERE id = ?3",
-                params![summary, now, session_id],
+                params![summary, iso_now(), session_id],
             )?;
-            if let Some(node) = node {
-                write_chapter_digest(conn, &node, digest, source_hash)?;
-            }
             Ok(())
         })
     }

@@ -4,7 +4,8 @@
 
 import { create } from 'zustand';
 import { getDefaultModelForProvider } from '@shared/models';
-import type { AuditViolation, ChatSession, CowriteStreamEvent, CowriteMessageMetadata } from '@shared/types/index.js';
+import type { AuditViolation, ChatSession, CowriteStreamEvent, CowriteMessageMetadata, CowriteRequestContext } from '@shared/types/index.js';
+import { useEditorStore } from './editor.store';
 import { useOutlineStore } from './outline.store';
 import { useProjectStore } from './project.store';
 import { showToast } from './toast.store';
@@ -55,7 +56,8 @@ interface AgentState {
     prompt: string,
     onChunk?: (chunk: string) => void,
     overrideProvider?: string,
-    overrideModelId?: string
+    overrideModelId?: string,
+    requestContext?: CowriteRequestContext
   ) => Promise<boolean>;
 
   auditContent: (projectId: string, text: string) => Promise<AuditViolation[]>;
@@ -331,7 +333,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     prompt: string,
     onChunk?: (chunk: string) => void,
     overrideProvider?: string,
-    overrideModelId?: string
+    overrideModelId?: string,
+    requestContext?: CowriteRequestContext
   ) => {
     if (get().isGenerating || !prompt.trim()) return false;
     const provider = overrideProvider || get().activeProvider;
@@ -408,7 +411,12 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     });
 
     try {
+      // 先把稿纸存盘，后端从已保存正文里读取光标前后的文字。
+      const editor = useEditorStore.getState();
+      if (editor.flushEditor) await editor.flushEditor().catch(() => false);
+      const material = requestContext ?? (activeNodeId ? editor.cursorContext?.(false) : null) ?? {};
       const result = await window.api.chat.sendMessage({
+        ...material,
         sessionId,
         projectId,
         activeNodeId: activeNodeId || undefined,

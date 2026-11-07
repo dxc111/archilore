@@ -1,5 +1,5 @@
 use archilore_library::Library;
-use archilore_narrative::{cowrite_tools, lint_de_ai};
+use archilore_narrative::{cowrite_tools, lint_de_ai, ToolOptions};
 use serde_json::{from_value, json};
 use std::sync::Arc;
 
@@ -10,7 +10,7 @@ async fn all_narrative_tools_run_their_real_handlers() {
     let project = lib
         .create_project(from_value(json!({"name":"合成稿"})).unwrap())
         .unwrap();
-    let tools = cowrite_tools(lib.clone(), &project.id, None);
+    let tools = cowrite_tools(lib.clone(), &project.id, None, ToolOptions::default());
     let call = |name: &str| tools.iter().find(|t| t.name().as_str() == name).unwrap();
     let node = call("create_outline_node")
         .run(json!({"title":"开篇"}))
@@ -43,7 +43,7 @@ async fn all_narrative_tools_run_their_real_handlers() {
             .await
             .unwrap()
             .as_json()
-            .unwrap()["roots"]
+            .unwrap()["chapters"]
             .as_array()
             .unwrap()
             .len(),
@@ -78,6 +78,55 @@ async fn all_narrative_tools_run_their_real_handlers() {
     assert!(lib.list_characters(&project.id).unwrap().is_empty());
     assert!(lib.list_locations(&project.id).unwrap().is_empty());
     assert!(lib.list_foreshadowing(&project.id).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn read_tools_return_whole_entries_and_stop_when_the_budget_is_spent() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = Arc::new(Library::open(&dir.path().join("db"), dir.path().into()).unwrap());
+    let project = lib
+        .create_project(from_value(json!({"name":"合成稿"})).unwrap())
+        .unwrap();
+    lib.create_character(
+        json!({"projectId":project.id,"name":"林霜","aliases":["霜儿"],"summary":"调查员"}),
+    )
+    .unwrap();
+    let chapter = lib
+        .create_outline_node(from_value(json!({"projectId":project.id,"title":"第一章"})).unwrap())
+        .unwrap();
+    lib.save_blocks(
+        &project.id,
+        &chapter.id,
+        from_value(json!([{"id":"b","content":format!("<p>{}</p>", "雨。".repeat(2000))}]))
+            .unwrap(),
+    )
+    .unwrap();
+    let tools = cowrite_tools(
+        lib.clone(),
+        &project.id,
+        None,
+        ToolOptions {
+            read_budget_chars: 3_500,
+            chapter_page_chars: 3_000,
+        },
+    );
+    let call = |name: &str| tools.iter().find(|t| t.name().as_str() == name).unwrap();
+    let found = call("get_lore").run(json!({"name":"霜儿"})).await.unwrap();
+    let found = found.as_json().unwrap();
+    assert_eq!(found["entry"]["name"], "林霜");
+    assert!(found["entry"].get("createdAt").is_none());
+    let page = call("read_chapter")
+        .run(json!({"nodeId":chapter.id}))
+        .await
+        .unwrap();
+    let page = page.as_json().unwrap();
+    assert_eq!(page["text"].as_str().unwrap().chars().count(), 3000);
+    assert_eq!(page["more"], true);
+    let spent = call("read_chapter")
+        .run(json!({"nodeId":chapter.id,"start":3000}))
+        .await
+        .unwrap();
+    assert!(spent.as_json().unwrap()["notice"].is_string());
 }
 
 #[test]

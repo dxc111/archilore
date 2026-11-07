@@ -4,7 +4,7 @@
 
 import { create } from 'zustand';
 import { useOutlineStore } from './outline.store';
-import type { ContentBlock, OutlineNode } from '@shared/types/index.js';
+import type { ContentBlock, CowriteRequestContext, OutlineNode } from '@shared/types/index.js';
 
 interface EditorState {
   blocks: ContentBlock[];
@@ -28,6 +28,9 @@ interface EditorState {
   discardDeletedDrafts: (target: { projectId?: string; nodeIds?: string[] }) => void;
   flushEditor: (() => Promise<boolean>) | null;
   registerFlushHandler: (fn: (() => Promise<boolean>) | null) => void;
+  /** 当前稿纸的光标位置与原文窗口；withSelection 为 true 时带上选段 */
+  cursorContext: ((withSelection: boolean) => CowriteRequestContext | null) | null;
+  registerCursorContext: (fn: ((withSelection: boolean) => CowriteRequestContext | null) | null) => void;
   saveBlocks: (projectId: string, nodeId: string, blocks: ContentBlock[]) => Promise<boolean>;
   setDraftText: (text: string) => void;
   requestFocusSnippet: (snippet: string) => void;
@@ -99,6 +102,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   flushEditor: null,
   registerFlushHandler: (fn) => set({ flushEditor: fn }),
+  cursorContext: null,
+  registerCursorContext: (fn) => set({ cursorContext: fn }),
   insertHandler: null,
   registerInsertHandler: (fn) => set({ insertHandler: fn }),
   insertTextToEditor: (text) => {

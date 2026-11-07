@@ -1,6 +1,8 @@
 # Archilore 记忆与摘要
 
-记忆由作品库现有档案、章节关联和摘要组成。代码位于 `crates/archilore-agent/src/memory.rs`、`context.rs` 与 `crates/archilore-library/src/memory.rs`；数据库结构以库 crate 的追加迁移为准。
+> 本文描述现行记忆来源与写回。目标设计见 [AI_DESIGN.md](AI_DESIGN.md) 第 9 节；第二期落地后本文删除。
+
+记忆由作品库现有档案、章节关联和摘要组成。代码位于 `crates/archilore-agent/src/memory.rs`、`context/` 与 `crates/archilore-library/src/memory.rs`；表结构见 `crates/archilore-library/src/schema.sql`。
 
 ## 当前数据来源
 
@@ -9,16 +11,16 @@
 | L0 规则 | 这本书已启用的 `axioms`，以及同系列其他书标为共享的规则，进入伴写 preamble |
 | 文风 | 单本书用书上的文风；系列里的书用系列文风；人称始终按书保存 |
 | L1 档案与关系 | 复用 `characters`、`locations`、`relationships`；按书及其系列的共享范围过滤 |
-| L2 前情 | `rolling_summaries`、会话 `context_summary` 和章节 `ai_summary` |
-| L3 当前场景 | `activeNodeId` 对应的梗概、地点、时间、章节人物绑定及正文中的提及 ID |
+| L2 前情 | `rolling_summaries`：当前章之前的章摘要，最近 5 章用完整摘要，更早的用第一句；会话 `context_summary` 只是会话备忘，不作为前情 |
+| L3 当前场景 | `activeNodeId` 对应的梗概、地点、时间、备注、章节人物绑定、正文提及，以及按光标读取的本章前后正文 |
 
 正文提取的待确认称呼保存在 `pending_mentions`，不会自动创建人物。上下文带入的已确认伏笔来自作品库的伏笔记录。当前没有独立向量库，也没有阵营、物品、事件等通用实体数据库。
 
 ## 摘要触发
 
 - 界面切换或新建会话时，在非生成状态下调用 `chat_metabolize` 保存旧会话摘要。
-- `outline_update_node` 收到 `status: finalized` 后调用章节摘要服务。
-- 普通回合结束也可把中间历史折叠保存为会话的上下文摘要；这不等同于结构化记忆提取。
+- `outline_update_node` 收到 `status: finalized` 后，在后台用作者最近使用的模型（`app_settings` 的 `ai.activeModel`）生成章节摘要，命令立即返回，完成后发出 `memory:updated` 事件。
+- 回合内的对话折叠是确定性的，不写库。
 
 会话只提取当前活跃分支的 user/assistant 消息。章节摘要只读取正文，排除备注。
 
@@ -30,7 +32,7 @@
 
 ## 写回边界
 
-- 会话摘要更新 `chat_sessions.context_summary`；关联章节时，同时写回章节摘要。
+- 会话摘要只更新 `chat_sessions.context_summary`，不写章节摘要，避免讨论稿被当成正文前情。
 - 章节摘要写入 `rolling_summaries` 与 `outline_nodes.ai_summary`，保留来源哈希和生成时间。
 - 模型等待前后核对会话末尾或章节原文。原文已变化时舍弃过期结果，避免覆盖新的创作。
 - 人物、关系和伏笔的提取结果只是候选，不自动写入确认档案；确认仍经过提议/采纳流程。
@@ -38,7 +40,7 @@
 
 ## 进入后续伴写
 
-有当前章节时，按大纲顺序选择它之前最近 5 个有摘要的节点。档案、前情和对话受同一预算约束；省略材料会返回说明。详见 [上下文预算](CONTEXT_WINDOW_GOVERNANCE.md)。
+有当前章节时，按阅读顺序带上它之前的章摘要，放进可缓存的 system 前缀；装不下的较早章节写进省略说明。前文总量很小时（短篇档），直接带前文全文。详见 [AI_DESIGN.md](AI_DESIGN.md) 第 3–6 节。
 
 设定审计提供核对结果和建议，不自动把模型正文写入编辑器，也不保证识别所有冲突。多级摘要级联、自动回环改写与向量检索没有纳入当前完成声明。
 

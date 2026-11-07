@@ -9,6 +9,7 @@ use tauri::Emitter;
 static EXIT_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 const BEFORE_EXIT: &str = "app:before-exit";
 pub(crate) const CHAT_STREAM: &str = "chat:stream";
+pub(crate) const MEMORY_UPDATED: &str = "memory:updated";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -56,7 +57,6 @@ pub fn run() {
             commands::byok_get_default_model,
             commands::byok_save_base_url,
             commands::byok_test_connection,
-            commands::narrative_propose_character,
             commands::chat_session_list,
             commands::chat_session_create,
             commands::chat_session_get,

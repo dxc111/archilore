@@ -220,20 +220,26 @@ pub fn prose_text(content: &Value) -> String {
         }
         return text;
     };
-    let breaks = regex::Regex::new(r"(?i)<br\s*/?>").expect("valid break pattern");
-    let paragraphs =
-        regex::Regex::new(r"(?i)</(?:p|div|h[1-6]|li)\s*>").expect("valid paragraph pattern");
-    let tags = regex::Regex::new(r"</?[a-zA-Z][^>]*>").expect("valid tag pattern");
-    let lines = breaks.replace_all(raw, "\n");
-    let lines = paragraphs.replace_all(&lines, "\n\n");
-    let plain = tags.replace_all(&lines, "");
+    use std::sync::LazyLock;
+    static BREAKS: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"(?i)<br\s*/?>").expect("valid break pattern"));
+    static PARAGRAPHS: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"(?i)</(?:p|div|h[1-6]|li)\s*>").expect("valid paragraph pattern")
+    });
+    static TAGS: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"</?[a-zA-Z][^>]*>").expect("valid tag pattern"));
+    let lines = BREAKS.replace_all(raw, "\n");
+    let lines = PARAGRAPHS.replace_all(&lines, "\n\n");
+    let plain = TAGS.replace_all(&lines, "");
     decode_html_entities(&plain).trim().to_string()
 }
 
 pub fn decode_html_entities(text: &str) -> String {
-    let entities = regex::Regex::new(r"&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos|nbsp);")
-        .expect("valid entity pattern");
-    entities
+    static ENTITIES: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos|nbsp);")
+            .expect("valid entity pattern")
+    });
+    ENTITIES
         .replace_all(text, |c: &regex::Captures<'_>| match &c[1] {
             "amp" => "&".into(),
             "lt" => "<".into(),

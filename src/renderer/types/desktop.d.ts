@@ -31,6 +31,7 @@ import type {
   ChatMessage,
   CowriteStreamEvent,
   CowriteTurnResult,
+  CowriteSendData,
   NamingRequestPayload,
   NamingResult,
   WizardOutput,
@@ -113,7 +114,7 @@ export interface WindowApi {
     create: (data: Partial<Character> & { projectId: string }) => Promise<Character>;
     update: (data: Partial<Character> & { id: string }) => Promise<Character>;
     delete: (id: string) => Promise<{ success: boolean }>;
-    search: (query: string) => Promise<Character[]>;
+    search: (projectId: string, query: string) => Promise<Character[]>;
     toggleScope: (id: string) => Promise<Character>;
   };
   location: {
@@ -248,14 +249,7 @@ export interface WindowApi {
     getAllMessages: (sessionId: string) => Promise<ChatMessage[]>;
     switchBranch: (sessionId: string, messageId: string) => Promise<boolean>;
     pruneTools: (sessionId: string, keepRecentTurns?: number) => Promise<{ prunedCount: number; tokensSaved: number }>;
-    sendMessage: (data: {
-      sessionId: string;
-      projectId: string;
-      activeNodeId?: string;
-      prompt: string;
-      provider?: string;
-      modelId?: string;
-    }) => Promise<CowriteTurnResult>;
+    sendMessage: (data: CowriteSendData) => Promise<CowriteTurnResult>;
     onStream: (callback: (event: CowriteStreamEvent) => void) => () => void;
     abortMessage: (sessionId?: string) => Promise<{ success: boolean }>;
     resumeMessage: (data: {

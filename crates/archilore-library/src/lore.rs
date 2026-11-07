@@ -328,14 +328,19 @@ impl Library {
         })
     }
 
-    pub fn search_characters(&self, query: &str) -> Result<Vec<Value>> {
-        let like = format!("%{query}%");
+    /// Characters this book can see whose name or alias contains `query`.
+    pub fn search_characters(&self, project_id: &str, query: &str) -> Result<Vec<Value>> {
+        let escaped = query
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        let like = format!("%{escaped}%");
         self.with_conn(|conn| {
             let mut stmt = conn.prepare(&format!(
-                "{CHARACTER_SQL} WHERE name LIKE ?1 OR aliases LIKE ?1 ORDER BY updated_at DESC"
+                "{CHARACTER_SQL} WHERE {VISIBLE_TO_PROJECT} AND (name LIKE ?2 ESCAPE '\\' OR aliases LIKE ?2 ESCAPE '\\') ORDER BY updated_at DESC"
             ))?;
             let rows = stmt
-                .query_map(params![like], map_character)?
+                .query_map(params![project_id, like], map_character)?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(rows)
         })

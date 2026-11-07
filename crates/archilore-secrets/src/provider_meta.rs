@@ -23,6 +23,26 @@ pub enum MetaError {
 pub struct ProviderMeta {
     pub default_model: Option<String>,
     pub base_url: Option<String>,
+    /// What the app has learned or the author has set about each model.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub models: HashMap<String, ModelProfile>,
+}
+
+/// Per-model facts the budget needs and the vendor catalog may not know.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelProfile {
+    /// Context window in tokens: set by the author, or learned from a vendor
+    /// "context too long" error.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<u32>,
+    /// Vendor tokens per locally estimated token, learned from reported usage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token_ratio: Option<f64>,
+    /// `false` when the endpoint cannot call tools; the co-writer then
+    /// assembles more material up front instead of fetching it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supports_tools: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -99,6 +119,45 @@ pub fn set_base_url(data_root: &Path, provider: &str, base_url: &str) -> Result<
     save(data_root, &file)
 }
 
+pub fn get_model_profile(
+    data_root: &Path,
+    provider: &str,
+    model_id: &str,
+) -> Result<ModelProfile, MetaError> {
+    Ok(get_meta(data_root, provider)?
+        .models
+        .get(model_id)
+        .cloned()
+        .unwrap_or_default())
+}
+
+/// Change one model's profile under the file lock.
+pub fn update_model_profile(
+    data_root: &Path,
+    provider: &str,
+    model_id: &str,
+    change: impl FnOnce(&mut ModelProfile),
+) -> Result<ModelProfile, MetaError> {
+    let _guard = META_LOCK
+        .lock()
+        .map_err(|_| std::io::Error::other("模型设置锁不可用"))?;
+    let mut file = load(data_root)?;
+    let profile = file
+        .providers
+        .entry(normalize_provider(provider))
+        .or_default()
+        .models
+        .entry(model_id.to_string())
+        .or_default();
+    let before = profile.clone();
+    change(profile);
+    let after = profile.clone();
+    if after != before {
+        save(data_root, &file)?;
+    }
+    Ok(after)
+}
+
 pub const KNOWN_PROVIDERS: &[&str] = &[
     "openai",
     "anthropic",
@@ -134,6 +193,24 @@ mod tests {
         assert_eq!(
             fs::read_to_string(meta_path(&root)).unwrap(),
             "corrupt-data"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn model_profiles_keep_provider_fields() {
+        let root =
+            std::env::temp_dir().join(format!("archilore-meta-profile-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        set_default_model(&root, "ollama", "qwen").unwrap();
+        update_model_profile(&root, "ollama", "qwen", |p| p.context_window = Some(6000)).unwrap();
+        update_model_profile(&root, "ollama", "qwen", |p| p.token_ratio = Some(0.8)).unwrap();
+        let profile = get_model_profile(&root, "ollama", "qwen").unwrap();
+        assert_eq!(profile.context_window, Some(6000));
+        assert_eq!(profile.token_ratio, Some(0.8));
+        assert_eq!(
+            get_meta(&root, "ollama").unwrap().default_model.as_deref(),
+            Some("qwen")
         );
         fs::remove_dir_all(root).unwrap();
     }

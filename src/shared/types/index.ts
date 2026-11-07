@@ -108,6 +108,14 @@ export type {
   CowriteMessageMetadata,
   CowriteStreamEvent,
   CowriteTurnResult,
+  CowriteMode,
+  CowriteCursor,
+  CowriteFallbackWindow,
+  CowriteRequestContext,
+  CowriteSendData,
+  CowritePacketItem,
+  CowritePacketLayer,
+  CowritePacketProvenance,
 } from './chat.js';
 
 export type {

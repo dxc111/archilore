@@ -140,6 +140,7 @@ dependencies = [
 name = "archilore-agent"
 version = "0.1.0"
 dependencies = [
+ "aho-corasick",
  "archilore-library",
  "archilore-models",
  "archilore-narrative",

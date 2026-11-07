@@ -5,6 +5,7 @@ use rig::{
     tool::{DynamicTool, ToolExecutionError, ToolOutput},
 };
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 pub const COWRITE_TOOLS: &[(&str, &str)] = &[
@@ -21,7 +22,18 @@ pub const COWRITE_TOOLS: &[(&str, &str)] = &[
         "record_foreshadowing",
         "准备伏笔埋设或回收确认卡，须由作者确认后保存。",
     ),
-    ("get_outline", "读取当前作品大纲，返回真实的章节 ID。"),
+    (
+        "get_lore",
+        "按名字、别名或 id 查一条人物或地点的完整档案。只读。",
+    ),
+    (
+        "read_chapter",
+        "读取某一章的正文原文，可从指定位置开始，每次有字数上限。只读。",
+    ),
+    (
+        "get_outline",
+        "读取大纲：不带参数时返回各卷和未分卷章节；带 volumeId 时返回该卷的章节。只读。",
+    ),
     (
         "create_outline_node",
         "按作者要求创建当前作品的分卷或章节。",
@@ -37,17 +49,44 @@ pub const COWRITE_TOOLS: &[(&str, &str)] = &[
     ),
 ];
 
+/// Read tools fetch long-tail material on demand (AI_DESIGN.md §7).
+const READ_TOOLS: &[&str] = &["get_lore", "read_chapter", "get_outline"];
+
+/// How the tool set behaves this turn.
+#[derive(Clone)]
+pub struct ToolOptions {
+    /// Characters the read tools may return in total this turn. When it runs
+    /// out they answer with a notice instead, so tool results cannot grow
+    /// the request past the window (§6.4).
+    pub read_budget_chars: usize,
+    /// Most characters one `read_chapter` call returns.
+    pub chapter_page_chars: usize,
+}
+
+impl Default for ToolOptions {
+    fn default() -> Self {
+        Self {
+            read_budget_chars: 12_000,
+            chapter_page_chars: 3_000,
+        }
+    }
+}
+
 pub fn cowrite_tools(
     library: Arc<Library>,
     project_id: &str,
     model: Option<archilore_models::ModelConfig>,
+    options: ToolOptions,
 ) -> Vec<DynamicTool> {
+    let ledger = Arc::new(AtomicUsize::new(options.read_budget_chars));
     COWRITE_TOOLS
         .iter()
         .map(|&(name, description)| {
             let library = library.clone();
             let project = project_id.to_string();
             let model = model.clone();
+            let ledger = ledger.clone();
+            let options = options.clone();
             DynamicTool::new(
                 ToolName::new(name).expect("static tool name"),
                 description,
@@ -56,6 +95,8 @@ pub fn cowrite_tools(
                     let library = library.clone();
                     let project = project.clone();
                     let model = model.clone();
+                    let ledger = ledger.clone();
+                    let options = options.clone();
                     Box::pin(async move {
                         let result = if name == "audit_lore" {
                             match required(&args, "text") {
@@ -64,6 +105,9 @@ pub fn cowrite_tools(
                                 }
                                 Err(error) => Err(error),
                             }
+                        } else if READ_TOOLS.contains(&name) {
+                            read(&library, &project, name, &args, &options)
+                                .map(|value| charge(&ledger, value))
                         } else {
                             execute(&library, &project, name, args)
                         };
@@ -75,6 +119,172 @@ pub fn cowrite_tools(
             )
         })
         .collect()
+}
+
+/// Spend the read budget; once it is gone, answer with a notice.
+fn charge(ledger: &AtomicUsize, value: Value) -> Value {
+    let size = value.to_string().chars().count();
+    let taken = ledger.try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+        (left >= size).then(|| left - size)
+    });
+    match taken {
+        Ok(_) => value,
+        Err(_) => {
+            ledger.store(0, Ordering::SeqCst);
+            json!({"notice":"本轮查阅的材料已经够多，请根据已有资料直接回答，不要再调用查阅工具。"})
+        }
+    }
+}
+
+fn clip(text: &str, limit: usize) -> String {
+    let text = text.trim();
+    if text.chars().count() <= limit {
+        return text.to_string();
+    }
+    let mut out: String = text.chars().take(limit).collect();
+    out.push('…');
+    out
+}
+
+fn lore_names(item: &Value) -> Vec<String> {
+    let mut names = vec![item["name"].as_str().unwrap_or("").trim().to_lowercase()];
+    if let Some(aliases) = item["aliases"].as_array() {
+        names.extend(
+            aliases
+                .iter()
+                .filter_map(Value::as_str)
+                .map(|a| a.trim().to_lowercase()),
+        );
+    }
+    names.retain(|n| !n.is_empty());
+    names
+}
+
+/// Drop bookkeeping fields the model does not need.
+fn readable(mut item: Value) -> Value {
+    if let Some(map) = item.as_object_mut() {
+        for key in [
+            "projectId",
+            "createdAt",
+            "updatedAt",
+            "portraits",
+            "relationships",
+            "scope",
+            "firstAppearanceNodeId",
+        ] {
+            map.remove(key);
+        }
+        map.retain(|_, v| match v {
+            Value::String(s) => !s.trim().is_empty(),
+            Value::Array(a) => !a.is_empty(),
+            Value::Object(o) => !o.is_empty(),
+            Value::Null => false,
+            _ => true,
+        });
+    }
+    item
+}
+
+fn read(
+    lib: &Library,
+    project: &str,
+    name: &str,
+    args: &Value,
+    options: &ToolOptions,
+) -> Result<Value, NarrativeError> {
+    match name {
+        "get_lore" => {
+            let wanted = required(args, "name")?.to_lowercase();
+            let characters = lib.list_characters(project).map_err(invalid)?;
+            let locations = lib.list_locations(project).map_err(invalid)?;
+            let entries = characters
+                .into_iter()
+                .map(|v| ("character", v))
+                .chain(locations.into_iter().map(|v| ("location", v)));
+            let mut close = Vec::new();
+            for (kind, item) in entries {
+                let names = lore_names(&item);
+                if item["id"].as_str() == Some(wanted.as_str()) || names.contains(&wanted) {
+                    return Ok(json!({"kind": kind, "entry": readable(item)}));
+                }
+                if names
+                    .iter()
+                    .any(|n| n.contains(&wanted) || wanted.contains(n.as_str()))
+                {
+                    close.push(item["name"].clone());
+                }
+            }
+            close.truncate(10);
+            Ok(json!({"found": false, "similar": close}))
+        }
+        "read_chapter" => {
+            let node = lib
+                .require_node(project, required(args, "nodeId")?)
+                .map_err(invalid)?;
+            let text = lib.chapter_prose(project, &node.id).map_err(invalid)?;
+            let total = text.chars().count();
+            let start = args["start"].as_u64().unwrap_or(0) as usize;
+            let page: String = text
+                .chars()
+                .skip(start)
+                .take(options.chapter_page_chars)
+                .collect();
+            let end = (start + page.chars().count()).min(total);
+            Ok(json!({
+                "title": node.title,
+                "totalChars": total,
+                "start": start.min(total),
+                "end": end,
+                "more": end < total,
+                "text": page,
+            }))
+        }
+        "get_outline" => {
+            let order = lib.reading_order(project).map_err(invalid)?;
+            let entry = |n: &archilore_library::OutlineNode| json!({"id": n.id, "title": n.title, "level": n.level, "status": n.status, "synopsis": clip(&n.synopsis, 80), "wordCount": n.word_count});
+            match args["volumeId"].as_str().filter(|s| !s.is_empty()) {
+                Some(volume) => {
+                    let parent = order
+                        .iter()
+                        .find(|n| n.id == volume)
+                        .ok_or_else(|| invalid("分卷未找到"))?;
+                    let chapters: Vec<_> = order
+                        .iter()
+                        .filter(|n| n.parent_id.as_deref() == Some(volume))
+                        .take(200)
+                        .map(entry)
+                        .collect();
+                    Ok(json!({"volume": entry(parent), "chapters": chapters}))
+                }
+                None => {
+                    let volumes: Vec<_> = order
+                        .iter()
+                        .filter(|n| {
+                            n.parent_id.is_none() && matches!(n.level.as_str(), "volume" | "part")
+                        })
+                        .map(|v| {
+                            let mut item = entry(v);
+                            item["chapterCount"] = json!(order
+                                .iter()
+                                .filter(|n| n.parent_id.as_deref() == Some(v.id.as_str()))
+                                .count());
+                            item
+                        })
+                        .collect();
+                    let loose: Vec<_> = order
+                        .iter()
+                        .filter(|n| {
+                            n.parent_id.is_none() && !matches!(n.level.as_str(), "volume" | "part")
+                        })
+                        .take(200)
+                        .map(entry)
+                        .collect();
+                    Ok(json!({"volumes": volumes, "chapters": loose}))
+                }
+            }
+        }
+        _ => Err(invalid("未知工具")),
+    }
 }
 
 fn parameters(name: &str) -> Value {
@@ -96,7 +306,12 @@ fn parameters(name: &str) -> Value {
             json!({"nodeId":string,"action":{"type":"string","enum":["plant","payoff"]},"description":string,"linkedForeshadowId":string}),
             vec!["nodeId", "action", "description"],
         ),
-        "get_outline" => (json!({}), vec![]),
+        "get_outline" => (json!({"volumeId":string}), vec![]),
+        "get_lore" => (json!({"name":string}), vec!["name"]),
+        "read_chapter" => (
+            json!({"nodeId":string,"start":{"type":"integer","minimum":0}}),
+            vec!["nodeId"],
+        ),
         "create_outline_node" => (node, vec!["title"]),
         "update_outline_node" => {
             let mut p = node;
@@ -154,9 +369,6 @@ fn execute(
                 }
             }
             Ok(json!({"pending":true,"payload":args}))
-        }
-        "get_outline" => {
-            serde_json::to_value(lib.load_outline(project).map_err(invalid)?).map_err(invalid)
         }
         "create_outline_node" | "update_outline_node" => {
             if name == "update_outline_node" {

@@ -93,6 +93,7 @@ fn fixture() -> (tempfile::TempDir, Arc<Library>, TurnRequest) {
         model_id: "fixture".into(),
         api_key: "sk-test-secret".into(),
         base_url: String::new(),
+        ..Default::default()
     };
     (root, lib, request)
 }
@@ -415,4 +416,173 @@ async fn deleting_a_session_discards_its_failed_draft_and_allows_exit() {
     lib.delete_session(&req.session_id).unwrap();
     archilore_agent::pause_all_turns().await.unwrap();
     worker.join().unwrap();
+}
+
+fn system_of(body: &Value) -> String {
+    body["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["role"] == "system")
+        .map(|m| m["content"].to_string())
+        .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn turns_send_real_history_and_keep_the_system_prefix_byte_identical() {
+    let _guard = TURN_TEST_LOCK.lock().unwrap();
+    let (_dir, lib, mut req) = fixture();
+    let bodies = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = bodies.clone();
+    let (url, worker) = server(2, move |i, body, socket| {
+        seen.lock().unwrap().push(body);
+        complete(
+            socket,
+            if i == 0 {
+                "第一轮草稿。"
+            } else {
+                "第二轮草稿。"
+            },
+        );
+    });
+    req.base_url = url;
+    run_turn(lib.clone(), req.clone(), |_| {}).await.unwrap();
+    req.prompt = "再写一段".into();
+    run_turn(lib.clone(), req.clone(), |_| {}).await.unwrap();
+    worker.join().unwrap();
+    let bodies = bodies.lock().unwrap();
+    assert_eq!(
+        system_of(&bodies[0]),
+        system_of(&bodies[1]),
+        "cacheable prefix"
+    );
+    let roles: Vec<_> = bodies[1]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["role"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(roles, ["system", "user", "assistant", "user"]);
+    let last = bodies[1]["messages"][3]["content"].to_string();
+    assert!(last.contains("【作者的话】") && last.contains("再写一段"));
+    assert_eq!(bodies[1]["messages"][2]["content"], "第一轮草稿。");
+}
+
+#[tokio::test]
+async fn anthropic_turns_ask_for_prompt_caching() {
+    let _guard = TURN_TEST_LOCK.lock().unwrap();
+    let (_dir, lib, mut req) = fixture();
+    let (url, worker) = server(1, |_, body, socket| {
+        assert!(body.to_string().contains("cache_control"), "{body}");
+        let reply = json!({"type":"error","error":{"type":"invalid_request_error","message":"fixture stops here"}}).to_string();
+        write!(socket,"HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",reply.len()).unwrap();
+    });
+    req.provider = "anthropic".into();
+    req.base_url = url.trim_end_matches("/v1").into();
+    let result = run_turn(lib.clone(), req.clone(), |_| {}).await.unwrap();
+    worker.join().unwrap();
+    assert_eq!(result["status"], "error");
+}
+
+#[tokio::test]
+async fn vendor_limits_are_learned_and_the_retry_fits_them() {
+    let _guard = TURN_TEST_LOCK.lock().unwrap();
+    let (root, lib, mut req) = fixture();
+    // Plenty of material so the first packet is larger than the real limit.
+    for i in 0..60 {
+        lib.create_character(json!({"projectId":req.project_id,"name":format!("人物{i}"),"summary":"很长的介绍。".repeat(30)}))
+            .unwrap();
+    }
+    let user = lib
+        .append_message(
+            &req.session_id,
+            None,
+            "user",
+            &"早先的讨论。".repeat(2500),
+            &json!({}),
+        )
+        .unwrap();
+    lib.append_message(
+        &req.session_id,
+        Some(&user.id),
+        "assistant",
+        &"很长的回复。".repeat(2500),
+        &json!({}),
+    )
+    .unwrap();
+    let sizes = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = sizes.clone();
+    let (url, worker) = server(2, move |i, body, socket| {
+        let text: String = body["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["content"].to_string())
+            .collect();
+        seen.lock()
+            .unwrap()
+            .push(archilore_agent::estimate_tokens(&text));
+        if i == 0 {
+            let body = r#"{"error":{"message":"This model's maximum context length is 6000 tokens. However, your messages resulted in 30000 tokens.","code":"context_length_exceeded"}}"#;
+            write!(socket,"HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
+        } else {
+            complete(socket, "短一些的草稿。");
+        }
+    });
+    req.base_url = url;
+    let result = run_turn(lib.clone(), req.clone(), |_| {}).await.unwrap();
+    worker.join().unwrap();
+    assert_eq!(result["status"], "completed", "{result}");
+    let profile = archilore_secrets::get_model_profile(root.path(), "custom", "fixture").unwrap();
+    assert_eq!(profile.context_window, Some(6000));
+    let sizes = sizes.lock().unwrap();
+    assert!(
+        sizes[0] > 6000,
+        "first packet assumed a bigger window: {sizes:?}"
+    );
+    assert!(sizes[1] < 6000, "retry fits the learned limit: {sizes:?}");
+    assert!(result["turn"]["omissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|o| o.as_str().unwrap().contains("按它的上限")));
+}
+
+#[tokio::test]
+async fn continuing_a_long_draft_sends_only_its_ending() {
+    let _guard = TURN_TEST_LOCK.lock().unwrap();
+    let (_dir, lib, mut req) = fixture();
+    let draft = format!("开头一句。{}草稿最后一句。", "中间的长段落。".repeat(20000));
+    let user = lib
+        .append_message(&req.session_id, None, "user", "写这一章", &json!({}))
+        .unwrap();
+    let paused = lib
+        .append_message(
+            &req.session_id,
+            Some(&user.id),
+            "assistant",
+            &draft,
+            &json!({"isPaused":true,"turn":{"mode":"draft"}}),
+        )
+        .unwrap();
+    let (url, worker) = server(1, |_, body, socket| {
+        let text = body.to_string();
+        assert!(text.contains("草稿最后一句。"));
+        assert!(
+            !text.contains("开头一句。"),
+            "the whole draft is not resent"
+        );
+        assert!(text.contains("写这一章"), "the original request stays");
+        complete(socket, "接着写的部分。");
+    });
+    req.base_url = url;
+    req.resume_message_id = Some(paused.id.clone());
+    req.prompt = String::new();
+    let result = run_turn(lib.clone(), req.clone(), |_| {}).await.unwrap();
+    worker.join().unwrap();
+    assert_eq!(result["status"], "completed", "{result}");
+    assert!(result["fullOutput"]
+        .as_str()
+        .unwrap()
+        .ends_with("接着写的部分。"));
 }

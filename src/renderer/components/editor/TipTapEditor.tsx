@@ -56,7 +56,8 @@ import { AgentActionMenu } from '../agent/AgentActionMenu';
 import { showToast } from '../../stores/toast.store';
 import { Tooltip } from '../common/Tooltip';
 import { paragraphFocusWindow } from './focus-band';
-import type { ContentBlock, Character } from '@shared/types/index.js';
+import type { ContentBlock, Character, CowriteRequestContext } from '@shared/types/index.js';
+import { cowriteAnchor } from '@shared/cowrite-anchor';
 import { recentCharacterStatus } from '@shared/manuscript-rules';
 import { rememberLastChapter } from '../../session-resume';
 
@@ -282,6 +283,8 @@ export const TipTapEditor: React.FC = () => {
     text: string;
   } | null>(null);
   const flushSaveRef = React.useRef<() => Promise<boolean>>(async () => true);
+  /** 光标前后的纯文本，与后端 prose_text 同一口径（段落之间一个空行）。 */
+  const anchorRef = React.useRef<(withSelection: boolean) => CowriteRequestContext | null>(() => null);
   flushSaveRef.current = () => {
     const pending = pendingSaveRef.current;
     if (!pending) return useEditorStore.getState().flushPendingSaves();
@@ -496,11 +499,22 @@ export const TipTapEditor: React.FC = () => {
     }
   };
 
+  const anchorContext = (withSelection: boolean): CowriteRequestContext | null => {
+    const nodeId = chapterRef.current.nodeId;
+    if (!editor || !nodeId) return null;
+    const { doc, selection } = editor.state;
+    const before = doc.textBetween(0, selection.from, '\n\n', '\n');
+    const after = doc.textBetween(selection.to, doc.content.size, '\n\n', '\n');
+    const selected = selection.empty ? '' : doc.textBetween(selection.from, selection.to, '\n\n', '\n');
+    return cowriteAnchor(nodeId, before, after, selected, withSelection);
+  };
+  anchorRef.current = anchorContext;
+
   const handleLookAtSelection = async () => {
     if (!currentProject || !activeNode || !selectedText) return;
     openAgentWithTab('chat');
-    const prompt = `请看这一段，在伴写面板里给出一版改写。先留在面板，等作者插入。\n"${selectedText}"`;
-    await generateCowrite(currentProject.id, activeNode.id, prompt);
+    const context = { ...(anchorContext(true) ?? {}), mode: 'rewrite' as const };
+    await generateCowrite(currentProject.id, activeNode.id, '请看这一段，给出一版改写。', undefined, undefined, undefined, context);
     setSelectionCoords(null);
   };
 
@@ -561,9 +575,11 @@ export const TipTapEditor: React.FC = () => {
   // 当选中的大纲节点切换时，重新加载 Block 内容
   useEffect(() => {
     useEditorStore.getState().registerFlushHandler(() => flushSaveRef.current());
+    useEditorStore.getState().registerCursorContext((withSelection) => anchorRef.current(withSelection));
     return () => {
       void flushSaveRef.current();
       useEditorStore.getState().registerFlushHandler(null);
+      useEditorStore.getState().registerCursorContext(null);
     };
   }, []);
 
@@ -634,9 +650,9 @@ export const TipTapEditor: React.FC = () => {
   const handleCowrite = async () => {
     if (!currentProject || !activeNode || !editor) return;
     openAgentWithTab('chat');
-    const currentText = editor.getText();
-    const prompt = `请基于前文，在伴写面板里继续写下去。草稿先留在面板，等作者插入。当前上下文末尾：\n"${currentText.slice(-300)}"`;
-    await generateCowrite(currentProject.id, activeNode.id, prompt);
+    // 前文由后端从已保存的本章正文里按光标读取，不再拼进作者的话。
+    const context = { ...(anchorContext(false) ?? {}), mode: 'draft' as const };
+    await generateCowrite(currentProject.id, activeNode.id, '从光标处接着写下去。', undefined, undefined, undefined, context);
   };
 
   const handleAudit = () => {

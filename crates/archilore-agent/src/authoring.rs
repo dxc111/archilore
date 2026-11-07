@@ -15,16 +15,35 @@ pub async fn generate_once(
 ) -> Result<String, String> {
     let prompt = required(data, "prompt")?;
     let project = required(data, "projectId")?;
-    let (budget, _) = archilore_models::model_limits(&config.provider, &config.model);
-    let context = crate::context::prepare_context(
+    let caps = archilore_models::model_caps(&config.provider, &config.model, None);
+    let mode = crate::context::Mode::parse(data.get("mode").and_then(Value::as_str), false);
+    let budget = crate::context::plan_budget(
+        caps,
+        crate::context::Tier::Standard,
+        mode.output_want(0),
+        None,
+        0,
+    );
+    let packet = crate::context::build_packet(
         library,
-        project,
-        data.get("activeNodeId").and_then(Value::as_str),
-        &[],
-        prompt,
-        budget,
-    )?;
-    config.complete(&context.preamble, &context.prompt).await
+        &crate::context::PacketInput {
+            project_id: project,
+            node_id: data.get("activeNodeId").and_then(Value::as_str),
+            mode,
+            history: &[],
+            request: prompt,
+            selection: None,
+            cursor: None,
+            fallback: None,
+            attached: &[],
+            draft_tail: None,
+            tools: false,
+        },
+        &budget,
+        0,
+    )
+    .map_err(|e| e.to_string())?;
+    config.complete(&packet.system, &packet.final_user).await
 }
 
 fn text<'a>(data: &'a Value, key: &str) -> &'a str {

@@ -114,13 +114,8 @@ pub async fn metabolize_chapter(
     model: Result<ModelConfig, String>,
 ) -> Result<(), String> {
     let text = library
-        .load_blocks(project, node)
-        .map_err(|e| e.to_string())?
-        .iter()
-        .filter(|b| b.block_type != "note")
-        .map(|b| archilore_library::prose_text(&b.content))
-        .collect::<Vec<_>>()
-        .join("\n\n");
+        .chapter_prose(project, node)
+        .map_err(|e| e.to_string())?;
     if text.trim().is_empty() {
         return Ok(());
     }
@@ -136,13 +131,8 @@ pub async fn metabolize_chapter(
             ..Default::default()
         });
     let current = library
-        .load_blocks(project, node)
-        .map_err(|e| e.to_string())?
-        .iter()
-        .filter(|b| b.block_type != "note")
-        .map(|b| archilore_library::prose_text(&b.content))
-        .collect::<Vec<_>>()
-        .join("\n\n");
+        .chapter_prose(project, node)
+        .map_err(|e| e.to_string())?;
     if current != text {
         return Ok(());
     }
