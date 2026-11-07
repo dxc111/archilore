@@ -23,10 +23,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_exit,
-            commands::workspace_list,
-            commands::workspace_create,
-            commands::workspace_update,
-            commands::workspace_delete,
+            commands::series_list,
+            commands::series_create,
+            commands::series_update,
+            commands::series_delete,
+            commands::project_set_series,
             commands::project_list,
             commands::project_create,
             commands::project_open,

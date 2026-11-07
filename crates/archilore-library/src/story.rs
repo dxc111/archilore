@@ -85,7 +85,7 @@ pub fn validate_story_draft(value: &Value) -> Result<()> {
         });
     if invalid {
         return Err(LibraryError::Message(
-            "开书草案缺少有效的书名、人物、法则或章节，请重新生成".into(),
+            "开书草案缺少有效的书名、人物、规则或章节，请重新生成".into(),
         ));
     }
     Ok(())
@@ -112,14 +112,14 @@ impl Library {
         &self,
         draft: &Value,
         selection: &Value,
-        workspace_id: Option<&str>,
+        series_id: Option<&str>,
         template: Option<&str>,
     ) -> Result<Value> {
         validate_story_draft(draft)?;
         let template = template.unwrap_or("novel");
         let project_name = text(draft.get("projectName"), "未命名作品");
         let project = self.create_project(ProjectInput {
-            workspace_id: workspace_id.map(str::to_string),
+            series_id: series_id.map(str::to_string),
             name: Some(project_name.clone()),
             template: Some(template.to_string()),
             description: Some(String::new()),
@@ -146,7 +146,6 @@ impl Library {
                     }
                     self.create_axiom(json!({
                         "projectId": project.id,
-                        "workspaceId": project.workspace_id,
                         "title": title,
                         "content": text(axiom.get("content"), ""),
                         "category": text(axiom.get("category"), "custom"),
@@ -162,7 +161,6 @@ impl Library {
                 if !name.is_empty() {
                     self.create_character(json!({
                         "projectId": project.id,
-                        "workspaceId": project.workspace_id,
                         "name": name,
                         "aliases": person.get("aliases").cloned().unwrap_or(json!([])),
                         "role": "protagonist",

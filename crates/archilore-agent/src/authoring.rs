@@ -151,11 +151,11 @@ pub async fn authoring(
         json!({"project":library.open_project(&project).map_err(|e|e.to_string())?,"characters":library.list_characters(&project).map_err(|e|e.to_string())?,"locations":library.list_locations(&project).map_err(|e|e.to_string())?})
     };
     let system = match kind {
-        "character" => "只返回人物草案 JSON：name, aliases:string[], role(protagonist/antagonist/supporting/minor), summary, appearance, visualAnchorPrompt(英文视觉锚点), personality:string[], motivation, backstory, weaknesses:string[], abilities:{name,description}[], constraints:string[]。符合已有法则，避免重名，不写入档案。",
+        "character" => "只返回人物草案 JSON：name, aliases:string[], role(protagonist/antagonist/supporting/minor), summary, appearance, visualAnchorPrompt(英文视觉锚点), personality:string[], motivation, backstory, weaknesses:string[], abilities:{name,description}[], constraints:string[]。符合已有规则，避免重名，不写入档案。",
         "location" => "只返回地点草案 JSON：name, type(landmark/interior/exterior/realm), summary, description, visualAnchorPrompt(英文视觉锚点), factions:string[], rules:string[]。不写入档案。",
-        "axiom" => "只返回法则草案 JSON：title, content, category(power/physics/geography/society/constraint/custom), scope(project/universe)。说明机制、限制、触发条件和代价，遵循作者选定的类别和范围。不写入档案。",
+        "axiom" => "只返回规则草案 JSON：title, content, category(power/physics/geography/society/constraint/custom), scope(project/series)。说明机制、限制、触发条件和代价，遵循作者选定的类别和范围。不写入档案。",
         "extract" => "只提取正文实际提到的人物和地点，不补造实体。返回 JSON：{characters:[{name,aliases:[],role:'supporting',summary,appearance,visualAnchorPrompt,personality:[]}],locations:[{name,type:'landmark',summary,description,visualAnchorPrompt,rules:[]}]}。不要声称已保存。",
-        "names" => "按作者的类别、题材、性别、姓氏、属性与品阶起名，避免当前宇宙中已有名称及别名。返回 JSON：{candidates:[{name,meaning,tag,detail}]}。数量使用 count，最多 12 个。",
+        "names" => "按作者的类别、题材、性别、姓氏、属性与品阶起名，避免这本书或其所属系列中已有的名称及别名。返回 JSON：{candidates:[{name,meaning,tag,detail}]}。数量使用 count，最多 12 个。",
         "branding" => "生成四种风格的小说书名和文案，遵循作者题材与构思。返回 JSON：{candidates:[{title,logline,synopsis,style,tags:[]}]}。",
         "titles" => "根据正文和梗概生成 5 个章节标题，覆盖对仗、戏剧冲突、悬念、动作、意象。返回 JSON：{candidates:[{title,style,rationale}]}。",
         "deai" => "润色正文，保留人物、事实、因果和叙述人称。pure_de_ai 仅去套话，show_dont_tell 用动作与生理反应呈现情绪，pacing_speedup 缩短句段推进节奏，遵循 customInstruction。返回 JSON：{polishedText,changesSummary:string[]}。",
@@ -211,9 +211,9 @@ fn normalize(library: &Library, kind: &str, data: &Value, value: Value) -> Resul
                     "custom",
                 ]
                 .contains(&draft.category.as_str())
-                || !["project", "universe"].contains(&draft.scope.as_str())
+                || !["project", "series"].contains(&draft.scope.as_str())
             {
-                return Err("法则草案内容无效".into());
+                return Err("规则草案内容无效".into());
             }
             let matched = library
                 .list_axioms(project)
@@ -318,32 +318,38 @@ fn normalize(library: &Library, kind: &str, data: &Value, value: Value) -> Resul
     }
 }
 
+/// Names already used where the new entity would live: the whole series for a
+/// book in one, otherwise only the book itself. Nothing is borrowed from
+/// unrelated books.
 fn collision_names(library: &Library, data: &Value) -> Result<HashSet<String>, String> {
     let project = text(data, "projectId");
-    let workspace = if !project.is_empty() {
+    let series = if !project.is_empty() {
         library
             .open_project(project)
             .map_err(|e| e.to_string())?
             .ok_or("作品未找到")?
             .project
-            .workspace_id
+            .series_id
     } else {
-        text(data, "workspaceId").to_string()
+        Some(text(data, "seriesId").to_string()).filter(|id| !id.is_empty())
     };
-    let mut names = HashSet::new();
-    for p in library
-        .list_projects(Some(if workspace.is_empty() {
-            "default"
-        } else {
-            &workspace
-        }))
-        .map_err(|e| e.to_string())?
-    {
-        for entity in library
-            .list_characters(&p.id)
+    let books: Vec<String> = match series {
+        Some(id) => library
+            .series_projects(&id)
             .map_err(|e| e.to_string())?
             .into_iter()
-            .chain(library.list_locations(&p.id).map_err(|e| e.to_string())?)
+            .map(|p| p.id)
+            .collect(),
+        None if !project.is_empty() => vec![project.to_string()],
+        None => Vec::new(),
+    };
+    let mut names = HashSet::new();
+    for p in books {
+        for entity in library
+            .list_characters(&p)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .chain(library.list_locations(&p).map_err(|e| e.to_string())?)
         {
             names.insert(text(&entity, "name").to_lowercase());
             if let Some(aliases) = entity["aliases"].as_array() {

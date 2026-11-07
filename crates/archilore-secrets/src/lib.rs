@@ -19,14 +19,9 @@ fn account(provider: &str) -> String {
     format!("byok:{}", normalize_provider(provider))
 }
 
+/// Provider ids are the fixed ids the UI offers; only case and spaces are normalized.
 pub fn normalize_provider(provider: &str) -> String {
-    let p = provider.trim().to_lowercase();
-    match p.as_str() {
-        "zhipu" | "zhipu-coding" | "glm" | "glm-coding" | "zai-coding" => "zai-coding-cn".into(),
-        "z.ai" => "zai".into(),
-        "openai-compatible" | "oneapi" | "newapi" => "custom".into(),
-        other => other.into(),
-    }
+    provider.trim().to_lowercase()
 }
 
 pub fn save_api_key(provider: &str, api_key: &str) -> Result<(), SecretError> {
@@ -36,26 +31,12 @@ pub fn save_api_key(provider: &str, api_key: &str) -> Result<(), SecretError> {
 }
 
 pub fn get_api_key(provider: &str) -> Result<Option<String>, SecretError> {
-    let norm = normalize_provider(provider);
-    let candidates = if norm == "zai-coding-cn" {
-        vec![
-            "zai-coding-cn".to_string(),
-            "zhipu".to_string(),
-            "zhipu-coding".to_string(),
-            "zai".to_string(),
-        ]
-    } else {
-        vec![norm]
-    };
-    for p in candidates {
-        let entry = Entry::new(SERVICE, &account(&p))?;
-        match entry.get_password() {
-            Ok(pw) if !pw.is_empty() => return Ok(Some(pw)),
-            Ok(_) | Err(keyring::Error::NoEntry) => continue,
-            Err(e) => return Err(e.into()),
-        }
+    let entry = Entry::new(SERVICE, &account(provider))?;
+    match entry.get_password() {
+        Ok(pw) if !pw.is_empty() => Ok(Some(pw)),
+        Ok(_) | Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(e.into()),
     }
-    Ok(None)
 }
 
 pub fn delete_api_key(provider: &str) -> Result<(), SecretError> {

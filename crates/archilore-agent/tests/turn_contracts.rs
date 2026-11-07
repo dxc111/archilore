@@ -315,10 +315,10 @@ async fn rig_executes_registered_tools_and_proposals_stay_pending_until_accepted
         .any(|e| e["type"] == "proposal" && e["kind"] == "character"));
     let proposal = &result["turn"]["proposals"][0];
     let first = lib
-        .accept_character_proposal(&req.project_id, None, proposal)
+        .accept_character_proposal(&req.project_id, proposal)
         .unwrap();
     let again = lib
-        .accept_character_proposal(&req.project_id, None, &json!({"name":"霜客"}))
+        .accept_character_proposal(&req.project_id, &json!({"name":"霜客"}))
         .unwrap();
     assert_eq!(first["id"], again["id"]);
 }

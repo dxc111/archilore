@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 
 pub const COWRITE_TOOLS: &[(&str, &str)] = &[
-    ("audit_lore", "只读核对正文与当前作品的法则、人物约束。"),
+    ("audit_lore", "只读核对正文与当前作品的规则、人物约束。"),
     (
         "propose_character",
         "提议人物并比对姓名与别名。不会写入作品库，须由作者采纳。",
@@ -264,7 +264,7 @@ pub async fn audit_setting(
     }
     let context = json!({"axioms":lib.list_axioms(project).map_err(invalid)?.into_iter().filter(|a|a["enabled"]==true).collect::<Vec<_>>(),"characters":lib.list_characters(project).map_err(invalid)?,"locations":lib.list_locations(project).map_err(invalid)?,"text":text});
     let attempted = if let Some(model) = model {
-        model.json("对照已确认法则、人物性格和能力约束、地点核对正文，只指出有证据的冲突。输出 JSON：{passed:boolean,violations:[{type:axiom/character/geography/timeline/foreshadowing,severity:error/warning,message:string,rule:string,suggestion:string,relatedId?:string}]}。", &context.to_string()).await
+        model.json("对照已确认规则、人物性格和能力约束、地点核对正文，只指出有证据的冲突。输出 JSON：{passed:boolean,violations:[{type:axiom/character/geography/timeline/foreshadowing,severity:error/warning,message:string,rule:string,suggestion:string,relatedId?:string}]}。", &context.to_string()).await
     } else {
         Err("未配置模型，使用本地核对".into())
     };

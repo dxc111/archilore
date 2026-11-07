@@ -5,7 +5,7 @@ use archilore_library::ChatSessionUpdate;
 use archilore_library::{
     ChatMessage, ChatSession, ChatSessionInput, OutlineDestroyResult, OutlineLoadResult,
     OutlineNode, OutlineNodeInput, OutlineRestoreResult, Project, ProjectInput, ProjectOpenResult,
-    Success, SuccessCount, TrashedOutlineNode, Workspace, WorkspaceInput,
+    Success, SuccessCount, TrashedOutlineNode, Series, SeriesInput,
 };
 use archilore_models::{
     default_base_url, test_connection, ProviderStatus, TestConnectionParams, TestConnectionResult,
@@ -29,30 +29,47 @@ pub async fn app_exit(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub fn workspace_list(app: AppHandle) -> Result<Vec<Workspace>, String> {
-    host::library(&app)?.list_workspaces().map_err(map_err)
+pub fn series_list(app: AppHandle) -> Result<Vec<Series>, String> {
+    host::library(&app)?.list_series().map_err(map_err)
 }
 
+/// `projectIds` move into the new series in the same step.
 #[tauri::command(rename_all = "camelCase")]
-pub fn workspace_create(app: AppHandle, data: WorkspaceInput) -> Result<Workspace, String> {
-    host::library(&app)?.create_workspace(data).map_err(map_err)
-}
-
-#[tauri::command(rename_all = "camelCase")]
-pub fn workspace_update(app: AppHandle, data: WorkspaceInput) -> Result<Workspace, String> {
-    host::library(&app)?.update_workspace(data).map_err(map_err)
-}
-
-#[tauri::command(rename_all = "camelCase")]
-pub fn workspace_delete(app: AppHandle, id: String) -> Result<Success, String> {
-    host::library(&app)?.delete_workspace(&id).map_err(map_err)
-}
-
-#[tauri::command(rename_all = "camelCase")]
-pub fn project_list(app: AppHandle, workspace_id: Option<String>) -> Result<Vec<Project>, String> {
+pub fn series_create(
+    app: AppHandle,
+    data: SeriesInput,
+    project_ids: Option<Vec<String>>,
+) -> Result<Series, String> {
     host::library(&app)?
-        .list_projects(workspace_id.as_deref())
+        .create_series(data, &project_ids.unwrap_or_default())
         .map_err(map_err)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn series_update(app: AppHandle, data: SeriesInput) -> Result<Series, String> {
+    host::library(&app)?.update_series(data).map_err(map_err)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn series_delete(app: AppHandle, id: String) -> Result<Success, String> {
+    host::library(&app)?.delete_series(&id).map_err(map_err)
+}
+
+/// Put a book into a series, or take it out with `seriesId: null`.
+#[tauri::command(rename_all = "camelCase")]
+pub fn project_set_series(
+    app: AppHandle,
+    project_id: String,
+    series_id: Option<String>,
+) -> Result<Project, String> {
+    host::library(&app)?
+        .set_project_series(&project_id, series_id.as_deref())
+        .map_err(map_err)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn project_list(app: AppHandle) -> Result<Vec<Project>, String> {
+    host::library(&app)?.list_projects().map_err(map_err)
 }
 
 #[tauri::command(rename_all = "camelCase")]

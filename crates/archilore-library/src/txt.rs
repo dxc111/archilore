@@ -344,8 +344,8 @@ impl Library {
     pub fn import_txt(&self, options: &Value) -> Result<Project> {
         let name = field(options.get("projectName"), "未命名作品");
         let project = self.create_project(ProjectInput {
-            workspace_id: options
-                .get("workspaceId")
+            series_id: options
+                .get("seriesId")
                 .and_then(|value| value.as_str())
                 .map(str::to_string),
             name: Some(name),
@@ -416,7 +416,6 @@ impl Library {
                 )?;
             }
         }
-        let workspace_id = project.workspace_id.clone();
         if let Some(people) = options.get("characters").and_then(|value| value.as_array()) {
             for person in people {
                 let person_name = field(person.get("name"), "");
@@ -425,7 +424,6 @@ impl Library {
                 }
                 self.create_character(json!({
                     "projectId": project.id,
-                    "workspaceId": workspace_id,
                     "name": person_name,
                     "role": "supporting",
                     "summary": field(person.get("summary"), "从书稿中确认"),
@@ -440,7 +438,6 @@ impl Library {
                 }
                 self.create_location(json!({
                     "projectId": project.id,
-                    "workspaceId": workspace_id,
                     "name": place_name,
                     "summary": field(place.get("summary"), "从书稿中确认"),
                 }))?;

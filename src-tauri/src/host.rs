@@ -25,7 +25,7 @@ pub fn data_root(app: &AppHandle) -> Result<&'static PathBuf, String> {
         .ok_or_else(|| "data root init raced".to_string())
 }
 
-/// First workspace/project/outline/content command opens the library.
+/// First series/project/outline/content command opens the library.
 pub fn library(app: &AppHandle) -> Result<&'static Arc<Library>, String> {
     if let Some(lib) = LIBRARY.get() {
         return Ok(lib);

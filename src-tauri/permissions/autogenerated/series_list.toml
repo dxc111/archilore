@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-series-list"
+description = "Enables the series_list command without any pre-configured scope."
+commands.allow = ["series_list"]
+
+[[permission]]
+identifier = "deny-series-list"
+description = "Denies the series_list command without any pre-configured scope."
+commands.deny = ["series_list"]

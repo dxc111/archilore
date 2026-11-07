@@ -235,9 +235,6 @@ fn chinese_markdown_import_and_epub_preserve_paragraphs_and_characters() {
 fn scope_aliases_relationships_and_foreshadowing_remain_consistent() {
     let dir = tempdir().unwrap();
     let lib = Library::open(&dir.path().join("db"), dir.path().into()).unwrap();
-    let universe = lib
-        .create_workspace(from_value(json!({"name":"另一个宇宙"})).unwrap())
-        .unwrap();
     let p = lib
         .create_project(from_value(json!({"name":"甲书"})).unwrap())
         .unwrap();
@@ -245,13 +242,32 @@ fn scope_aliases_relationships_and_foreshadowing_remain_consistent() {
         .create_project(from_value(json!({"name":"乙书"})).unwrap())
         .unwrap();
     let other = lib
-        .create_project(from_value(json!({"name":"异界","workspaceId":universe.id})).unwrap())
+        .create_project(from_value(json!({"name":"异界"})).unwrap())
         .unwrap();
-    let person = lib.create_character(json!({"projectId":p.id,"workspaceId":universe.id,"name":"林霜","aliases":["阿霜"],"scope":"universe","voiceConfig":{"engine":"xtts","voiceId":"local","speed":1,"pitch":0}})).unwrap();
-    assert_eq!(person["workspaceId"], p.workspace_id);
+    // Standalone books cannot share; sharing needs a series.
+    assert!(lib
+        .create_character(json!({"projectId":other.id,"name":"孤影","scope":"series"}))
+        .is_err());
+    let series = lib
+        .create_series(
+            from_value(json!({"name":"雾港系列"})).unwrap(),
+            &[p.id.clone(), sibling.id.clone()],
+        )
+        .unwrap();
+    let person = lib.create_character(json!({"projectId":p.id,"name":"林霜","aliases":["阿霜"],"scope":"series","voiceConfig":{"engine":"xtts","voiceId":"local","speed":1,"pitch":0}})).unwrap();
+    assert_eq!(person["scope"], "series");
+    assert!(person.get("workspaceId").is_none());
     assert!(person["voiceConfig"].is_object());
     assert_eq!(
-        lib.accept_character_proposal(&sibling.id, None, &json!({"name":"阿霜"}))
+        lib.list_projects()
+            .unwrap()
+            .iter()
+            .filter(|book| book.series_id.as_deref() == Some(series.id.as_str()))
+            .count(),
+        2
+    );
+    assert_eq!(
+        lib.accept_character_proposal(&sibling.id, &json!({"name":"阿霜"}))
             .unwrap()["id"],
         person["id"]
     );
@@ -259,9 +275,9 @@ fn scope_aliases_relationships_and_foreshadowing_remain_consistent() {
         .find_character_match(&other.id, &json!({"name":"阿霜"}))
         .unwrap()
         .is_none());
-    assert!(lib.accept_character_proposal(&p.id,None,&json!({"name":"未确认","relationToActiveCharacters":[{"targetCharacterName":"不存在","relationType":"friend"}]})).is_err());
+    assert!(lib.accept_character_proposal(&p.id,&json!({"name":"未确认","relationToActiveCharacters":[{"targetCharacterName":"不存在","relationType":"friend"}]})).is_err());
     assert_eq!(lib.list_characters(&p.id).unwrap().len(), 1);
-    lib.accept_character_proposal(&p.id,None,&json!({"name":"顾舟","relationToActiveCharacters":[{"targetCharacterName":"阿霜","relationType":"friend"}]})).unwrap();
+    lib.accept_character_proposal(&p.id,&json!({"name":"顾舟","relationToActiveCharacters":[{"targetCharacterName":"阿霜","relationType":"friend"}]})).unwrap();
     assert_eq!(lib.list_relationships(&p.id).unwrap().len(), 1);
     assert!(lib.list_relationships(&other.id).unwrap().is_empty());
     let node = lib
@@ -421,9 +437,8 @@ fn vault_keeps_books_and_chapters_with_colliding_file_names() {
         books.push(p);
     }
     let vault = dir.path().join("vault");
-    lib.set_vault_path(&books[0].workspace_id, vault.to_str().unwrap())
-        .unwrap();
-    lib.sync_vault(&books[0].workspace_id).unwrap();
+    lib.set_vault_path(vault.to_str().unwrap()).unwrap();
+    lib.sync_vault().unwrap();
     for p in books {
         let path = vault.join(format!("同名作品-{}", p.id)).join("Chapters");
         assert_eq!(std::fs::read_dir(path).unwrap().count(), 2);

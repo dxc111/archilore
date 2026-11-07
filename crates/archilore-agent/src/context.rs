@@ -46,7 +46,7 @@ pub fn prepare_context(
     let full_preamble = crate::style::build_preamble(&style);
     let preamble = fit(&full_preamble, budget / 3);
     if preamble != full_preamble {
-        omissions.push("这次没有带上全部法则和文风附注".into());
+        omissions.push("这次没有带上全部规则和文风附注".into());
     }
     let anchor = history
         .iter()
@@ -269,7 +269,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod migration_tests {
+mod library_tests {
     use super::*;
     use serde_json::{from_value, json};
     #[test]
@@ -279,7 +279,7 @@ mod migration_tests {
             archilore_library::Library::open(&dir.path().join("db"), dir.path().into()).unwrap();
         let p = lib
             .create_project(
-                from_value(json!({"name":"雾港","settings":{"narrativePov":"first_person"}}))
+                from_value(json!({"name":"雾港","settings":{"writingStyle":{"pov":"first_person"}}}))
                     .unwrap(),
             )
             .unwrap();

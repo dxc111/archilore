@@ -26,15 +26,47 @@ fn parse_json(raw: String, fallback: Value) -> Value {
     serde_json::from_str(&raw).unwrap_or(fallback)
 }
 
-fn workspace_of(conn: &Connection, project_id: &str) -> Result<String> {
-    let ws: Option<String> = conn
+/// Lore a book can see: its own rows, plus rows that another book of the same
+/// series marked as shared. `?1` is the book id. A standalone book has no
+/// series, so the second branch never matches and it sees only its own rows.
+pub(crate) const VISIBLE_TO_PROJECT: &str = "(project_id = ?1 OR (scope = 'series' AND project_id IN (SELECT p.id FROM projects p WHERE p.series_id = (SELECT q.series_id FROM projects q WHERE q.id = ?1))))";
+
+fn series_of(conn: &Connection, project_id: &str) -> Result<Option<String>> {
+    let row: Option<Option<String>> = conn
         .query_row(
-            "SELECT workspace_id FROM projects WHERE id = ?1",
+            "SELECT series_id FROM projects WHERE id = ?1",
             [project_id],
             |row| row.get(0),
         )
         .optional()?;
-    ws.ok_or_else(|| LibraryError::Message("作品未找到".into()))
+    row.ok_or_else(|| LibraryError::Message("作品未找到".into()))
+}
+
+/// Lore always belongs to one book.
+fn owning_project(data: &Value) -> Result<String> {
+    data.get("projectId")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| LibraryError::Message("设定需要属于一本书".into()))
+}
+
+/// `series` is only possible while the book is in a series.
+fn checked_scope(conn: &Connection, project_id: &str, requested: &str) -> Result<&'static str> {
+    if requested != "series" {
+        return Ok("project");
+    }
+    if series_of(conn, project_id)?.is_some() {
+        Ok("series")
+    } else {
+        Err(LibraryError::Message(
+            "这本书还不属于任何系列，设定只能留在本书".into(),
+        ))
+    }
+}
+
+fn flipped_scope(conn: &Connection, project_id: &str, current: &str) -> Result<&'static str> {
+    checked_scope(conn, project_id, if current == "series" { "project" } else { "series" })
 }
 
 fn validate_node_link(conn: &Connection, project_id: &str, node_id: Option<&str>) -> Result<()> {
@@ -62,39 +94,38 @@ fn node_title(conn: &Connection, id: Option<String>) -> Result<Option<String>> {
 }
 
 pub(crate) fn map_character(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
-    let aliases: String = row.get(5)?;
-    let personality: String = row.get(10)?;
-    let weaknesses: String = row.get(13)?;
-    let abilities: String = row.get(14)?;
-    let constraints: String = row.get(15)?;
-    let current_state: String = row.get(16)?;
+    let aliases: String = row.get(4)?;
+    let personality: String = row.get(9)?;
+    let weaknesses: String = row.get(12)?;
+    let abilities: String = row.get(13)?;
+    let constraints: String = row.get(14)?;
+    let current_state: String = row.get(15)?;
     Ok(json!({
         "id": row.get::<_, String>(0)?,
-        "projectId": row.get::<_, Option<String>>(1)?,
-        "workspaceId": row.get::<_, String>(2)?,
-        "scope": row.get::<_, String>(3)?,
-        "name": row.get::<_, String>(4)?,
+        "projectId": row.get::<_, String>(1)?,
+        "scope": row.get::<_, String>(2)?,
+        "name": row.get::<_, String>(3)?,
         "aliases": parse_json(aliases, json!([])),
-        "role": row.get::<_, String>(6)?,
-        "summary": row.get::<_, String>(7)?,
-        "appearance": row.get::<_, String>(8)?,
-        "visualAnchorPrompt": row.get::<_, String>(9)?,
+        "role": row.get::<_, String>(5)?,
+        "summary": row.get::<_, String>(6)?,
+        "appearance": row.get::<_, String>(7)?,
+        "visualAnchorPrompt": row.get::<_, String>(8)?,
         "personality": parse_json(personality, json!([])),
-        "backstory": row.get::<_, String>(11)?,
-        "motivation": row.get::<_, String>(12)?,
+        "backstory": row.get::<_, String>(10)?,
+        "motivation": row.get::<_, String>(11)?,
         "weaknesses": parse_json(weaknesses, json!([])),
         "abilities": parse_json(abilities, json!([])),
         "constraints": parse_json(constraints, json!([])),
         "currentState": parse_json(current_state, json!({})),
-        "voiceConfig": row.get::<_, Option<String>>(17)?.and_then(|raw| serde_json::from_str::<Value>(&raw).ok()),
+        "voiceConfig": row.get::<_, Option<String>>(16)?.and_then(|raw| serde_json::from_str::<Value>(&raw).ok()),
         "portraits": [],
         "relationships": [],
-        "createdAt": row.get::<_, String>(18)?,
-        "updatedAt": row.get::<_, String>(19)?,
+        "createdAt": row.get::<_, String>(17)?,
+        "updatedAt": row.get::<_, String>(18)?,
     }))
 }
 
-pub(crate) const CHARACTER_SQL: &str = "SELECT id, project_id, workspace_id, scope, name, aliases, role, summary, appearance, visual_anchor_prompt, personality, backstory, motivation, weaknesses, abilities, constraints, current_state, voice_config, created_at, updated_at FROM characters";
+pub(crate) const CHARACTER_SQL: &str = "SELECT id, project_id, scope, name, aliases, role, summary, appearance, visual_anchor_prompt, personality, backstory, motivation, weaknesses, abilities, constraints, current_state, voice_config, created_at, updated_at FROM characters";
 
 fn insert_character(conn: &Connection, data: &Value) -> Result<Value> {
     let name = text_of(data, "name", "").trim().to_string();
@@ -107,29 +138,19 @@ fn insert_character(conn: &Connection, data: &Value) -> Result<Value> {
     } else {
         id
     };
-    let project_id = data
-        .get("projectId")
-        .and_then(|v| v.as_str())
-        .map(str::to_string);
-    let workspace_id = if let Some(pid) = project_id.as_deref() {
-        workspace_of(conn, pid)?
-    } else if let Some(ws) = data.get("workspaceId").and_then(|v| v.as_str()) {
-        ws.to_string()
-    } else {
-        "default".into()
-    };
+    let project_id = owning_project(data)?;
+    let scope = checked_scope(conn, &project_id, &text_of(data, "scope", "project"))?;
     let now = iso_now();
     conn.execute(
         "INSERT INTO characters (
-            id, project_id, workspace_id, scope, name, aliases, role, summary, appearance,
+            id, project_id, scope, name, aliases, role, summary, appearance,
             visual_anchor_prompt, personality, backstory, motivation, weaknesses, abilities,
             constraints, current_state, voice_config, created_at, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?19)",
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?18)",
         params![
             id,
             project_id,
-            workspace_id,
-            text_of(data, "scope", "project"),
+            scope,
             name,
             json_text(data, "aliases", "[]"),
             text_of(data, "role", "supporting"),
@@ -157,27 +178,26 @@ fn load_character(conn: &Connection, id: &str) -> Result<Value> {
 }
 
 fn map_location(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
-    let factions: String = row.get(9)?;
-    let rules: String = row.get(10)?;
+    let factions: String = row.get(8)?;
+    let rules: String = row.get(9)?;
     Ok(json!({
         "id": row.get::<_, String>(0)?,
-        "projectId": row.get::<_, Option<String>>(1)?,
-        "workspaceId": row.get::<_, String>(2)?,
-        "scope": row.get::<_, String>(3)?,
-        "name": row.get::<_, String>(4)?,
-        "type": row.get::<_, String>(5)?,
-        "summary": row.get::<_, String>(6)?,
-        "description": row.get::<_, String>(7)?,
-        "visualAnchorPrompt": row.get::<_, String>(8)?,
+        "projectId": row.get::<_, String>(1)?,
+        "scope": row.get::<_, String>(2)?,
+        "name": row.get::<_, String>(3)?,
+        "type": row.get::<_, String>(4)?,
+        "summary": row.get::<_, String>(5)?,
+        "description": row.get::<_, String>(6)?,
+        "visualAnchorPrompt": row.get::<_, String>(7)?,
         "factions": parse_json(factions, json!([])),
         "rules": parse_json(rules, json!([])),
-        "firstAppearanceNodeId": row.get::<_, Option<String>>(11)?,
-        "createdAt": row.get::<_, String>(12)?,
-        "updatedAt": row.get::<_, String>(13)?,
+        "firstAppearanceNodeId": row.get::<_, Option<String>>(10)?,
+        "createdAt": row.get::<_, String>(11)?,
+        "updatedAt": row.get::<_, String>(12)?,
     }))
 }
 
-const LOCATION_SQL: &str = "SELECT id, project_id, workspace_id, scope, name, type, summary, description, visual_anchor_prompt, factions, rules, first_appearance_node_id, created_at, updated_at FROM locations";
+const LOCATION_SQL: &str = "SELECT id, project_id, scope, name, type, summary, description, visual_anchor_prompt, factions, rules, first_appearance_node_id, created_at, updated_at FROM locations";
 
 fn insert_location(conn: &Connection, data: &Value) -> Result<Value> {
     let name = text_of(data, "name", "").trim().to_string();
@@ -185,28 +205,18 @@ fn insert_location(conn: &Connection, data: &Value) -> Result<Value> {
         return Err(LibraryError::Message("场景名不能为空".into()));
     }
     let id = Uuid::new_v4().to_string();
-    let project_id = data
-        .get("projectId")
-        .and_then(|v| v.as_str())
-        .map(str::to_string);
-    let workspace_id = if let Some(pid) = project_id.as_deref() {
-        workspace_of(conn, pid)?
-    } else if let Some(ws) = data.get("workspaceId").and_then(|v| v.as_str()) {
-        ws.to_string()
-    } else {
-        "default".into()
-    };
+    let project_id = owning_project(data)?;
+    let scope = checked_scope(conn, &project_id, &text_of(data, "scope", "project"))?;
     let now = iso_now();
     conn.execute(
         "INSERT INTO locations (
-            id, project_id, workspace_id, scope, name, type, summary, description,
+            id, project_id, scope, name, type, summary, description,
             visual_anchor_prompt, factions, rules, first_appearance_node_id, created_at, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13)",
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)",
         params![
             id,
             project_id,
-            workspace_id,
-            text_of(data, "scope", "project"),
+            scope,
             name,
             text_of(data, "type", "landmark"),
             text_of(data, "summary", ""),
@@ -228,29 +238,27 @@ fn insert_location(conn: &Connection, data: &Value) -> Result<Value> {
 fn map_axiom(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
     Ok(json!({
         "id": row.get::<_, String>(0)?,
-        "projectId": row.get::<_, Option<String>>(1)?,
-        "workspaceId": row.get::<_, String>(2)?,
-        "scope": row.get::<_, String>(3)?,
-        "title": row.get::<_, String>(4)?,
-        "content": row.get::<_, String>(5)?,
-        "category": row.get::<_, String>(6)?,
-        "enabled": row.get::<_, i64>(7)? != 0,
-        "sortOrder": row.get::<_, i64>(8)?,
-        "createdAt": row.get::<_, String>(9)?,
+        "projectId": row.get::<_, String>(1)?,
+        "scope": row.get::<_, String>(2)?,
+        "title": row.get::<_, String>(3)?,
+        "content": row.get::<_, String>(4)?,
+        "category": row.get::<_, String>(5)?,
+        "enabled": row.get::<_, i64>(6)? != 0,
+        "sortOrder": row.get::<_, i64>(7)?,
+        "createdAt": row.get::<_, String>(8)?,
     }))
 }
 
-const AXIOM_SQL: &str = "SELECT id, project_id, workspace_id, scope, title, content, category, enabled, sort_order, created_at FROM axioms";
+const AXIOM_SQL: &str = "SELECT id, project_id, scope, title, content, category, enabled, sort_order, created_at FROM axioms";
 
 impl Library {
     pub fn list_characters(&self, project_id: &str) -> Result<Vec<Value>> {
         self.with_conn(|conn| {
-            let ws = workspace_of(conn, project_id)?;
             let mut stmt = conn.prepare(&format!(
-                "{CHARACTER_SQL} WHERE project_id = ?1 OR (workspace_id = ?2 AND scope = 'universe') ORDER BY updated_at DESC"
+                "{CHARACTER_SQL} WHERE {VISIBLE_TO_PROJECT} ORDER BY updated_at DESC"
             ))?;
             let rows = stmt
-                .query_map(params![project_id, ws], map_character)?
+                .query_map(params![project_id], map_character)?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(rows)
         })
@@ -266,8 +274,8 @@ impl Library {
             return Err(LibraryError::Message("缺少角色 id".into()));
         }
         self.with_conn(|conn| {
-            let current = load_character(conn, &id)?;
-            let mut merged = current;
+            let current_owner = load_character(conn, &id)?;
+            let mut merged = current_owner.clone();
             if let (Some(dst), Some(src)) = (merged.as_object_mut(), data.as_object()) {
                 for (key, value) in src {
                     if key != "id" {
@@ -276,18 +284,18 @@ impl Library {
                 }
             }
             let now = iso_now();
+            let owner = text_of(&current_owner, "projectId", "");
+            let scope = checked_scope(conn, &owner, &text_of(&merged, "scope", "project"))?;
             conn.execute(
                 "UPDATE characters SET
-                    project_id = ?1, workspace_id = ?2, scope = ?3, name = ?4, aliases = ?5,
-                    role = ?6, summary = ?7, appearance = ?8, visual_anchor_prompt = ?9,
-                    personality = ?10, backstory = ?11, motivation = ?12, weaknesses = ?13,
-                    abilities = ?14, constraints = ?15, current_state = ?16, voice_config = ?17,
-                    updated_at = ?18
-                 WHERE id = ?19",
+                    scope = ?1, name = ?2, aliases = ?3,
+                    role = ?4, summary = ?5, appearance = ?6, visual_anchor_prompt = ?7,
+                    personality = ?8, backstory = ?9, motivation = ?10, weaknesses = ?11,
+                    abilities = ?12, constraints = ?13, current_state = ?14, voice_config = ?15,
+                    updated_at = ?16
+                 WHERE id = ?17",
                 params![
-                    merged.get("projectId").and_then(|v| v.as_str()),
-                    workspace_for_data(conn, &merged)?,
-                    text_of(&merged, "scope", "project"),
+                    scope,
                     text_of(&merged, "name", ""),
                     json_text(&merged, "aliases", "[]"),
                     text_of(&merged, "role", "supporting"),
@@ -336,11 +344,11 @@ impl Library {
     pub fn toggle_character_scope(&self, id: &str) -> Result<Value> {
         self.with_conn(|conn| {
             let current = load_character(conn, id)?;
-            let next = if current.get("scope").and_then(|v| v.as_str()) == Some("universe") {
-                "project"
-            } else {
-                "universe"
-            };
+            let next = flipped_scope(
+                conn,
+                &text_of(&current, "projectId", ""),
+                &text_of(&current, "scope", "project"),
+            )?;
             conn.execute(
                 "UPDATE characters SET scope = ?1, updated_at = ?2 WHERE id = ?3",
                 params![next, iso_now(), id],
@@ -361,7 +369,6 @@ impl Library {
     pub fn accept_character_proposal(
         &self,
         project_id: &str,
-        _workspace_id: Option<&str>,
         proposal: &Value,
     ) -> Result<Value> {
         self.transaction(|conn| {
@@ -370,7 +377,6 @@ impl Library {
             let obj = data.as_object_mut().ok_or_else(|| LibraryError::Message("人物提议格式无效".into()))?;
             obj.remove("id");
             obj.insert("projectId".into(), json!(project_id));
-            obj.insert("workspaceId".into(), json!(workspace_of(conn, project_id)?));
             obj.insert("scope".into(), json!("project"));
             let created = insert_character(conn, &data)?;
             if let Some(rels) = proposal.get("relationToActiveCharacters").and_then(Value::as_array) {
@@ -388,12 +394,11 @@ impl Library {
 
     pub fn list_locations(&self, project_id: &str) -> Result<Vec<Value>> {
         self.with_conn(|conn| {
-            let ws = workspace_of(conn, project_id)?;
             let mut stmt = conn.prepare(&format!(
-                "{LOCATION_SQL} WHERE project_id = ?1 OR (workspace_id = ?2 AND scope = 'universe') ORDER BY updated_at DESC"
+                "{LOCATION_SQL} WHERE {VISIBLE_TO_PROJECT} ORDER BY updated_at DESC"
             ))?;
             let rows = stmt
-                .query_map(params![project_id, ws], map_location)?
+                .query_map(params![project_id], map_location)?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(rows)
         })
@@ -421,6 +426,11 @@ impl Library {
                     }
                 }
             }
+            let scope = checked_scope(
+                conn,
+                &text_of(&current, "projectId", ""),
+                &text_of(&current, "scope", "project"),
+            )?;
             conn.execute(
                 "UPDATE locations SET
                     scope = ?1, name = ?2, type = ?3, summary = ?4, description = ?5,
@@ -428,7 +438,7 @@ impl Library {
                     first_appearance_node_id = ?9, updated_at = ?10
                  WHERE id = ?11",
                 params![
-                    text_of(&current, "scope", "project"),
+                    scope,
                     text_of(&current, "name", ""),
                     text_of(&current, "type", "landmark"),
                     text_of(&current, "summary", ""),
@@ -463,11 +473,11 @@ impl Library {
                 .query_row([id], map_location)
                 .optional()?
                 .ok_or_else(|| LibraryError::Message("场景未找到".into()))?;
-            let next = if current.get("scope").and_then(|v| v.as_str()) == Some("universe") {
-                "project"
-            } else {
-                "universe"
-            };
+            let next = flipped_scope(
+                conn,
+                &text_of(&current, "projectId", ""),
+                &text_of(&current, "scope", "project"),
+            )?;
             conn.execute(
                 "UPDATE locations SET scope = ?1, updated_at = ?2 WHERE id = ?3",
                 params![next, iso_now(), id],
@@ -485,7 +495,6 @@ impl Library {
     pub fn accept_location_proposal(
         &self,
         project_id: &str,
-        _workspace_id: Option<&str>,
         proposal: &Value,
     ) -> Result<Value> {
         self.transaction(|conn| {
@@ -498,7 +507,6 @@ impl Library {
                 .as_object_mut()
                 .ok_or_else(|| LibraryError::Message("地点提议格式无效".into()))?;
             obj.insert("projectId".into(), json!(project_id));
-            obj.insert("workspaceId".into(), json!(workspace_of(conn, project_id)?));
             obj.insert("scope".into(), json!("project"));
             insert_location(conn, &data)
         })
@@ -529,13 +537,11 @@ impl Library {
 
     pub fn list_axioms(&self, project_id: &str) -> Result<Vec<Value>> {
         self.with_conn(|conn| {
-            let ws = workspace_of(conn, project_id)?;
             let mut stmt = conn.prepare(&format!(
-                "{AXIOM_SQL} WHERE project_id = ?1 OR (workspace_id = ?2 AND scope = 'universe')
-                 ORDER BY sort_order ASC"
+                "{AXIOM_SQL} WHERE {VISIBLE_TO_PROJECT} ORDER BY sort_order ASC"
             ))?;
             let rows = stmt
-                .query_map(params![project_id, ws], map_axiom)?
+                .query_map(params![project_id], map_axiom)?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(rows)
         })
@@ -545,26 +551,19 @@ impl Library {
         self.with_conn(|conn| {
             let title = text_of(&data, "title", "").trim().to_string();
             if title.is_empty() {
-                return Err(LibraryError::Message("法则标题不能为空".into()));
+                return Err(LibraryError::Message("规则标题不能为空".into()));
             }
             let id = Uuid::new_v4().to_string();
-            let project_id = data.get("projectId").and_then(|v| v.as_str()).map(str::to_string);
-            let workspace_id = if let Some(pid) = project_id.as_deref() {
-                workspace_of(conn, pid)?
-            } else if let Some(ws) = data.get("workspaceId").and_then(|v| v.as_str()) {
-                ws.to_string()
-            } else {
-                "default".into()
-            };
+            let project_id = owning_project(&data)?;
+            let scope = checked_scope(conn, &project_id, &text_of(&data, "scope", "project"))?;
             let enabled = data.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
             conn.execute(
-                "INSERT INTO axioms (id, project_id, workspace_id, scope, title, content, category, enabled, sort_order, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                "INSERT INTO axioms (id, project_id, scope, title, content, category, enabled, sort_order, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 params![
                     id,
                     project_id,
-                    workspace_id,
-                    text_of(&data, "scope", "project"),
+                    scope,
                     title,
                     text_of(&data, "content", ""),
                     text_of(&data, "category", "custom"),
@@ -581,14 +580,14 @@ impl Library {
     pub fn update_axiom(&self, data: Value) -> Result<Value> {
         let id = text_of(&data, "id", "");
         if id.is_empty() {
-            return Err(LibraryError::Message("缺少法则 id".into()));
+            return Err(LibraryError::Message("缺少规则 id".into()));
         }
         self.with_conn(|conn| {
             let mut stmt = conn.prepare(&format!("{AXIOM_SQL} WHERE id = ?1"))?;
             let mut current = stmt
                 .query_row([&id], map_axiom)
                 .optional()?
-                .ok_or_else(|| LibraryError::Message("法则未找到".into()))?;
+                .ok_or_else(|| LibraryError::Message("规则未找到".into()))?;
             if let (Some(dst), Some(src)) = (current.as_object_mut(), data.as_object()) {
                 for (key, value) in src {
                     if key != "id" {
@@ -597,10 +596,15 @@ impl Library {
                 }
             }
             let enabled = current.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+            let scope = checked_scope(
+                conn,
+                &text_of(&current, "projectId", ""),
+                &text_of(&current, "scope", "project"),
+            )?;
             conn.execute(
                 "UPDATE axioms SET scope = ?1, title = ?2, content = ?3, category = ?4, enabled = ?5, sort_order = ?6 WHERE id = ?7",
                 params![
-                    text_of(&current, "scope", "project"),
+                    scope,
                     text_of(&current, "title", ""),
                     text_of(&current, "content", ""),
                     text_of(&current, "category", "custom"),
@@ -627,12 +631,12 @@ impl Library {
             let current = stmt
                 .query_row([id], map_axiom)
                 .optional()?
-                .ok_or_else(|| LibraryError::Message("法则未找到".into()))?;
-            let next = if current.get("scope").and_then(|v| v.as_str()) == Some("universe") {
-                "project"
-            } else {
-                "universe"
-            };
+                .ok_or_else(|| LibraryError::Message("规则未找到".into()))?;
+            let next = flipped_scope(
+                conn,
+                &text_of(&current, "projectId", ""),
+                &text_of(&current, "scope", "project"),
+            )?;
             conn.execute(
                 "UPDATE axioms SET scope = ?1 WHERE id = ?2",
                 params![next, id],
@@ -1002,13 +1006,6 @@ impl Library {
     }
 }
 
-fn workspace_for_data(conn: &Connection, data: &Value) -> Result<String> {
-    match data.get("projectId").and_then(Value::as_str) {
-        Some(project) => workspace_of(conn, project),
-        None => Ok(text_of(data, "workspaceId", "default")),
-    }
-}
-
 fn names(value: &Value) -> Vec<String> {
     let mut names = vec![text_of(value, "name", "").trim().to_lowercase()];
     if let Some(aliases) = value.get("aliases").and_then(Value::as_array) {
@@ -1024,12 +1021,10 @@ fn names(value: &Value) -> Vec<String> {
 }
 
 fn find_character(conn: &Connection, project_id: &str, proposal: &Value) -> Result<Option<Value>> {
-    let ws = workspace_of(conn, project_id)?;
+    series_of(conn, project_id)?;
     let wanted = names(proposal);
-    let mut stmt = conn.prepare(&format!(
-        "{CHARACTER_SQL} WHERE project_id = ?1 OR (workspace_id = ?2 AND scope = 'universe')"
-    ))?;
-    for row in stmt.query_map(params![project_id, ws], map_character)? {
+    let mut stmt = conn.prepare(&format!("{CHARACTER_SQL} WHERE {VISIBLE_TO_PROJECT}"))?;
+    for row in stmt.query_map(params![project_id], map_character)? {
         let row = row?;
         if names(&row).iter().any(|name| wanted.contains(name)) {
             return Ok(Some(row));
@@ -1039,11 +1034,9 @@ fn find_character(conn: &Connection, project_id: &str, proposal: &Value) -> Resu
 }
 
 fn find_location(conn: &Connection, project_id: &str, name: &str) -> Result<Option<Value>> {
-    let ws = workspace_of(conn, project_id)?;
-    let mut stmt = conn.prepare(&format!(
-        "{LOCATION_SQL} WHERE project_id = ?1 OR (workspace_id = ?2 AND scope = 'universe')"
-    ))?;
-    for row in stmt.query_map(params![project_id, ws], map_location)? {
+    series_of(conn, project_id)?;
+    let mut stmt = conn.prepare(&format!("{LOCATION_SQL} WHERE {VISIBLE_TO_PROJECT}"))?;
+    for row in stmt.query_map(params![project_id], map_location)? {
         let row = row?;
         if text_of(&row, "name", "").trim().to_lowercase() == name.trim().to_lowercase() {
             return Ok(Some(row));

@@ -276,16 +276,13 @@ pub fn export_reveal(app: AppHandle, path: String) -> Result<(), String> {
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub fn vault_get(app: AppHandle, workspace_id: String) -> Result<String, String> {
-    lib(&app)?
-        .resolve_vault_path(&workspace_id)
-        .map_err(map_err)
+pub fn vault_get(app: AppHandle) -> Result<String, String> {
+    lib(&app)?.resolve_vault_path().map_err(map_err)
 }
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn vault_set(
     app: AppHandle,
-    workspace_id: String,
     path: Option<String>,
 ) -> Result<Option<String>, String> {
     let chosen = if let Some(path) = path.filter(|item| !item.trim().is_empty()) {
@@ -294,7 +291,7 @@ pub async fn vault_set(
         let (tx, rx) = std::sync::mpsc::channel();
         app.dialog()
             .file()
-            .set_title("选择保管库目录")
+            .set_title("选择导出文件夹")
             .pick_folder(move |picked| {
                 let _ = tx.send(picked);
             });
@@ -308,16 +305,14 @@ pub async fn vault_set(
         path
     };
     lib(&app)?
-        .set_vault_path(&workspace_id, &chosen)
+        .set_vault_path(&chosen)
         .map(Some)
         .map_err(map_err)
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub fn vault_reveal(app: AppHandle, workspace_id: String) -> Result<String, String> {
-    let path = lib(&app)?
-        .resolve_vault_path(&workspace_id)
-        .map_err(map_err)?;
+pub fn vault_reveal(app: AppHandle) -> Result<String, String> {
+    let path = lib(&app)?.resolve_vault_path().map_err(map_err)?;
     app.opener()
         .reveal_item_in_dir(&path)
         .map_err(|err| err.to_string())?;
@@ -325,8 +320,8 @@ pub fn vault_reveal(app: AppHandle, workspace_id: String) -> Result<String, Stri
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub fn vault_sync(app: AppHandle, workspace_id: String) -> Result<Value, String> {
-    lib(&app)?.sync_vault(&workspace_id).map_err(map_err)
+pub fn vault_sync(app: AppHandle) -> Result<Value, String> {
+    lib(&app)?.sync_vault().map_err(map_err)
 }
 
 #[derive(serde::Deserialize)]
@@ -445,10 +440,9 @@ pub fn chat_accept_character(
     app: AppHandle,
     project_id: String,
     proposal: Value,
-    workspace_id: Option<String>,
 ) -> Result<Value, String> {
     lib(&app)?
-        .accept_character_proposal(&project_id, workspace_id.as_deref(), &proposal)
+        .accept_character_proposal(&project_id, &proposal)
         .map_err(map_err)
 }
 
@@ -457,10 +451,9 @@ pub fn chat_accept_location(
     app: AppHandle,
     project_id: String,
     proposal: Value,
-    workspace_id: Option<String>,
 ) -> Result<Value, String> {
     lib(&app)?
-        .accept_location_proposal(&project_id, workspace_id.as_deref(), &proposal)
+        .accept_location_proposal(&project_id, &proposal)
         .map_err(map_err)
 }
 
@@ -739,7 +732,7 @@ pub async fn agent_wizard(app: AppHandle, payload: Value) -> Result<Value, Strin
             .commit_story_draft(
                 &payload["draft"],
                 &payload["selection"],
-                payload.get("workspaceId").and_then(|item| item.as_str()),
+                payload.get("seriesId").and_then(|item| item.as_str()),
                 payload.get("template").and_then(|item| item.as_str()),
             )
             .map_err(map_err);

@@ -1,4 +1,7 @@
-//! Universe writing style and enabled axioms, assembled when a turn starts.
+//! Writing style and enabled rules, assembled when a turn starts.
+//!
+//! A standalone book carries its own style. A book in a series uses the
+//! series style; its point of view always stays with the book.
 
 use archilore_library::Library;
 use serde_json::Value;
@@ -42,15 +45,16 @@ pub fn load_desk(library: &Library, project_id: &str) -> archilore_library::Resu
         .open_project(project_id)?
         .ok_or_else(|| archilore_library::LibraryError::Message("作品未找到".into()))?;
     desk.project_name = opened.project.name;
-    let workspace = library
-        .list_workspaces()?
-        .into_iter()
-        .find(|row| row.id == opened.project.workspace_id);
+    let series = match opened.project.series_id.as_deref() {
+        Some(id) => library.list_series()?.into_iter().find(|row| row.id == id),
+        None => None,
+    };
     let project_style = opened.project.settings.get("writingStyle");
-    let workspace_style = workspace
-        .as_ref()
-        .and_then(|row| row.settings.get("writingStyle"));
-    apply_style(&mut desk, workspace_style, project_style);
+    let base_style = match &series {
+        Some(row) => row.settings.get("writingStyle"),
+        None => project_style,
+    };
+    apply_style(&mut desk, base_style, project_style);
     for axiom in opened.axioms.into_iter().filter(|item| item.enabled) {
         let content = axiom.content;
         desk.axioms.push((axiom.title, content));
@@ -58,8 +62,8 @@ pub fn load_desk(library: &Library, project_id: &str) -> archilore_library::Resu
     Ok(desk)
 }
 
-fn apply_style(desk: &mut DeskStyle, workspace: Option<&Value>, project: Option<&Value>) {
-    if let Some(style) = workspace {
+fn apply_style(desk: &mut DeskStyle, base: Option<&Value>, project: Option<&Value>) {
+    if let Some(style) = base {
         if let Some(tone) = text(style, "tone") {
             desk.tone = tone;
         }
@@ -134,9 +138,9 @@ pub fn build_preamble(desk: &DeskStyle) -> String {
         lines.push(format!("作者附加的文风要求：{}", desk.custom));
     }
     if desk.axioms.is_empty() {
-        lines.push("这本书还没有启用的法则。不要编造已经生效的铁律。".into());
+        lines.push("这本书还没有启用的规则。不要编造已经生效的规则。".into());
     } else {
-        lines.push("已启用的法则，正文不得写反：".into());
+        lines.push("已启用的规则，正文不得写反：".into());
         for (title, content) in &desk.axioms {
             lines.push(format!("- {title}：{content}"));
         }

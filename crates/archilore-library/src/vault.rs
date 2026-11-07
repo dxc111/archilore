@@ -1,179 +1,158 @@
-//! Local vault mirror: one folder per workspace, written only when the author syncs.
+//! Folder export: the whole library mirrored as plain files, written only when
+//! the author asks. Each series gets a folder holding its books; a standalone
+//! book gets its own folder at the top level.
 
-use crate::{Library, Result};
+use crate::{Library, Project, Result};
 use rusqlite::params;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::Path;
 
+const VAULT_KEY: &str = "vaultPath";
+
 impl Library {
-    pub fn resolve_vault_path(&self, workspace_id: &str) -> Result<String> {
-        let stored = self.with_conn(|conn| {
-            conn.query_row(
-                "SELECT vault_path FROM workspaces WHERE id = ?1",
-                params![workspace_id],
-                |row| row.get::<_, Option<String>>(0),
-            )
-            .map_err(Into::into)
-        })?;
-        if let Some(path) = stored.filter(|path| !path.trim().is_empty()) {
-            fs::create_dir_all(&path)?;
-            return Ok(path);
+    pub fn resolve_vault_path(&self) -> Result<String> {
+        let stored = self.get_setting(VAULT_KEY)?;
+        if let Some(path) = stored.as_str().filter(|path| !path.trim().is_empty()) {
+            fs::create_dir_all(path)?;
+            return Ok(path.to_string());
         }
-        let fallback = self.data_root().join("vaults").join(workspace_id);
+        let fallback = self.data_root().join("vaults").join("library");
         fs::create_dir_all(&fallback)?;
         Ok(fallback.to_string_lossy().to_string())
     }
 
-    pub fn set_vault_path(&self, workspace_id: &str, path: &str) -> Result<String> {
+    pub fn set_vault_path(&self, path: &str) -> Result<String> {
         fs::create_dir_all(path)?;
-        self.with_conn(|conn| {
-            conn.execute(
-                "UPDATE workspaces SET vault_path = ?1, updated_at = datetime('now') WHERE id = ?2",
-                params![path, workspace_id],
-            )
-            .map_err(Into::into)
-        })?;
+        self.set_setting(VAULT_KEY, &json!(path))?;
         Ok(path.to_string())
     }
 
-    pub fn sync_vault(&self, workspace_id: &str) -> Result<Value> {
-        let root = self.resolve_vault_path(workspace_id)?;
+    pub fn sync_vault(&self) -> Result<Value> {
+        let root = self.resolve_vault_path()?;
         let mut files = 0u32;
-        let workspace: Value = self.with_conn(|conn| {
-            conn.query_row(
-                "SELECT id, name, description, color, icon FROM workspaces WHERE id = ?1",
-                params![workspace_id],
-                |row| {
-                    Ok(json!({
-                        "id": row.get::<_, String>(0)?,
-                        "name": row.get::<_, String>(1)?,
-                        "description": row.get::<_, String>(2)?,
-                        "color": row.get::<_, String>(3)?,
-                        "icon": row.get::<_, String>(4)?,
-                    }))
-                },
-            )
-            .map_err(Into::into)
-        })?;
-        let axioms = self.axiom_rows(workspace_id, None, Some("universe"))?;
-        let characters = self.character_rows(workspace_id, None, Some("universe"))?;
-        let universe = json!({
-            "workspace": workspace,
-            "axioms": axioms,
-            "characters": characters,
-            "syncedAt": archilore_blocks::iso_now(),
-        });
-        write_json(&root, "universe.json", &universe)?;
-        files += 1;
+        let series = self.list_series()?;
+        let books = self.list_projects()?;
 
-        let projects = self.with_conn(|conn| {
-            let mut stmt = conn.prepare(
-                "SELECT id, name, description, template, settings FROM projects
-                 WHERE workspace_id = ?1 AND deleted_at IS NULL",
-            )?;
-            let rows = stmt.query_map(params![workspace_id], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, String>(4)?,
-                ))
-            })?;
-            rows.collect::<std::result::Result<Vec<_>, _>>()
-                .map_err(Into::into)
-        })?;
-
-        let names: Vec<_> = projects
+        let top_names: Vec<String> = series
             .iter()
-            .map(|(_, name, _, _, _)| sanitize(name).to_lowercase())
+            .map(|item| sanitize(&item.name).to_lowercase())
+            .chain(
+                books
+                    .iter()
+                    .filter(|book| book.series_id.is_none())
+                    .map(|book| sanitize(&book.name).to_lowercase()),
+            )
             .collect();
-        for (project_id, name, description, template, settings) in projects {
-            let dir = format!("{root}/{}", unique_name(&name, &project_id, &names));
+
+        for item in &series {
+            let dir = format!("{root}/{}", unique_name(&item.name, &item.id, &top_names));
             fs::create_dir_all(&dir)?;
+            let members: Vec<&Project> = books
+                .iter()
+                .filter(|book| book.series_id.as_deref() == Some(item.id.as_str()))
+                .collect();
+            let ids: Vec<String> = members.iter().map(|book| book.id.clone()).collect();
             write_json(
                 &dir,
-                "project.json",
+                "series.json",
                 &json!({
-                    "id": project_id,
-                    "name": name,
-                    "description": description,
-                    "template": template,
-                    "settings": serde_json::from_str::<Value>(&settings).unwrap_or(json!({})),
+                    "series": item,
+                    "sharedRules": self.axiom_rows(&ids, Some("series"))?,
+                    "sharedCharacters": self.character_rows(&ids, Some("series"))?,
+                    "syncedAt": archilore_blocks::iso_now(),
                 }),
             )?;
             files += 1;
-            let project_axioms = self.axiom_rows(workspace_id, Some(&project_id), None)?;
-            let mut axiom_md = format!("# 《{name}》世界观公理\n\n");
-            for axiom in &project_axioms {
-                axiom_md.push_str(&format!(
-                    "### [{}] {}\n\n{}\n\n",
-                    axiom["category"].as_str().unwrap_or(""),
-                    axiom["title"].as_str().unwrap_or(""),
-                    axiom["content"].as_str().unwrap_or("")
-                ));
+            let names: Vec<String> = members
+                .iter()
+                .map(|book| sanitize(&book.name).to_lowercase())
+                .collect();
+            for book in members {
+                let book_dir = format!("{dir}/{}", unique_name(&book.name, &book.id, &names));
+                files += self.write_book(&book_dir, book)?;
             }
-            fs::write(format!("{dir}/axioms.md"), axiom_md)?;
-            files += 1;
-            let people = self.character_rows(workspace_id, Some(&project_id), None)?;
-            write_json(&dir, "characters.json", &json!(people))?;
-            files += 1;
-            files += self.write_chapters(&dir, &project_id)?;
+        }
+
+        for book in books.iter().filter(|book| book.series_id.is_none()) {
+            let dir = format!("{root}/{}", unique_name(&book.name, &book.id, &top_names));
+            files += self.write_book(&dir, book)?;
         }
 
         Ok(json!({ "success": true, "path": root, "filesCount": files }))
     }
 
-    fn axiom_rows(
-        &self,
-        workspace_id: &str,
-        project_id: Option<&str>,
-        scope: Option<&str>,
-    ) -> Result<Vec<Value>> {
+    fn write_book(&self, dir: &str, book: &Project) -> Result<u32> {
+        fs::create_dir_all(dir)?;
+        let ids = [book.id.clone()];
+        write_json(
+            dir,
+            "project.json",
+            &json!({
+                "id": book.id,
+                "name": book.name,
+                "description": book.description,
+                "template": book.template,
+                "settings": book.settings,
+            }),
+        )?;
+        let rules = self.axiom_rows(&ids, Some("project"))?;
+        let mut rules_md = format!("# 《{}》规则\n\n", book.name);
+        for rule in &rules {
+            rules_md.push_str(&format!(
+                "### [{}] {}\n\n{}\n\n",
+                rule["category"].as_str().unwrap_or(""),
+                rule["title"].as_str().unwrap_or(""),
+                rule["content"].as_str().unwrap_or("")
+            ));
+        }
+        fs::write(format!("{dir}/rules.md"), rules_md)?;
+        let people = self.character_rows(&ids, Some("project"))?;
+        write_json(dir, "characters.json", &json!(people))?;
+        Ok(3 + self.write_chapters(dir, &book.id)?)
+    }
+
+    fn axiom_rows(&self, project_ids: &[String], scope: Option<&str>) -> Result<Vec<Value>> {
+        let mut out = Vec::new();
         self.with_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT title, content, category, enabled FROM axioms
-                 WHERE workspace_id = ?1
-                   AND (?2 IS NULL OR project_id = ?2)
-                   AND (?3 IS NULL OR scope = ?3)
-                   AND (?3 IS NOT NULL OR scope != 'universe')
+                 WHERE project_id = ?1 AND (?2 IS NULL OR scope = ?2)
                  ORDER BY sort_order",
             )?;
-            let rows = stmt.query_map(params![workspace_id, project_id, scope], |row| {
-                Ok(json!({
-                    "title": row.get::<_, String>(0)?,
-                    "content": row.get::<_, String>(1)?,
-                    "category": row.get::<_, String>(2)?,
-                    "enabled": row.get::<_, i64>(3)? == 1,
-                }))
-            })?;
-            rows.collect::<std::result::Result<Vec<_>, _>>()
-                .map_err(Into::into)
-        })
+            for project_id in project_ids {
+                let rows = stmt.query_map(params![project_id, scope], |row| {
+                    Ok(json!({
+                        "title": row.get::<_, String>(0)?,
+                        "content": row.get::<_, String>(1)?,
+                        "category": row.get::<_, String>(2)?,
+                        "enabled": row.get::<_, i64>(3)? == 1,
+                    }))
+                })?;
+                for row in rows {
+                    out.push(row?);
+                }
+            }
+            Ok(())
+        })?;
+        Ok(out)
     }
 
-    fn character_rows(
-        &self,
-        workspace_id: &str,
-        project_id: Option<&str>,
-        scope: Option<&str>,
-    ) -> Result<Vec<Value>> {
+    fn character_rows(&self, project_ids: &[String], scope: Option<&str>) -> Result<Vec<Value>> {
+        let mut out = Vec::new();
         self.with_conn(|conn| {
             let mut stmt = conn.prepare(&format!(
-                "{} WHERE workspace_id = ?1
-                   AND (?2 IS NULL OR project_id = ?2)
-                   AND (?3 IS NULL OR scope = ?3)
-                   AND (?3 IS NOT NULL OR scope != 'universe')",
+                "{} WHERE project_id = ?1 AND (?2 IS NULL OR scope = ?2)",
                 crate::lore::CHARACTER_SQL
             ))?;
-            let rows = stmt.query_map(
-                params![workspace_id, project_id, scope],
-                crate::lore::map_character,
-            )?;
-            rows.collect::<std::result::Result<Vec<_>, _>>()
-                .map_err(Into::into)
-        })
+            for project_id in project_ids {
+                for row in stmt.query_map(params![project_id, scope], crate::lore::map_character)? {
+                    out.push(row?);
+                }
+            }
+            Ok(())
+        })?;
+        Ok(out)
     }
 
     fn write_chapters(&self, project_dir: &str, project_id: &str) -> Result<u32> {

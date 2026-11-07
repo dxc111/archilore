@@ -238,7 +238,7 @@ impl Library {
                     params![res.total_word_count, now, node_id],
                 )?;
                 for id in &character_ids {
-                    conn.execute("INSERT OR IGNORE INTO node_characters (node_id, character_id) SELECT ?1, id FROM characters WHERE id = ?2 AND (project_id = ?3 OR (workspace_id = (SELECT workspace_id FROM projects WHERE id = ?3) AND scope = 'universe'))", params![node_id, id, project_id])?;
+                    conn.execute(&format!("INSERT OR IGNORE INTO node_characters (node_id, character_id) SELECT ?1, id FROM characters WHERE id = ?2 AND {}", crate::lore::VISIBLE_TO_PROJECT.replace("?1", "?3")), params![node_id, id, project_id])?;
                 }
                 Ok(())
             })?;
@@ -495,7 +495,7 @@ fn update_node_fields(
     if let Some(ids) = &data.character_ids {
         conn.execute("DELETE FROM node_characters WHERE node_id = ?1", [id])?;
         for person in ids {
-            let count = conn.execute("INSERT OR IGNORE INTO node_characters (node_id, character_id) SELECT ?1, c.id FROM characters c JOIN outline_nodes n ON n.id = ?1 JOIN projects p ON p.id = n.project_id WHERE c.id = ?2 AND (c.project_id = p.id OR (c.workspace_id = p.workspace_id AND c.scope = 'universe'))", params![id, person])?;
+            let count = conn.execute("INSERT OR IGNORE INTO node_characters (node_id, character_id) SELECT ?1, c.id FROM characters c JOIN outline_nodes n ON n.id = ?1 JOIN projects p ON p.id = n.project_id WHERE c.id = ?2 AND (c.project_id = p.id OR (c.scope = 'series' AND p.series_id IS NOT NULL AND c.project_id IN (SELECT o.id FROM projects o WHERE o.series_id = p.series_id)))", params![id, person])?;
             if count == 0 {
                 return Err(LibraryError::Message("人物不属于当前作品或重复关联".into()));
             }

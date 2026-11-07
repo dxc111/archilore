@@ -2,10 +2,11 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "app_exit",
-            "workspace_list",
-            "workspace_create",
-            "workspace_update",
-            "workspace_delete",
+            "series_list",
+            "series_create",
+            "series_update",
+            "series_delete",
+            "project_set_series",
             "project_list",
             "project_create",
             "project_open",

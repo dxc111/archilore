@@ -296,7 +296,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod migration_tests {
+mod library_tests {
     use super::*;
     #[test]
     fn html_words_and_replacement_are_real_text_and_paths_stay_inside_library() {

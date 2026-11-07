@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-series-create"
+description = "Enables the series_create command without any pre-configured scope."
+commands.allow = ["series_create"]
+
+[[permission]]
+identifier = "deny-series-create"
+description = "Denies the series_create command without any pre-configured scope."
+commands.deny = ["series_create"]

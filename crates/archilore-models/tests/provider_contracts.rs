@@ -71,7 +71,7 @@ async fn catalogs_filter_noise_and_connection_tests_use_the_selected_model() {
 #[test]
 fn provider_defaults_model_json_and_errors_are_validated() {
     assert_eq!(
-        default_base_url("glm-coding"),
+        default_base_url("zai-coding-cn"),
         "https://open.bigmodel.cn/api/coding/paas/v4"
     );
     assert_eq!(default_base_url("ollama"), "http://localhost:11434");

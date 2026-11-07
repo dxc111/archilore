@@ -1,16 +1,14 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+/// An optional group of books that share lore and writing style.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Workspace {
+pub struct Series {
     pub id: String,
     pub name: String,
     pub description: String,
     pub color: String,
-    pub icon: String,
-    pub is_default: bool,
-    pub vault_path: String,
     pub settings: Value,
     pub created_at: String,
     pub updated_at: String,
@@ -18,13 +16,11 @@ pub struct Workspace {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
-pub struct WorkspaceInput {
+pub struct SeriesInput {
     pub id: Option<String>,
     pub name: Option<String>,
     pub description: Option<String>,
     pub color: Option<String>,
-    pub icon: Option<String>,
-    pub vault_path: Option<String>,
     pub settings: Option<Value>,
 }
 
@@ -32,7 +28,8 @@ pub struct WorkspaceInput {
 #[serde(rename_all = "camelCase")]
 pub struct Project {
     pub id: String,
-    pub workspace_id: String,
+    /// `None` for a standalone book.
+    pub series_id: Option<String>,
     pub name: String,
     pub description: String,
     pub template: String,
@@ -46,7 +43,8 @@ pub struct Project {
 #[serde(rename_all = "camelCase")]
 pub struct ProjectInput {
     pub id: Option<String>,
-    pub workspace_id: Option<String>,
+    /// Only read on creation; use `set_project_series` to move a book later.
+    pub series_id: Option<String>,
     pub name: Option<String>,
     pub description: Option<String>,
     pub template: Option<String>,
@@ -57,8 +55,8 @@ pub struct ProjectInput {
 #[serde(rename_all = "camelCase")]
 pub struct Axiom {
     pub id: String,
-    pub project_id: Option<String>,
-    pub workspace_id: String,
+    pub project_id: String,
+    /// `project` or `series` (shared with the other books of its series).
     pub scope: String,
     pub title: String,
     pub content: String,

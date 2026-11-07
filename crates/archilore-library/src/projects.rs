@@ -7,27 +7,29 @@ use rusqlite::{params, OptionalExtension};
 use uuid::Uuid;
 
 impl Library {
-    pub fn list_projects(&self, workspace_id: Option<&str>) -> Result<Vec<Project>> {
+    /// Every book on the shelf, newest first. Grouping by series is the caller's job.
+    pub fn list_projects(&self) -> Result<Vec<Project>> {
         self.with_conn(|conn| {
-            let mut sql = String::from(
-                "SELECT id, workspace_id, name, description, template, settings, deleted_at, created_at, updated_at
-                 FROM projects WHERE deleted_at IS NULL",
-            );
-            if let Some(ws) = workspace_id {
-                if ws != "__all__" {
-                    sql.push_str(" AND workspace_id = ?1");
-                    sql.push_str(" ORDER BY updated_at DESC");
-                    let mut stmt = conn.prepare(&sql)?;
-                    let rows = stmt
-                        .query_map([ws], map_project)?
-                        .collect::<std::result::Result<Vec<_>, _>>()?;
-                    return Ok(rows);
-                }
-            }
-            sql.push_str(" ORDER BY updated_at DESC");
-            let mut stmt = conn.prepare(&sql)?;
+            let mut stmt = conn.prepare(
+                "SELECT id, series_id, name, description, template, settings, deleted_at, created_at, updated_at
+                 FROM projects WHERE deleted_at IS NULL ORDER BY updated_at DESC",
+            )?;
             let rows = stmt
                 .query_map([], map_project)?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+    }
+
+    /// Books of one series, including the asking book.
+    pub fn series_projects(&self, series_id: &str) -> Result<Vec<Project>> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, series_id, name, description, template, settings, deleted_at, created_at, updated_at
+                 FROM projects WHERE deleted_at IS NULL AND series_id = ?1 ORDER BY created_at ASC",
+            )?;
+            let rows = stmt
+                .query_map([series_id], map_project)?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(rows)
         })
@@ -36,7 +38,10 @@ impl Library {
     pub fn create_project(&self, data: ProjectInput) -> Result<Project> {
         self.with_conn(|conn| {
             let id = data.id.unwrap_or_else(|| Uuid::new_v4().to_string());
-            let workspace_id = data.workspace_id.unwrap_or_else(|| "default".into());
+            let series_id = data.series_id.filter(|id| !id.trim().is_empty());
+            if let Some(series) = series_id.as_deref() {
+                crate::series::get_series(conn, series)?;
+            }
             let name = data.name.unwrap_or_else(|| "未命名作品".into());
             let description = data.description.unwrap_or_default();
             let template = data.template.unwrap_or_else(|| "novel".into());
@@ -44,9 +49,9 @@ impl Library {
                 serde_json::to_string(&data.settings.unwrap_or_else(|| serde_json::json!({})))?;
             let now = iso_now();
             conn.execute(
-                "INSERT INTO projects (id, workspace_id, name, description, template, settings, created_at, updated_at)
+                "INSERT INTO projects (id, series_id, name, description, template, settings, created_at, updated_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
-                params![id, workspace_id, name, description, template, settings, now],
+                params![id, series_id, name, description, template, settings, now],
             )?;
             get_project(conn, &id)
         })
@@ -58,26 +63,25 @@ impl Library {
                 Some(p) if p.deleted_at.is_none() => p,
                 _ => return Ok(None),
             };
-            let ws_id = project.workspace_id.clone();
-            let mut stmt = conn.prepare(
-                "SELECT id, project_id, workspace_id, scope, title, content, category, enabled, sort_order, created_at
+            let mut stmt = conn.prepare(&format!(
+                "SELECT id, project_id, scope, title, content, category, enabled, sort_order, created_at
                  FROM axioms
-                 WHERE project_id = ?1 OR (workspace_id = ?2 AND scope = 'universe')
-                 ORDER BY CASE WHEN scope = 'universe' THEN 0 ELSE 1 END, sort_order ASC",
-            )?;
+                 WHERE {}
+                 ORDER BY CASE WHEN scope = 'series' THEN 0 ELSE 1 END, sort_order ASC",
+                crate::lore::VISIBLE_TO_PROJECT
+            ))?;
             let axioms = stmt
-                .query_map(params![project_id, ws_id], |row| {
+                .query_map(params![project_id], |row| {
                     Ok(Axiom {
                         id: row.get(0)?,
                         project_id: row.get(1)?,
-                        workspace_id: row.get(2)?,
-                        scope: row.get(3)?,
-                        title: row.get(4)?,
-                        content: row.get(5)?,
-                        category: row.get(6)?,
-                        enabled: row.get::<_, i64>(7)? != 0,
-                        sort_order: row.get(8)?,
-                        created_at: row.get(9)?,
+                        scope: row.get(2)?,
+                        title: row.get(3)?,
+                        content: row.get(4)?,
+                        category: row.get(5)?,
+                        enabled: row.get::<_, i64>(6)? != 0,
+                        sort_order: row.get(7)?,
+                        created_at: row.get(8)?,
                     })
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -135,7 +139,7 @@ impl Library {
     pub fn trash_list(&self) -> Result<Vec<Project>> {
         self.with_conn(|conn| {
             let mut stmt = conn.prepare(
-                "SELECT id, workspace_id, name, description, template, settings, deleted_at, created_at, updated_at
+                "SELECT id, series_id, name, description, template, settings, deleted_at, created_at, updated_at
                  FROM projects WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC",
             )?;
             let rows = stmt
@@ -182,7 +186,7 @@ impl Library {
 fn map_project(row: &rusqlite::Row<'_>) -> rusqlite::Result<Project> {
     Ok(Project {
         id: row.get(0)?,
-        workspace_id: row.get(1)?,
+        series_id: row.get(1)?,
         name: row.get(2)?,
         description: row.get(3)?,
         template: row.get(4)?,
@@ -193,14 +197,14 @@ fn map_project(row: &rusqlite::Row<'_>) -> rusqlite::Result<Project> {
     })
 }
 
-fn get_project(conn: &rusqlite::Connection, id: &str) -> Result<Project> {
+pub(crate) fn get_project(conn: &rusqlite::Connection, id: &str) -> Result<Project> {
     get_project_optional(conn, id)?
         .ok_or_else(|| crate::LibraryError::Message(format!("project not found: {id}")))
 }
 
 fn get_project_optional(conn: &rusqlite::Connection, id: &str) -> Result<Option<Project>> {
     conn.query_row(
-        "SELECT id, workspace_id, name, description, template, settings, deleted_at, created_at, updated_at
+        "SELECT id, series_id, name, description, template, settings, deleted_at, created_at, updated_at
          FROM projects WHERE id = ?1",
         [id],
         map_project,

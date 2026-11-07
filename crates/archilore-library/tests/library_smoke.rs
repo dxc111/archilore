@@ -7,14 +7,13 @@ fn create_short_story_outline_and_blocks() {
     let db = dir.path().join("data").join("archilore.db");
     let lib = Library::open(&db, dir.path().to_path_buf()).unwrap();
 
-    let workspaces = lib.list_workspaces().unwrap();
-    assert!(workspaces.iter().any(|w| w.id == "default"));
+    // A fresh library has no series; books stand alone until the author groups them.
+    assert!(lib.list_series().unwrap().is_empty());
 
     let project = lib
         .create_project(ProjectInput {
             name: Some("未命名短篇故事".into()),
             template: Some("short-story".into()),
-            workspace_id: Some("default".into()),
             description: Some("全新的创作世界".into()),
             ..Default::default()
         })
@@ -241,7 +240,6 @@ fn character_accept_and_txt_import_roundtrip() {
     let project = lib
         .create_project(ProjectInput {
             name: Some("雾港".into()),
-            workspace_id: Some("default".into()),
             ..Default::default()
         })
         .unwrap();
@@ -249,7 +247,6 @@ fn character_accept_and_txt_import_roundtrip() {
     let created = lib
         .accept_character_proposal(
             &project.id,
-            Some("default"),
             &serde_json::json!({
                 "name": "林霜",
                 "summary": "港城调查员",
@@ -272,7 +269,6 @@ fn character_accept_and_txt_import_roundtrip() {
     let imported = lib
         .import_txt(&serde_json::json!({
             "projectName": analysis["suggestedTitle"],
-            "workspaceId": "default",
             "volumes": analysis["volumes"],
             "characters": [{ "name": "林霜", "summary": "从书稿中确认" }]
         }))
@@ -296,7 +292,6 @@ fn vault_sync_writes_chapter_markdown_without_inventing_people() {
         .create_project(ProjectInput {
             name: Some("雾港".into()),
             template: Some("short-story".into()),
-            workspace_id: Some("default".into()),
             ..Default::default()
         })
         .unwrap();
@@ -326,9 +321,8 @@ fn vault_sync_writes_chapter_markdown_without_inventing_people() {
     )
     .unwrap();
     let custom = dir.path().join("mirror");
-    lib.set_vault_path("default", custom.to_str().unwrap())
-        .unwrap();
-    let synced = lib.sync_vault("default").unwrap();
+    lib.set_vault_path(custom.to_str().unwrap()).unwrap();
+    let synced = lib.sync_vault().unwrap();
     assert_eq!(synced["success"], true);
     assert!(synced["filesCount"].as_u64().unwrap() >= 4);
     let chapter =
@@ -336,4 +330,54 @@ fn vault_sync_writes_chapter_markdown_without_inventing_people() {
     assert!(chapter.contains("灯亮了"));
     let people = std::fs::read_to_string(custom.join("雾港").join("characters.json")).unwrap();
     assert_eq!(people.trim(), "[]");
+}
+
+#[test]
+fn standalone_books_share_nothing_and_leaving_a_series_keeps_its_style() {
+    use archilore_library::SeriesInput;
+    use serde_json::json;
+    let dir = tempdir().unwrap();
+    let lib = Library::open(&dir.path().join("db"), dir.path().to_path_buf()).unwrap();
+    let book = |name: &str| {
+        lib.create_project(ProjectInput { name: Some(name.into()), ..Default::default() })
+            .unwrap()
+    };
+    let a = book("甲");
+    let b = book("乙");
+    let solo = book("丙");
+    lib.create_character(json!({"projectId":solo.id,"name":"孤影"})).unwrap();
+    assert!(lib.list_characters(&a.id).unwrap().is_empty());
+
+    let series = lib
+        .create_series(
+            SeriesInput {
+                name: Some("系列".into()),
+                settings: Some(json!({"writingStyle":{"tone":"潮湿","pov":"first_person"}})),
+                ..Default::default()
+            },
+            &[a.id.clone(), b.id.clone()],
+        )
+        .unwrap();
+    lib.save_project(ProjectInput {
+        id: Some(a.id.clone()),
+        settings: Some(json!({"writingStyle":{"pov":"third_omniscient","tone":"旧"}})),
+        ..Default::default()
+    })
+    .unwrap();
+    lib.create_character(json!({"projectId":a.id,"name":"林霜","scope":"series"})).unwrap();
+    assert_eq!(lib.list_characters(&b.id).unwrap().len(), 1);
+    assert!(lib.list_characters(&solo.id).unwrap().iter().all(|c| c["name"] != "林霜"));
+
+    let moved = lib.set_project_series(&a.id, None).unwrap();
+    assert_eq!(moved.series_id, None);
+    assert_eq!(moved.settings["writingStyle"]["tone"], "潮湿");
+    assert_eq!(moved.settings["writingStyle"]["pov"], "third_omniscient");
+    assert!(lib.list_characters(&b.id).unwrap().is_empty());
+    assert_eq!(lib.list_characters(&a.id).unwrap()[0]["scope"], "project");
+
+    lib.delete_series(&series.id).unwrap();
+    assert!(lib.list_series().unwrap().is_empty());
+    let b = lib.list_projects().unwrap().into_iter().find(|p| p.id == b.id).unwrap();
+    assert_eq!(b.series_id, None);
+    assert_eq!(b.settings["writingStyle"]["tone"], "潮湿");
 }
