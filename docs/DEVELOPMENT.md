@@ -46,7 +46,7 @@ pnpm test:e2e
 
 | 修改类型 | 入口 |
 | --- | --- |
-| 作品库、作用域、事务、迁移 | `crates/archilore-library` |
+| 作品库、表结构、作用域、事务 | `crates/archilore-library` |
 | 正文文件 | `crates/archilore-blocks`，调用方通过作品库解析归属 |
 | 密钥与厂商配置 | `crates/archilore-secrets` |
 | 模型协议、列表、测连 | `crates/archilore-models` |
@@ -57,7 +57,7 @@ pnpm test:e2e
 
 桌面 API 类型在 `src/renderer/types/desktop.d.ts`；请求和事件名称集中在 `src/shared/constants.ts`。新增命令需要同步 Rust 注册、`build.rs` 权限生成、capability、adapter 和行为测试。动态模型输出在 Rust 服务边界校验。
 
-表结构只追加 `rusqlite_migration`，保留已有用户库。数据库访问走具名函数和绑定参数。模型等待期间不持有数据库锁。具体边界见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+发布前表结构直接改 `crates/archilore-library/src/schema.sql`，不写升级迁移；结构变化后删除本地开发库（数据根目录下的 `data/archilore.db`）重建，或用 `ARCHILORE_DATA_DIR` 指向新目录。数据库访问走具名函数和绑定参数。模型等待期间不持有数据库锁。具体边界见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 组件规范见 [COMPONENT-GUIDELINES.md](COMPONENT-GUIDELINES.md)，产品范围见 [PROJECT-SPEC.md](PROJECT-SPEC.md)。Git 提交需要用户明确授权。
 

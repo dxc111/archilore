@@ -39,11 +39,11 @@ pnpm exec tauri build --bundles app,dmg --no-sign
 | `data/archilore.db` | SQLite 作品库 |
 | `projects/<projectId>/blocks/<nodeId>.json` | 章节正文 |
 | `provider-meta.json` | 默认模型和端点，不含密钥 |
-| `vaults/<workspaceId>/` | 未另选路径时的保管库目录 |
+| `vaults/library/` | 未另选路径时“导出为文件夹”的目录 |
 
-API Key 使用系统钥匙串同名服务，账户见 [SECURITY.md](specs/SECURITY.md)。用户选择的导出/保管库目录可以位于数据根目录以外。
+API Key 使用系统钥匙串同名服务，账户见 [SECURITY.md](specs/SECURITY.md)。用户选择的导出目录可以位于数据根目录以外。
 
-`ARCHILORE_DATA_DIR` 可覆盖本次进程的数据根目录，用于合成稿件验收。不要把它视为钥匙串或 WebView 偏好的隔离开关。现有库升级使用追加迁移。
+`ARCHILORE_DATA_DIR` 可覆盖本次进程的数据根目录，用于合成稿件验收。不要把它视为钥匙串或 WebView 偏好的隔离开关。发布前不提供旧库升级，表结构变化后需新建库。
 
 ## 发布前尚需验证
 

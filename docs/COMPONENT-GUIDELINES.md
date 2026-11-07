@@ -19,11 +19,11 @@
 ```typescript
 // ✅ 推荐写法
 interface OutlineSidebarProps {
-  workspaceId: string;
+  projectId: string;
   onNodeSelect: (nodeId: string) => void;
 }
 
-export function OutlineSidebar({ workspaceId, onNodeSelect }: OutlineSidebarProps) {
+export function OutlineSidebar({ projectId, onNodeSelect }: OutlineSidebarProps) {
   // ...
 }
 
@@ -49,7 +49,7 @@ src/renderer/components/
 ├── settings/       # 设置中心（BYOK 模型配置）
 ├── welcome/        # 欢迎中心
 ├── wizard/         # 故事向导
-└── workspace/      # IP 宇宙管理
+└── series/         # 系列管理与导出为文件夹
 ```
 
 ---
@@ -69,7 +69,7 @@ src/renderer/components/
 | `project.store.ts` | `useProjectStore` | 作品与档案缓存 | Rust 作品库 |
 | `toast.store.ts` | `useToastStore` | 提示通知队列 | 临时状态 |
 | `ui.store.ts` | `useUIStore` | 主题、排版偏好、面板状态 | 本地偏好存储 |
-| `workspace.store.ts` | `useWorkspaceStore` | IP 宇宙列表与切换 | Rust 作品库及选中宇宙的本地偏好 |
+| `series.store.ts` | `useSeriesStore` | 系列列表、书的系列归属、导出为文件夹 | Rust 作品库；当前书的系列以 `currentProject.seriesId` 为准，不另存“当前系列” |
 
 ### 2.2 命名规范
 
@@ -115,7 +115,7 @@ SQLite
 
 ### 4.1 编辑器顶栏 (Editor Strip)
 
-工具栏保留章节名、「格式」「排版」「伴写」「更多写作工具」。默认使用中性控件，不把打开助手作为填充色主行动。格式、排版和更多菜单在窄窗口也必须可访问；字数和阅读时长收在状态栏或更多菜单，避免重复。
+工具栏保留章节名、「格式」「排版」「伴写」「更多写作工具」。工具栏采用紧凑控件，空白正文和伴写空状态明确提供 AI 起草入口。格式、排版和更多菜单在窄窗口也必须可访问；字数和阅读时长收在状态栏或更多菜单，避免重复。
 
 ### 4.2 大纲树与就近操作 (Outline & Proximity Rule)
 
@@ -139,7 +139,7 @@ SQLite
 ### 4.5 欢迎中心 (Welcome Hub)
 
 - 聚焦两大核心动线：**[继续上次写作]** 与 **[开启新作品]**
-- 新手说明介绍写作、整理资料、导出三件事；有作品后收起，可主动展开
+- 新手说明介绍 AI 构思、协同完善、确认定稿；新建默认先描述想法，有作品后说明收起，可主动展开
 - 高级设置与模型配置平滑折叠，不喧宾夺主
 - **首屏绝对不自启任何弹窗**
 

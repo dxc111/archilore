@@ -14,14 +14,14 @@ React / TipTap / Zustand
 
 `src/shared/constants.ts` 分别集中 `TAURI_COMMANDS` 与 `DESKTOP_EVENTS`。请求使用具名命令，流式通知使用 `chat:stream`，退出保存使用 `app:before-exit`。命令登记、权限声明和调用契约由测试交叉检查。
 
-Tauri 的 setup 不打开数据库。界面挂载后加载宇宙/作品，首次命令通过 `src-tauri/src/host.rs` 创建共享 `Arc<Library>`。钥匙串、模型客户端和伴写工具在对应操作时使用；数据库锁不跨模型等待持有。
+Tauri 的 setup 不打开数据库。界面挂载后加载系列与全部书，首次命令通过 `src-tauri/src/host.rs` 创建共享 `Arc<Library>`。钥匙串、模型客户端和伴写工具在对应操作时使用；数据库锁不跨模型等待持有。
 
 ## 服务职责
 
 | 模块 | 职责 |
 | --- | --- |
 | `src-tauri` | 窗口、原生文件/目录对话框、系统语言、应用版本、权限和命令入口 |
-| `archilore-library` | 作品、宇宙、大纲、档案、会话、摘要；作用域和事务；导入与导出 |
+| `archilore-library` | 书、系列、大纲、档案、会话、摘要；共享范围和事务；导入与导出 |
 | `archilore-blocks` | 章节 JSON 文件、正文文本处理、原子替换 |
 | `archilore-secrets` | keyring 密钥、默认模型和端点元数据 |
 | `archilore-models` | Rig 厂商客户端、模型列表/过滤、连接测试、预算与脱敏错误 |
@@ -32,16 +32,16 @@ Tauri 的 setup 不打开数据库。界面挂载后加载宇宙/作品，首次
 
 | 数据 | 存储与边界 |
 | --- | --- |
-| 宇宙、作品、大纲、档案、会话与摘要 | SQLite；仅经过 `archilore-library` 具名函数和绑定参数 |
+| 系列、书、大纲、档案、会话与摘要 | SQLite；仅经过 `archilore-library` 具名函数和绑定参数 |
 | 章节正文 | 作品目录下的 JSON 文件；路径由作品库解析；临时文件同步后替换 |
 | API Key | 系统钥匙串；不写入 SQLite 或配置文件 |
 | 默认模型与端点 | 数据目录的 `provider-meta.json`；不含密钥 |
 | 主题、排版和选中状态 | 界面本地偏好，见 `ui.store.ts`、`session-resume.ts` |
-| 保管库 | 用户选择目录后的主动 Markdown 导出，包含宇宙、作品与档案 |
+| 导出为文件夹 | 作者点击导出时把整个作品库写成 Markdown / JSON；系列各占一个文件夹，单本书在顶层 |
 
-迁移序列在 `crates/archilore-library/src/lib.rs`，打开库时递增 `user_version`。现有前三条迁移之后追加第 4 条，创建 `node_characters`、`foreshadowing` 和 `rolling_summaries`；保留已有数据。
+表结构在 `crates/archilore-library/src/schema.sql`，打开库时作为唯一一条迁移执行。发布前直接修改它，不写升级迁移；发布后才追加。`projects.series_id` 可空（单本书）；`characters`、`locations`、`axioms` 的 `project_id` 必填，`scope` 取 `project` / `series`。
 
-实体表包括 `workspaces`、`projects`、`outline_nodes`、`characters`、`locations`、`axioms`、`relationships`、`plot_hooks`、`pending_mentions`，以及会话和摘要表。作品与宇宙隔离由作品库查询保证。`projects`、`outline_nodes` 使用 `deleted_at`；分卷删除级联子章节。
+实体表包括 `series`、`projects`、`outline_nodes`、`characters`、`locations`、`axioms`、`relationships`、`plot_hooks`、`pending_mentions`，以及会话和摘要表。共享可见性由所属书的 `series_id` 推导（`lore.rs` 的 `VISIBLE_TO_PROJECT`）；单本书只看到自己的设定。`projects`、`outline_nodes` 使用 `deleted_at`；分卷删除级联子章节。
 
 ## 编辑与系统交互
 
@@ -49,7 +49,7 @@ Tauri 的 setup 不打开数据库。界面挂载后加载宇宙/作品，首次
 
 文件选择返回路径数组或 null，保存对话框返回路径或 null；取消属于正常结果。原生拖入通过 Tauri WebView 事件处理，窗口拖拽使用对应能力权限。它们的代码覆盖与原生验证结果分别记录。
 
-EPUB/TXT 跳过空章与备注，保留正文字符和段落。EPUB 由 Rust 生成目录、元数据和章节 XHTML；保管库输出为 Markdown。
+EPUB/TXT 跳过空章与备注，保留正文字符和段落。EPUB 由 Rust 生成目录、元数据和章节 XHTML；导出为文件夹输出 Markdown 与 JSON。
 
 ## 模型、伴写与记忆
 

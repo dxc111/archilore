@@ -6,9 +6,9 @@
 
 | 层次 | 来源与使用方式 |
 | --- | --- |
-| L0 法则 | 当前作品和所属宇宙已启用的 `axioms`，进入伴写 preamble |
-| 文风 | 宇宙文风档案，并保留单书人称选择 |
-| L1 档案与关系 | 复用 `characters`、`locations`、`relationships`；按作品与宇宙过滤 |
+| L0 规则 | 这本书已启用的 `axioms`，以及同系列其他书标为共享的规则，进入伴写 preamble |
+| 文风 | 单本书用书上的文风；系列里的书用系列文风；人称始终按书保存 |
+| L1 档案与关系 | 复用 `characters`、`locations`、`relationships`；按书及其系列的共享范围过滤 |
 | L2 前情 | `rolling_summaries`、会话 `context_summary` 和章节 `ai_summary` |
 | L3 当前场景 | `activeNodeId` 对应的梗概、地点、时间、章节人物绑定及正文中的提及 ID |
 
@@ -44,4 +44,4 @@
 
 ## 验证
 
-`authoring_contracts.rs` 验证摘要重开、离线回退和候选不建档；`turn_contracts.rs` 验证长会话与章节末尾事件确实进入模型请求；`migration_contracts.rs` 验证章节关系和跨宇宙隔离。完整设备结果见 [验收记录](../MIGRATION-ACCEPTANCE.md)。
+`authoring_contracts.rs` 验证摘要重开、离线回退和候选不建档；`turn_contracts.rs` 验证长会话与章节末尾事件确实进入模型请求；`library_contracts.rs` 验证章节关系和系列间隔离。完整设备结果见 [验收记录](../MIGRATION-ACCEPTANCE.md)。

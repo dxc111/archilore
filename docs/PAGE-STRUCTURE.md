@@ -6,13 +6,13 @@
 
 1. `src-tauri/src/lib.rs` 创建窗口并登记系统插件和具名命令。
 2. `src/renderer/main.tsx` 安装桌面 adapter、退出保存监听和主题，再挂载 React。
-3. `App.tsx` 加载宇宙和当前宇宙的作品列表；首次命令才打开作品库。
+3. `App.tsx` 加载系列和书架上的全部书；首次命令才打开作品库。
 4. 未打开作品时显示 `WelcomeHub`，提供继续写作和新作入口，不自动弹出设置。
 
 | 区域 | 当前入口 | 状态 |
 | --- | --- | --- |
 | 书架 / 欢迎页 | `components/welcome/WelcomeHub.tsx` | `project.store`、`session-resume.ts` |
-| 大纲与作品菜单 | `components/outline/OutlineSidebar.tsx` | `outline.store`、`project.store`、`workspace.store` |
+| 大纲与作品菜单 | `components/outline/OutlineSidebar.tsx` | `outline.store`、`project.store`、`series.store` |
 | 正文和排版 | `components/editor/TipTapEditor.tsx`、`TypographyPopover.tsx` | `editor.store`、`ui.store` |
 | 伴写及设定面板 | `components/agent/AgentPanel.tsx` | `agent.store`、档案相关 store |
 | 底部保存状态与目标 | `components/common/StatusBar.tsx`、`DailyGoalPopover.tsx` | 编辑器、作品与 UI 状态 |
@@ -30,7 +30,7 @@ Cmd/Ctrl+S、退出和导出会刷新待保存内容。成功后更新章节字�
 
 | 功能 | 组件 / 目录 | 入口 |
 | --- | --- | --- |
-| 宇宙、文风与保管库 | `workspace/WorkspaceModal.tsx`、`agent/WritingStylePanel.tsx` | 作品菜单管理、伴写文风按钮 |
+| 系列、文风与导出为文件夹 | `series/SeriesModal.tsx`、`agent/WritingStylePanel.tsx` | 作品菜单「加入系列 / 管理系列」、书架「系列」、伴写文风按钮 |
 | 模型与密钥 | `settings/SettingsModal.tsx` | 状态栏、命令面板 |
 | 新建、导入、回收站、书名 | `project/` | 欢迎页、作品菜单 |
 | 故事向导 | `wizard/StoryWizardModal.tsx` | 欢迎页及作品菜单的草稿入口 |

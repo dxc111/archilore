@@ -24,11 +24,11 @@
 
 ## 本地数据与权限
 
-作品库和正文是本地 SQLite / JSON 文件，不是加密数据库。API Key 的系统钥匙串保护不等于正文文件加密。保管库与导出文件同样包含可读稿件。
+作品库和正文是本地 SQLite / JSON 文件，不是加密数据库。API Key 的系统钥匙串保护不等于正文文件加密。导出为文件夹与其他导出文件同样包含可读稿件。
 
 WebView 通过具名 Tauri 命令访问桌面能力；不打开数据库或传递 SQL。命令清单在 `src/shared/constants.ts`，Rust 注册在 `src-tauri/src/lib.rs`，权限在 `src-tauri/capabilities/default.json`。正文路径由作品库解析，数据库查询使用绑定参数。
 
-CSP 的唯一配置源为 `src-tauri/tauri.conf.json`。脚本限制为应用自身；IPC 连接单独允许。文件选择、保存和保管库路径使用原生对话框或用户明确指定的目录。
+CSP 的唯一配置源为 `src-tauri/tauri.conf.json`。脚本限制为应用自身；IPC 连接单独允许。文件选择、保存和导出文件夹路径使用原生对话框或用户明确指定的目录。
 
 `ARCHILORE_DATA_DIR` 只隔离作品库、正文与厂商元数据。系统钥匙串和 WebView 偏好仍使用应用账户，不能据此声明整个用户环境已经隔离。
 
@@ -38,4 +38,4 @@ CSP 的唯一配置源为 `src-tauri/tauri.conf.json`。脚本限制为应用自
 
 ## 未实现范围
 
-当前没有加密同步、主密码派生、远端密文存储或冲突合并。相关接口明确拒绝启动，不伪造同步成功。签名、公证和正式分发也未完成，详见 [验收记录](../MIGRATION-ACCEPTANCE.md)。
+当前没有加密同步、主密码派生、远端密文存储或冲突合并，界面和桌面接口都不提供同步入口。签名、公证和正式分发也未完成，详见 [验收记录](../MIGRATION-ACCEPTANCE.md)。
