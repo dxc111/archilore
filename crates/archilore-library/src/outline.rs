@@ -16,7 +16,8 @@ impl Library {
             let mut stmt = conn.prepare(
                 "SELECT id, project_id, parent_id, title, level, sort_order, status, synopsis,
                         word_count, ai_summary, summary_updated_at, location, timeline, tags, notes,
-                        deleted_at, created_at, updated_at
+                        deleted_at, created_at, updated_at,
+                        pov_character_id, goal, conflict, outcome, target_words
                  FROM outline_nodes
                  WHERE project_id = ?1 AND deleted_at IS NULL
                  ORDER BY sort_order ASC",
@@ -257,6 +258,13 @@ impl Library {
             .map(|b| crate::prose_text(&b.content))
             .collect::<Vec<_>>()
             .join("\n");
+        let indexed = blocks
+            .iter()
+            .filter(|b| b.block_type != "note")
+            .map(|b| crate::prose_text(&b.content))
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n");
         let res = save_blocks(self.data_root(), project_id, node_id, blocks)?;
         if res.success {
             let now = iso_now();
@@ -270,6 +278,9 @@ impl Library {
                 }
                 Ok(())
             })?;
+            if node.deleted_at.is_none() {
+                self.index_prose(project_id, node_id, &indexed)?;
+            }
             for candidate in crate::txt::extract_candidates(&prose)
                 .into_iter()
                 .filter(|c| node.deleted_at.is_none() && c["kind"] == "character")
@@ -413,6 +424,11 @@ fn map_outline_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<OutlineNode> {
         deleted_at: row.get(15)?,
         created_at: row.get(16)?,
         updated_at: row.get(17)?,
+        pov_character_id: row.get(18)?,
+        goal: row.get(19)?,
+        conflict: row.get(20)?,
+        outcome: row.get(21)?,
+        target_words: row.get(22)?,
         child_ids: Vec::new(),
         children: Vec::new(),
     })
@@ -423,7 +439,8 @@ fn get_outline_node(conn: &rusqlite::Connection, id: &str) -> Result<OutlineNode
         .query_row(
             "SELECT id, project_id, parent_id, title, level, sort_order, status, synopsis,
                 word_count, ai_summary, summary_updated_at, location, timeline, tags, notes,
-                deleted_at, created_at, updated_at
+                deleted_at, created_at, updated_at,
+                pov_character_id, goal, conflict, outcome, target_words
          FROM outline_nodes WHERE id = ?1",
             [id],
             map_outline_row,
@@ -488,6 +505,9 @@ fn update_node_fields(
         ("level", &data.level),
         ("notes", &data.notes),
         ("timeline", &data.timeline),
+        ("goal", &data.goal),
+        ("conflict", &data.conflict),
+        ("outcome", &data.outcome),
     ] {
         if let Some(value) = value {
             conn.execute(
@@ -506,6 +526,39 @@ fn update_node_fields(
         conn.execute(
             "UPDATE outline_nodes SET sort_order = ?1 WHERE id = ?2",
             params![order, id],
+        )?;
+    }
+    if let Some(words) = data.target_words {
+        conn.execute(
+            "UPDATE outline_nodes SET target_words = ?1 WHERE id = ?2",
+            params![words.max(0), id],
+        )?;
+    }
+    if let Some(pov) = &data.pov_character_id {
+        if let Some(person) = pov {
+            let project: String = conn.query_row(
+                "SELECT project_id FROM outline_nodes WHERE id = ?1",
+                [id],
+                |r| r.get(0),
+            )?;
+            let visible = conn
+                .query_row(
+                    &format!(
+                        "SELECT 1 FROM characters WHERE id = ?2 AND {}",
+                        crate::lore::VISIBLE_TO_PROJECT
+                    ),
+                    params![project, person],
+                    |_| Ok(()),
+                )
+                .optional()?
+                .is_some();
+            if !visible {
+                return Err(LibraryError::Message("视角人物不属于当前作品".into()));
+            }
+        }
+        conn.execute(
+            "UPDATE outline_nodes SET pov_character_id = ?1 WHERE id = ?2",
+            params![pov, id],
         )?;
     }
     if let Some(tags) = &data.tags {
@@ -537,7 +590,7 @@ fn fill_node_links(conn: &rusqlite::Connection, node: &mut OutlineNode) -> Resul
         .prepare("SELECT character_id FROM node_characters WHERE node_id = ?1")?
         .query_map([&node.id], |r| r.get(0))?
         .collect::<std::result::Result<Vec<_>, _>>()?;
-    node.foreshadowing = conn.prepare("SELECT id, description, type, linked_id, resolved, created_at FROM foreshadowing WHERE node_id = ?1 ORDER BY created_at")?.query_map([&node.id], |r| Ok(serde_json::json!({"id":r.get::<_,String>(0)?,"description":r.get::<_,String>(1)?,"type":r.get::<_,String>(2)?,"linkedId":r.get::<_,Option<String>>(3)?,"resolved":r.get::<_,bool>(4)?,"createdAt":r.get::<_,String>(5)?})))?.collect::<std::result::Result<Vec<_>,_>>()?;
+    node.foreshadowing = crate::lore::foreshadowing_rows(conn, &node.project_id, Some(&node.id))?;
     Ok(())
 }
 

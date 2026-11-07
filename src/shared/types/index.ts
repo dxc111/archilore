@@ -140,3 +140,18 @@ export type {
   NamingResult,
 } from './naming.js';
 
+export type {
+  ContextMode,
+  LoreEntryKind,
+  LoreEntry,
+  LoreEntryInput,
+  StateSubjectKind,
+  LoreState,
+  LoreStateInput,
+  ProposalKind,
+  Proposal,
+  BackfillEstimate,
+  BackfillProgress,
+  MemoryUpdatedEvent,
+} from './memory.js';
+export { LORE_ENTRY_KIND_LABELS, CONTEXT_MODE_LABELS } from './memory.js';

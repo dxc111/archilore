@@ -137,7 +137,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       constraints: initialData?.constraints || [],
       relationships: [],
       portraits: [],
-      currentState: { alive: true, tags: [] },
+      currentState: {},
       createdAt: '',
       updatedAt: '',
     };

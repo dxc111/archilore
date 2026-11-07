@@ -21,7 +21,12 @@
 | `audit_lore` | 只读查询规则和人物，返回设定核对结果 |
 | `propose_character` | 在这本书及其所属系列内按姓名/别名消歧，返回人物提议和视觉描述 |
 | `propose_location` | 返回地点提议，不自动建立档案 |
-| `record_foreshadowing` | 返回伏笔确认草案 |
+| `propose_thread` | 返回线索埋设或回收确认草案；回收时指向已有线索 |
+| `propose_entry` | 消歧后提议势力、物品、术语或力量体系，写入待确认清单 |
+| `propose_state_change` | 提议某条设定从某一章起的状态变化，写入待确认清单 |
+| `search_manuscript` | 检索当前章之前的正文段落 |
+| `search_lore` | 按名字、别名或简介检索设定 |
+| `get_state` | 查某条设定截至某章的状态与变化记录 |
 | `get_lore` | 按名字、别名或 id 查一条人物或地点的完整档案 |
 | `read_chapter` | 分页读取某章正文原文 |
 | `get_outline` | 分页读取大纲：各卷与未分卷章节，或某一卷的章节 |
@@ -50,7 +55,7 @@ Tokio watch 信号可以唤醒首字前或流中的等待。暂停保存已有�
 
 `chat_sessions.active_message_id` 指向当前分支叶子，`chat_messages.parent_id` 形成消息树。请求只读取当前分支，两轮前的工具结果可以剪枝；剪枝不作用于其他分支。
 
-切换或新建会话时，非生成状态下触发旧会话摘要；章节设置为 `finalized` 时触发章节摘要。结构化提取和离线回退的写回规则见 [MEMORY_SYSTEM.md](MEMORY_SYSTEM.md)。预算、降级与超限重试见 [AI_DESIGN.md](AI_DESIGN.md) 第 5–6 节。
+切换或新建会话时，非生成状态下触发旧会话摘要；章节设置为 `finalized` 时触发章节摘要。整理与写回规则见 [AI_DESIGN.md](AI_DESIGN.md) 第 9 节。预算、降级与超限重试见 [AI_DESIGN.md](AI_DESIGN.md) 第 5–6 节。
 
 ## 回归入口
 

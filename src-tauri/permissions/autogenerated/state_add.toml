@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-state-add"
+description = "Enables the state_add command without any pre-configured scope."
+commands.allow = ["state_add"]
+
+[[permission]]
+identifier = "deny-state-add"
+description = "Denies the state_add command without any pre-configured scope."
+commands.deny = ["state_add"]

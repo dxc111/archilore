@@ -78,7 +78,17 @@ pub fn project_create(app: AppHandle, data: ProjectInput) -> Result<Project, Str
 
 #[tauri::command(rename_all = "camelCase")]
 pub fn project_open(app: AppHandle, id: String) -> Result<Option<ProjectOpenResult>, String> {
-    host::library(&app)?.open_project(&id).map_err(map_err)
+    let library = host::library(&app)?;
+    let opened = library.open_project(&id).map_err(map_err)?;
+    if opened.is_some() {
+        // Heal the manuscript index in the background (block files and the
+        // database are not one transaction).
+        let project = id.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = library.ensure_indexed(&project);
+        });
+    }
+    Ok(opened)
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -145,10 +155,20 @@ pub async fn outline_update_node(
         let (project, id) = (node.project_id.clone(), node.id.clone());
         let app_emit = app.clone();
         tauri::async_runtime::spawn(async move {
-            let result = archilore_agent::metabolize_chapter(lib, &project, &id, config).await;
+            let result = archilore_agent::distill_chapter(
+                lib,
+                &project,
+                &id,
+                config,
+                archilore_agent::DistillOptions { proposals: true },
+            )
+            .await;
             let _ = app_emit.emit(
                 crate::MEMORY_UPDATED,
-                serde_json::json!({"projectId": project, "nodeId": id, "ok": result.is_ok(), "error": result.err()}),
+                match result {
+                    Ok(report) => serde_json::json!({"projectId": project, "nodeId": id, "ok": true, "report": report}),
+                    Err(error) => serde_json::json!({"projectId": project, "nodeId": id, "ok": false, "error": error}),
+                },
             );
         });
     }

@@ -22,7 +22,17 @@ fn json_text(value: &Value, key: &str, default: &str) -> String {
     }
 }
 
-fn parse_json(raw: String, fallback: Value) -> Value {
+/// `always` / `auto` / `never`: whether the co-writer brings this entry.
+pub(crate) fn context_mode(value: &Value, default: &'static str) -> &'static str {
+    match value.get("contextMode").and_then(Value::as_str) {
+        Some("always") => "always",
+        Some("auto") => "auto",
+        Some("never") => "never",
+        _ => default,
+    }
+}
+
+pub(crate) fn parse_json(raw: String, fallback: Value) -> Value {
     serde_json::from_str(&raw).unwrap_or(fallback)
 }
 
@@ -99,7 +109,6 @@ pub(crate) fn map_character(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> 
     let weaknesses: String = row.get(12)?;
     let abilities: String = row.get(13)?;
     let constraints: String = row.get(14)?;
-    let current_state: String = row.get(15)?;
     Ok(json!({
         "id": row.get::<_, String>(0)?,
         "projectId": row.get::<_, String>(1)?,
@@ -116,8 +125,9 @@ pub(crate) fn map_character(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> 
         "weaknesses": parse_json(weaknesses, json!([])),
         "abilities": parse_json(abilities, json!([])),
         "constraints": parse_json(constraints, json!([])),
-        "currentState": parse_json(current_state, json!({})),
-        "voiceConfig": row.get::<_, Option<String>>(16)?.and_then(|raw| serde_json::from_str::<Value>(&raw).ok()),
+        "currentState": {},
+        "voiceConfig": row.get::<_, Option<String>>(15)?.and_then(|raw| serde_json::from_str::<Value>(&raw).ok()),
+        "contextMode": row.get::<_, String>(16)?,
         "portraits": [],
         "relationships": [],
         "createdAt": row.get::<_, String>(17)?,
@@ -125,7 +135,7 @@ pub(crate) fn map_character(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> 
     }))
 }
 
-pub(crate) const CHARACTER_SQL: &str = "SELECT id, project_id, scope, name, aliases, role, summary, appearance, visual_anchor_prompt, personality, backstory, motivation, weaknesses, abilities, constraints, current_state, voice_config, created_at, updated_at FROM characters";
+pub(crate) const CHARACTER_SQL: &str = "SELECT id, project_id, scope, name, aliases, role, summary, appearance, visual_anchor_prompt, personality, backstory, motivation, weaknesses, abilities, constraints, voice_config, context_mode, created_at, updated_at FROM characters";
 
 fn insert_character(conn: &Connection, data: &Value) -> Result<Value> {
     let name = text_of(data, "name", "").trim().to_string();
@@ -145,7 +155,7 @@ fn insert_character(conn: &Connection, data: &Value) -> Result<Value> {
         "INSERT INTO characters (
             id, project_id, scope, name, aliases, role, summary, appearance,
             visual_anchor_prompt, personality, backstory, motivation, weaknesses, abilities,
-            constraints, current_state, voice_config, created_at, updated_at
+            constraints, context_mode, voice_config, created_at, updated_at
          ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?18)",
         params![
             id,
@@ -163,7 +173,7 @@ fn insert_character(conn: &Connection, data: &Value) -> Result<Value> {
             json_text(data, "weaknesses", "[]"),
             json_text(data, "abilities", "[]"),
             json_text(data, "constraints", "[]"),
-            json_text(data, "currentState", "{}"),
+            context_mode(data, "auto"),
             data.get("voiceConfig").filter(|v| !v.is_null()).map(Value::to_string),
             now,
         ],
@@ -194,10 +204,13 @@ fn map_location(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
         "firstAppearanceNodeId": row.get::<_, Option<String>>(10)?,
         "createdAt": row.get::<_, String>(11)?,
         "updatedAt": row.get::<_, String>(12)?,
+        "aliases": parse_json(row.get::<_, String>(13)?, json!([])),
+        "parentId": row.get::<_, Option<String>>(14)?,
+        "contextMode": row.get::<_, String>(15)?,
     }))
 }
 
-const LOCATION_SQL: &str = "SELECT id, project_id, scope, name, type, summary, description, visual_anchor_prompt, factions, rules, first_appearance_node_id, created_at, updated_at FROM locations";
+const LOCATION_SQL: &str = "SELECT id, project_id, scope, name, type, summary, description, visual_anchor_prompt, factions, rules, first_appearance_node_id, created_at, updated_at, aliases, parent_id, context_mode FROM locations";
 
 fn insert_location(conn: &Connection, data: &Value) -> Result<Value> {
     let name = text_of(data, "name", "").trim().to_string();
@@ -211,8 +224,9 @@ fn insert_location(conn: &Connection, data: &Value) -> Result<Value> {
     conn.execute(
         "INSERT INTO locations (
             id, project_id, scope, name, type, summary, description,
-            visual_anchor_prompt, factions, rules, first_appearance_node_id, created_at, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)",
+            visual_anchor_prompt, factions, rules, first_appearance_node_id, created_at, updated_at,
+            aliases, parent_id, context_mode
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15)",
         params![
             id,
             project_id,
@@ -228,6 +242,9 @@ fn insert_location(conn: &Connection, data: &Value) -> Result<Value> {
                 .and_then(|v| v.as_str())
                 .map(str::to_string),
             now,
+            json_text(data, "aliases", "[]"),
+            data.get("parentId").and_then(|v| v.as_str()),
+            context_mode(data, "auto"),
         ],
     )?;
     let mut stmt = conn.prepare(&format!("{LOCATION_SQL} WHERE id = ?1"))?;
@@ -246,14 +263,17 @@ fn map_axiom(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
         "enabled": row.get::<_, i64>(6)? != 0,
         "sortOrder": row.get::<_, i64>(7)?,
         "createdAt": row.get::<_, String>(8)?,
+        "contextMode": row.get::<_, String>(9)?,
     }))
 }
 
-const AXIOM_SQL: &str = "SELECT id, project_id, scope, title, content, category, enabled, sort_order, created_at FROM axioms";
+const AXIOM_SQL: &str = "SELECT id, project_id, scope, title, content, category, enabled, sort_order, created_at, context_mode FROM axioms";
 
 impl Library {
+    /// Characters this book can see. `currentState` is each one's latest
+    /// state across the whole book (aspect → value).
     pub fn list_characters(&self, project_id: &str) -> Result<Vec<Value>> {
-        self.with_conn(|conn| {
+        let mut rows = self.with_conn(|conn| {
             let mut stmt = conn.prepare(&format!(
                 "{CHARACTER_SQL} WHERE {VISIBLE_TO_PROJECT} ORDER BY updated_at DESC"
             ))?;
@@ -261,7 +281,14 @@ impl Library {
                 .query_map(params![project_id], map_character)?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(rows)
-        })
+        })?;
+        let latest = self.state_as_of(project_id, "character", None)?;
+        for row in &mut rows {
+            if let Some(state) = row["id"].as_str().and_then(|id| latest.get(id)) {
+                row["currentState"] = json!(state);
+            }
+        }
+        Ok(rows)
     }
 
     pub fn create_character(&self, data: Value) -> Result<Value> {
@@ -291,7 +318,7 @@ impl Library {
                     scope = ?1, name = ?2, aliases = ?3,
                     role = ?4, summary = ?5, appearance = ?6, visual_anchor_prompt = ?7,
                     personality = ?8, backstory = ?9, motivation = ?10, weaknesses = ?11,
-                    abilities = ?12, constraints = ?13, current_state = ?14, voice_config = ?15,
+                    abilities = ?12, constraints = ?13, context_mode = ?14, voice_config = ?15,
                     updated_at = ?16
                  WHERE id = ?17",
                 params![
@@ -308,7 +335,7 @@ impl Library {
                     json_text(&merged, "weaknesses", "[]"),
                     json_text(&merged, "abilities", "[]"),
                     json_text(&merged, "constraints", "[]"),
-                    json_text(&merged, "currentState", "{}"),
+                    context_mode(&merged, "auto"),
                     merged
                         .get("voiceConfig")
                         .filter(|v| !v.is_null())
@@ -440,7 +467,8 @@ impl Library {
                 "UPDATE locations SET
                     scope = ?1, name = ?2, type = ?3, summary = ?4, description = ?5,
                     visual_anchor_prompt = ?6, factions = ?7, rules = ?8,
-                    first_appearance_node_id = ?9, updated_at = ?10
+                    first_appearance_node_id = ?9, updated_at = ?10,
+                    aliases = ?12, parent_id = ?13, context_mode = ?14
                  WHERE id = ?11",
                 params![
                     scope,
@@ -456,6 +484,12 @@ impl Library {
                         .and_then(|v| v.as_str()),
                     iso_now(),
                     id,
+                    json_text(&current, "aliases", "[]"),
+                    current
+                        .get("parentId")
+                        .and_then(|v| v.as_str())
+                        .filter(|p| *p != id),
+                    context_mode(&current, "auto"),
                 ],
             )?;
             let mut stmt = conn.prepare(&format!("{LOCATION_SQL} WHERE id = ?1"))?;
@@ -520,8 +554,8 @@ impl Library {
     pub fn list_relationships(&self, project_id: &str) -> Result<Vec<Value>> {
         self.with_conn(|conn| {
             let mut stmt = conn.prepare(
-                "SELECT id, project_id, source_id, target_id, type, description, affinity
-                 FROM relationships WHERE project_id = ?1",
+                &format!("SELECT id, project_id, source_id, target_id, type, description, affinity, scope
+                 FROM relationships WHERE {VISIBLE_TO_PROJECT}"),
             )?;
             let rows = stmt
                 .query_map([project_id], |row| {
@@ -533,6 +567,7 @@ impl Library {
                         "type": row.get::<_, String>(4)?,
                         "description": row.get::<_, String>(5)?,
                         "affinity": row.get::<_, i64>(6)?,
+                        "scope": row.get::<_, String>(7)?,
                     }))
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -563,8 +598,8 @@ impl Library {
             let scope = checked_scope(conn, &project_id, &text_of(&data, "scope", "project"))?;
             let enabled = data.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
             conn.execute(
-                "INSERT INTO axioms (id, project_id, scope, title, content, category, enabled, sort_order, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                "INSERT INTO axioms (id, project_id, scope, title, content, category, enabled, sort_order, created_at, context_mode)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     id,
                     project_id,
@@ -575,6 +610,7 @@ impl Library {
                     if enabled { 1 } else { 0 },
                     data.get("sortOrder").and_then(|v| v.as_i64()).unwrap_or(0),
                     iso_now(),
+                    context_mode(&data, "always"),
                 ],
             )?;
             let mut stmt = conn.prepare(&format!("{AXIOM_SQL} WHERE id = ?1"))?;
@@ -607,7 +643,7 @@ impl Library {
                 &text_of(&current, "scope", "project"),
             )?;
             conn.execute(
-                "UPDATE axioms SET scope = ?1, title = ?2, content = ?3, category = ?4, enabled = ?5, sort_order = ?6 WHERE id = ?7",
+                "UPDATE axioms SET scope = ?1, title = ?2, content = ?3, category = ?4, enabled = ?5, sort_order = ?6, context_mode = ?8 WHERE id = ?7",
                 params![
                     scope,
                     text_of(&current, "title", ""),
@@ -616,6 +652,7 @@ impl Library {
                     if enabled { 1 } else { 0 },
                     current.get("sortOrder").and_then(|v| v.as_i64()).unwrap_or(0),
                     id,
+                    context_mode(&current, "always"),
                 ],
             )?;
             let mut stmt = conn.prepare(&format!("{AXIOM_SQL} WHERE id = ?1"))?;
@@ -656,8 +693,8 @@ impl Library {
             let mut stmt = conn.prepare(
                 "SELECT id, project_id, title, content, category, importance, status,
                         planted_node_id, expected_node_id, resolved_node_id, breadcrumbs,
-                        resolution_notes, created_at, updated_at
-                 FROM plot_hooks WHERE project_id = ?1 ORDER BY updated_at DESC",
+                        resolution_notes, created_at, updated_at, entity_ids
+                 FROM threads WHERE project_id = ?1 ORDER BY updated_at DESC",
             )?;
             let raw = stmt
                 .query_map([project_id], |row| {
@@ -676,6 +713,7 @@ impl Library {
                         row.get::<_, String>(11)?,
                         row.get::<_, String>(12)?,
                         row.get::<_, String>(13)?,
+                        row.get::<_, String>(14)?,
                     ))
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -702,6 +740,7 @@ impl Library {
                     "resolutionNotes": row.11,
                     "createdAt": row.12,
                     "updatedAt": row.13,
+                    "entityIds": parse_json(row.14, json!([])),
                 }));
             }
             Ok(hooks)
@@ -723,10 +762,11 @@ impl Library {
             validate_node_link(conn, &project_id, data.get("plantedNodeId").and_then(Value::as_str))?;
             validate_node_link(conn, &project_id, data.get("expectedNodeId").and_then(Value::as_str))?;
             conn.execute(
-                "INSERT INTO plot_hooks (
+                "INSERT INTO threads (
                     id, project_id, title, content, category, importance, status,
-                    planted_node_id, expected_node_id, breadcrumbs, resolution_notes, created_at, updated_at
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'planted', ?7, ?8, '[]', '', ?9, ?9)",
+                    planted_node_id, expected_node_id, breadcrumbs, resolution_notes, created_at, updated_at,
+                    entity_ids
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'planted', ?7, ?8, '[]', '', ?9, ?9, ?10)",
                 params![
                     id,
                     project_id,
@@ -737,6 +777,7 @@ impl Library {
                     data.get("plantedNodeId").and_then(|v| v.as_str()),
                     data.get("expectedNodeId").and_then(|v| v.as_str()),
                     now,
+                    json_text(&data, "entityIds", "[]"),
                 ],
             )?;
             Ok(json!({ "success": true, "id": id }))
@@ -750,7 +791,7 @@ impl Library {
         }
         self.transaction(|conn| {
             let project: String = conn.query_row(
-                "SELECT project_id FROM plot_hooks WHERE id = ?1",
+                "SELECT project_id FROM threads WHERE id = ?1",
                 [&id],
                 |r| r.get(0),
             )?;
@@ -766,7 +807,7 @@ impl Library {
                     validate_node_link(conn, &project, value.as_str())?;
                     conn.execute(
                         &format!(
-                            "UPDATE plot_hooks SET {column} = ?1, updated_at = ?2 WHERE id = ?3"
+                            "UPDATE threads SET {column} = ?1, updated_at = ?2 WHERE id = ?3"
                         ),
                         params![value.as_str(), iso_now(), id],
                     )?;
@@ -775,37 +816,43 @@ impl Library {
 
             if let Some(title) = data.get("title").and_then(|v| v.as_str()) {
                 conn.execute(
-                    "UPDATE plot_hooks SET title = ?1, updated_at = ?2 WHERE id = ?3",
+                    "UPDATE threads SET title = ?1, updated_at = ?2 WHERE id = ?3",
                     params![title, iso_now(), id],
                 )?;
             }
             if let Some(content) = data.get("content").and_then(|v| v.as_str()) {
                 conn.execute(
-                    "UPDATE plot_hooks SET content = ?1, updated_at = ?2 WHERE id = ?3",
+                    "UPDATE threads SET content = ?1, updated_at = ?2 WHERE id = ?3",
                     params![content, iso_now(), id],
                 )?;
             }
             if let Some(category) = data.get("category").and_then(|v| v.as_str()) {
                 conn.execute(
-                    "UPDATE plot_hooks SET category = ?1, updated_at = ?2 WHERE id = ?3",
+                    "UPDATE threads SET category = ?1, updated_at = ?2 WHERE id = ?3",
                     params![category, iso_now(), id],
                 )?;
             }
             if let Some(importance) = data.get("importance").and_then(|v| v.as_str()) {
                 conn.execute(
-                    "UPDATE plot_hooks SET importance = ?1, updated_at = ?2 WHERE id = ?3",
+                    "UPDATE threads SET importance = ?1, updated_at = ?2 WHERE id = ?3",
                     params![importance, iso_now(), id],
                 )?;
             }
             if let Some(status) = data.get("status").and_then(|v| v.as_str()) {
                 conn.execute(
-                    "UPDATE plot_hooks SET status = ?1, updated_at = ?2 WHERE id = ?3",
+                    "UPDATE threads SET status = ?1, updated_at = ?2 WHERE id = ?3",
                     params![status, iso_now(), id],
+                )?;
+            }
+            if let Some(ids) = data.get("entityIds").filter(|v| v.is_array()) {
+                conn.execute(
+                    "UPDATE threads SET entity_ids = ?1, updated_at = ?2 WHERE id = ?3",
+                    params![ids.to_string(), iso_now(), id],
                 )?;
             }
             if data.get("resolutionNotes").is_some() {
                 conn.execute(
-                    "UPDATE plot_hooks SET resolution_notes = ?1, updated_at = ?2 WHERE id = ?3",
+                    "UPDATE threads SET resolution_notes = ?1, updated_at = ?2 WHERE id = ?3",
                     params![text_of(&data, "resolutionNotes", ""), iso_now(), id],
                 )?;
             }
@@ -815,18 +862,18 @@ impl Library {
 
     pub fn delete_hook(&self, id: &str) -> Result<Success> {
         self.with_conn(|conn| {
-            conn.execute("DELETE FROM plot_hooks WHERE id = ?1", [id])?;
+            conn.execute("DELETE FROM threads WHERE id = ?1", [id])?;
             Ok(Success { success: true })
         })
     }
 
     pub fn add_hook_breadcrumb(&self, id: &str, node_id: &str, note: &str) -> Result<Value> {
         self.transaction(|conn| {
-            let project: String = conn.query_row("SELECT project_id FROM plot_hooks WHERE id = ?1", [id], |r| r.get(0))?;
+            let project: String = conn.query_row("SELECT project_id FROM threads WHERE id = ?1", [id], |r| r.get(0))?;
             validate_node_link(conn, &project, Some(node_id))?;
             let raw: String = conn
                 .query_row(
-                    "SELECT breadcrumbs FROM plot_hooks WHERE id = ?1",
+                    "SELECT breadcrumbs FROM threads WHERE id = ?1",
                     [id],
                     |row| row.get(0),
                 )
@@ -844,7 +891,7 @@ impl Library {
             }
             let now = iso_now();
             conn.execute(
-                "UPDATE plot_hooks SET breadcrumbs = ?1, status = CASE WHEN status = 'planted' THEN 'hinted' ELSE status END, updated_at = ?2 WHERE id = ?3",
+                "UPDATE threads SET breadcrumbs = ?1, status = CASE WHEN status = 'planted' THEN 'hinted' ELSE status END, updated_at = ?2 WHERE id = ?3",
                 params![crumbs.to_string(), now, id],
             )?;
             Ok(json!({ "success": true, "breadcrumbs": crumbs }))
@@ -858,22 +905,23 @@ impl Library {
         notes: Option<&str>,
     ) -> Result<Success> {
         self.transaction(|conn| {
-            let project: String = conn.query_row("SELECT project_id FROM plot_hooks WHERE id = ?1", [id], |r| r.get(0))?;
+            let project: String = conn.query_row("SELECT project_id FROM threads WHERE id = ?1", [id], |r| r.get(0))?;
             validate_node_link(conn, &project, Some(resolved_node_id))?;
             conn.execute(
-                "UPDATE plot_hooks SET status = 'resolved', resolved_node_id = ?1, resolution_notes = COALESCE(?2, resolution_notes), updated_at = ?3 WHERE id = ?4",
+                "UPDATE threads SET status = 'resolved', resolved_node_id = ?1, resolution_notes = COALESCE(?2, resolution_notes), updated_at = ?3 WHERE id = ?4",
                 params![resolved_node_id, notes, iso_now(), id],
             )?;
             Ok(Success { success: true })
         })
     }
 
+    /// Foreshadowing seen as plants and payoffs of threads. A plant's id is
+    /// its thread id; a payoff's id is `{thread}:payoff` and links the plant.
     pub fn list_foreshadowing(&self, project_id: &str) -> Result<Vec<Value>> {
-        self.with_conn(|conn| {
-            Ok(conn.prepare("SELECT f.id, f.node_id, f.description, f.type, f.linked_id, f.resolved, f.created_at FROM foreshadowing f JOIN outline_nodes n ON n.id = f.node_id WHERE f.project_id = ?1 AND n.deleted_at IS NULL ORDER BY f.created_at")?.query_map([project_id], |r| Ok(json!({"id": r.get::<_,String>(0)?,"nodeId":r.get::<_,String>(1)?,"description":r.get::<_,String>(2)?,"type":r.get::<_,String>(3)?,"linkedId":r.get::<_,Option<String>>(4)?,"resolved":r.get::<_,bool>(5)?,"createdAt":r.get::<_,String>(6)?})))?.collect::<std::result::Result<Vec<_>,_>>()?)
-        })
+        self.with_conn(|conn| foreshadowing_rows(conn, project_id, None))
     }
 
+    /// Accept a plant (opens a thread) or a payoff (resolves one).
     pub fn accept_foreshadowing(&self, project_id: &str, proposal: &Value) -> Result<Value> {
         let description = text_of(proposal, "description", "").trim().to_string();
         let node_id = text_of(proposal, "nodeId", "");
@@ -883,13 +931,30 @@ impl Library {
             return Err(LibraryError::Message("伏笔内容或操作无效".into()));
         }
         self.transaction(|conn| {
-            let linked = proposal.get("linkedForeshadowId").and_then(Value::as_str);
+            let now = iso_now();
             if action == "payoff" {
-                let changed = conn.execute("UPDATE foreshadowing SET resolved = 1 WHERE id = ?1 AND project_id = ?2 AND type = 'plant' AND node_id IN (SELECT id FROM outline_nodes WHERE deleted_at IS NULL)", params![linked, project_id])?;
-                if changed != 1 { return Err(LibraryError::Message("待回收的伏笔不属于当前作品".into())); }
+                let linked = proposal
+                    .get("linkedForeshadowId")
+                    .and_then(Value::as_str)
+                    .map(|id| id.trim_end_matches(":payoff"))
+                    .unwrap_or("");
+                let changed = conn.execute(
+                    "UPDATE threads SET status = 'resolved', resolved_node_id = ?1, resolution_notes = ?2, updated_at = ?3
+                     WHERE id = ?4 AND project_id = ?5 AND status != 'resolved'",
+                    params![node_id, description, now, linked, project_id],
+                )?;
+                if changed != 1 {
+                    return Err(LibraryError::Message("待回收的伏笔不属于当前作品".into()));
+                }
+                return Ok(json!({"id": format!("{linked}:payoff")}));
             }
             let id = Uuid::new_v4().to_string();
-            conn.execute("INSERT INTO foreshadowing (id, project_id, node_id, description, type, linked_id, resolved, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)", params![id, project_id, node_id, description, action, linked, action == "payoff", iso_now()])?;
+            let title: String = description.chars().take(24).collect();
+            conn.execute(
+                "INSERT INTO threads (id, project_id, title, content, category, importance, status, planted_node_id, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, 'chekhov_gun', 'minor', 'planted', ?5, ?6, ?6)",
+                params![id, project_id, title, description, node_id, now],
+            )?;
             Ok(json!({"id": id}))
         })
     }
@@ -1043,9 +1108,64 @@ fn find_location(conn: &Connection, project_id: &str, name: &str) -> Result<Opti
     let mut stmt = conn.prepare(&format!("{LOCATION_SQL} WHERE {VISIBLE_TO_PROJECT}"))?;
     for row in stmt.query_map(params![project_id], map_location)? {
         let row = row?;
-        if text_of(&row, "name", "").trim().to_lowercase() == name.trim().to_lowercase() {
+        if names(&row).contains(&name.trim().to_lowercase()) {
             return Ok(Some(row));
         }
     }
     Ok(None)
+}
+
+/// Plants and payoffs of a book's threads, optionally for one chapter.
+pub(crate) fn foreshadowing_rows(
+    conn: &Connection,
+    project_id: &str,
+    node_id: Option<&str>,
+) -> Result<Vec<Value>> {
+    let mut stmt = conn.prepare(
+        "SELECT t.id, t.title, t.content, t.status, t.planted_node_id, t.resolved_node_id, t.resolution_notes, t.created_at, t.updated_at
+         FROM threads t WHERE t.project_id = ?1 ORDER BY t.created_at, t.id",
+    )?;
+    let live = |conn: &Connection, id: &Option<String>| -> Result<bool> {
+        Ok(match id {
+            Some(id) => conn
+                .query_row(
+                    "SELECT 1 FROM outline_nodes WHERE id = ?1 AND deleted_at IS NULL",
+                    [id],
+                    |_| Ok(()),
+                )
+                .optional()?
+                .is_some(),
+            None => false,
+        })
+    };
+    let rows = stmt
+        .query_map([project_id], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, Option<String>>(4)?,
+                r.get::<_, Option<String>>(5)?,
+                r.get::<_, String>(6)?,
+                r.get::<_, String>(7)?,
+                r.get::<_, String>(8)?,
+            ))
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut out = Vec::new();
+    for (id, title, content, status, planted, resolved, notes, created, updated) in rows {
+        let text = if content.trim().is_empty() { title.clone() } else { content.clone() };
+        if live(conn, &planted)? && node_id.is_none_or(|n| planted.as_deref() == Some(n)) {
+            out.push(json!({"id": id, "nodeId": planted, "description": text, "type": "plant", "linkedId": null, "resolved": status == "resolved", "createdAt": created}));
+        }
+        if status == "resolved"
+            && live(conn, &resolved)?
+            && node_id.is_none_or(|n| resolved.as_deref() == Some(n))
+        {
+            let note = if notes.trim().is_empty() { text.clone() } else { notes.clone() };
+            out.push(json!({"id": format!("{id}:payoff"), "nodeId": resolved, "description": note, "type": "payoff", "linkedId": id, "resolved": true, "createdAt": updated}));
+        }
+    }
+    Ok(out)
 }

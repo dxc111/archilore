@@ -1051,10 +1051,7 @@ export const TipTapEditor: React.FC = () => {
                 <span className={`text-[10px] truncate max-w-[120px] ${index === selectedIndex ? 'text-white/80' : 'text-zinc-400'}`}>
                   {recentCharacterStatus({
                     summary: char.summary,
-                    location: char.currentState?.location,
-                    mood: char.currentState?.mood,
-                    alive: char.currentState?.alive,
-                    tags: char.currentState?.tags,
+                    state: char.currentState,
                   })}
                 </span>
               </div>

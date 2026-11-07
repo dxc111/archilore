@@ -119,18 +119,8 @@ export type RelationshipType =
   | 'colleague'
   | 'custom';
 
-export interface CharacterState {
-  /** 当前所在地点 */
-  location?: string;
-  /** 当前情绪 */
-  mood?: string;
-  /** 是否存活 */
-  alive: boolean;
-  /** 自定义状态标签 */
-  tags: string[];
-  /** 最后出场章节 */
-  lastAppearanceNodeId?: string;
-}
+/** 最新状态：方面 → 值（由各章的状态记录得出，如「所在」「伤病」）。 */
+export type CharacterState = Record<string, string>;
 
 export interface VoiceConfig {
   /** TTS 引擎 */

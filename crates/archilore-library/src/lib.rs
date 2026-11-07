@@ -2,9 +2,13 @@
 //! Opened on first use — never in process setup.
 
 mod chat;
+mod entries;
 mod export;
 mod lore;
 mod memory;
+mod proposals;
+mod search;
+mod states;
 mod models;
 mod outline;
 mod projects;
@@ -14,6 +18,10 @@ mod vault;
 mod series;
 
 pub use chat::*;
+pub use entries::ENTRY_KINDS;
+pub use proposals::PROPOSAL_KINDS;
+pub use search::paragraphs;
+pub use states::StateMap;
 pub use export::{export_manuscript, prose_text};
 pub use models::*;
 pub use story::validate_story_draft;

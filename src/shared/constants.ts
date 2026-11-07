@@ -107,5 +107,23 @@ export const TAURI_COMMANDS = {
   VAULT_REVEAL: 'vault_reveal',
   VAULT_SET: 'vault_set',
   VAULT_SYNC: 'vault_sync',
+  ENTRY_LIST: 'entry_list',
+  ENTRY_CREATE: 'entry_create',
+  ENTRY_UPDATE: 'entry_update',
+  ENTRY_DELETE: 'entry_delete',
+  STATE_LIST: 'state_list',
+  STATE_ADD: 'state_add',
+  STATE_DELETE: 'state_delete',
+  PROPOSAL_LIST: 'proposal_list',
+  PROPOSAL_ACCEPT: 'proposal_accept',
+  PROPOSAL_REJECT: 'proposal_reject',
+  MEMORY_BACKFILL_ESTIMATE: 'memory_backfill_estimate',
+  MEMORY_BACKFILL_START: 'memory_backfill_start',
+  MEMORY_BACKFILL_CANCEL: 'memory_backfill_cancel',
 } as const;
-export const DESKTOP_EVENTS = { CHAT_STREAM: 'chat:stream', BEFORE_EXIT: 'app:before-exit' } as const;
+export const DESKTOP_EVENTS = {
+  CHAT_STREAM: 'chat:stream',
+  BEFORE_EXIT: 'app:before-exit',
+  MEMORY_UPDATED: 'memory:updated',
+  MEMORY_BACKFILL: 'memory:backfill',
+} as const;

@@ -17,6 +17,10 @@ pub(crate) struct Picked {
     pub related_chars: Vec<usize>,
     pub present_locs: Vec<usize>,
     pub matched_locs: Vec<usize>,
+    pub present_entries: Vec<usize>,
+    pub matched_entries: Vec<usize>,
+    /// Rules marked "auto" whose title the turn mentions.
+    pub rules: Vec<usize>,
     /// Names shared by more than one entry; skipped by the matcher.
     pub ambiguous: Vec<String>,
 }
@@ -25,6 +29,7 @@ pub(crate) struct Picked {
 enum Target {
     Char(usize),
     Loc(usize),
+    Entry(usize),
 }
 
 fn names_of(item: &Value) -> Vec<String> {
@@ -53,9 +58,15 @@ pub(crate) fn pick(m: &Material, source: &str, attached: &[String]) -> Picked {
         .chain(attached.iter())
         .map(String::as_str)
         .collect();
+    let always = |v: &Value| v["contextMode"] == "always";
     for (i, c) in m.characters.iter().enumerate() {
-        if wanted.contains(id_of(c)) {
+        if wanted.contains(id_of(c)) || always(c) {
             picked.present_chars.push(i);
+        }
+    }
+    for (i, e) in m.entries.iter().enumerate() {
+        if wanted.contains(id_of(e)) || always(e) {
+            picked.present_entries.push(i);
         }
     }
     let place = m
@@ -64,8 +75,20 @@ pub(crate) fn pick(m: &Material, source: &str, attached: &[String]) -> Picked {
         .unwrap_or_default();
     for (i, l) in m.locations.iter().enumerate() {
         let here = !place.is_empty() && (id_of(l) == place || l["name"].as_str() == Some(&place));
-        if here || attached.iter().any(|a| a == id_of(l)) {
+        if here || always(l) || attached.iter().any(|a| a == id_of(l)) {
             picked.present_locs.push(i);
+        }
+    }
+    // A place brings the places that contain it (and their rules).
+    let mut chain = picked.present_locs.clone();
+    while let Some(i) = chain.pop() {
+        if let Some(parent) = m.locations[i]["parentId"].as_str() {
+            if let Some(p) = m.locations.iter().position(|l| id_of(l) == parent) {
+                if !picked.present_locs.contains(&p) && picked.present_locs.len() < 8 {
+                    picked.present_locs.push(p);
+                    chain.push(p);
+                }
+            }
         }
     }
 
@@ -80,6 +103,11 @@ pub(crate) fn pick(m: &Material, source: &str, attached: &[String]) -> Picked {
     for (i, l) in m.locations.iter().enumerate() {
         for name in names_of(l) {
             owners.entry(name).or_default().insert(Target::Loc(i));
+        }
+    }
+    for (i, e) in m.entries.iter().enumerate() {
+        for name in names_of(e) {
+            owners.entry(name).or_default().insert(Target::Entry(i));
         }
     }
     let mut patterns = Vec::new();
@@ -111,9 +139,21 @@ pub(crate) fn pick(m: &Material, source: &str, attached: &[String]) -> Picked {
         match target {
             Target::Char(i) if !picked.present_chars.contains(&i) => picked.matched_chars.push(i),
             Target::Loc(i) if !picked.present_locs.contains(&i) => picked.matched_locs.push(i),
+            Target::Entry(i) if !picked.present_entries.contains(&i) => {
+                picked.matched_entries.push(i)
+            }
             _ => {}
         }
     }
+
+    picked.rules = m
+        .desk
+        .auto_rules
+        .iter()
+        .enumerate()
+        .filter(|(_, (title, _))| title.chars().count() >= 2 && source.contains(title.as_str()))
+        .map(|(i, _)| i)
+        .collect();
 
     let cast: BTreeSet<&str> = picked
         .present_chars

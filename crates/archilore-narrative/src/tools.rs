@@ -19,8 +19,28 @@ pub const COWRITE_TOOLS: &[(&str, &str)] = &[
         "提议地点并比对已有地点。不会写入作品库，须由作者采纳。",
     ),
     (
-        "record_foreshadowing",
-        "准备伏笔埋设或回收确认卡，须由作者确认后保存。",
+        "propose_thread",
+        "准备线索（伏笔）的埋设或回收确认卡；回收时填已有线索的 threadId。须由作者确认后保存。",
+    ),
+    (
+        "propose_entry",
+        "提议一条势力、物品、术语或力量体系设定，并比对已有名字与别名。须由作者采纳。",
+    ),
+    (
+        "propose_state_change",
+        "提议某个人物、地点或设定从某一章起的状态变化（如所在、境界、伤病、持有、已知）。须由作者确认。",
+    ),
+    (
+        "search_manuscript",
+        "在本书此前的正文里检索一句话或一个名字，返回出处章节与原段落。只读。",
+    ),
+    (
+        "search_lore",
+        "按名字、别名或简介检索人物、地点和设定条目，返回一句话列表。只读。",
+    ),
+    (
+        "get_state",
+        "查某个人物、地点或设定截至某一章的状态，以及它的状态变化记录。只读。",
     ),
     (
         "get_lore",
@@ -50,7 +70,14 @@ pub const COWRITE_TOOLS: &[(&str, &str)] = &[
 ];
 
 /// Read tools fetch long-tail material on demand (AI_DESIGN.md §7).
-const READ_TOOLS: &[&str] = &["get_lore", "read_chapter", "get_outline"];
+const READ_TOOLS: &[&str] = &[
+    "get_lore",
+    "read_chapter",
+    "get_outline",
+    "search_manuscript",
+    "search_lore",
+    "get_state",
+];
 
 /// How the tool set behaves this turn.
 #[derive(Clone)]
@@ -61,6 +88,10 @@ pub struct ToolOptions {
     pub read_budget_chars: usize,
     /// Most characters one `read_chapter` call returns.
     pub chapter_page_chars: usize,
+    /// The chapter being written: searches and states stop here.
+    pub current_node: Option<String>,
+    /// Session that proposals made this turn come from.
+    pub session_id: Option<String>,
 }
 
 impl Default for ToolOptions {
@@ -68,6 +99,8 @@ impl Default for ToolOptions {
         Self {
             read_budget_chars: 12_000,
             chapter_page_chars: 3_000,
+            current_node: None,
+            session_id: None,
         }
     }
 }
@@ -109,7 +142,7 @@ pub fn cowrite_tools(
                             read(&library, &project, name, &args, &options)
                                 .map(|value| charge(&ledger, value))
                         } else {
-                            execute(&library, &project, name, args)
+                            execute(&library, &project, name, args, &options)
                         };
                         result
                             .map(ToolOutput::json)
@@ -197,10 +230,12 @@ fn read(
             let wanted = required(args, "name")?.to_lowercase();
             let characters = lib.list_characters(project).map_err(invalid)?;
             let locations = lib.list_locations(project).map_err(invalid)?;
+            let lore = lib.list_entries(project).map_err(invalid)?;
             let entries = characters
                 .into_iter()
                 .map(|v| ("character", v))
-                .chain(locations.into_iter().map(|v| ("location", v)));
+                .chain(locations.into_iter().map(|v| ("location", v)))
+                .chain(lore.into_iter().map(|v| ("entry", v)));
             let mut close = Vec::new();
             for (kind, item) in entries {
                 let names = lore_names(&item);
@@ -216,6 +251,62 @@ fn read(
             }
             close.truncate(10);
             Ok(json!({"found": false, "similar": close}))
+        }
+        "search_manuscript" => {
+            let query = required(args, "query")?;
+            let hits = lib
+                .search_prose(project, query, options.current_node.as_deref(), 8)
+                .map_err(invalid)?;
+            let hits: Vec<Value> = hits
+                .into_iter()
+                .map(|h| json!({"chapter": h["nodeTitle"], "nodeId": h["nodeId"], "text": clip(h["text"].as_str().unwrap_or(""), 240)}))
+                .collect();
+            Ok(json!({"query": query, "found": hits.len(), "passages": hits}))
+        }
+        "search_lore" => {
+            let query = required(args, "query")?.to_lowercase();
+            let mut out = Vec::new();
+            for (kind, list) in [
+                ("character", lib.list_characters(project).map_err(invalid)?),
+                ("location", lib.list_locations(project).map_err(invalid)?),
+                ("entry", lib.list_entries(project).map_err(invalid)?),
+            ] {
+                for item in list {
+                    let summary = item["summary"].as_str().unwrap_or("").to_string();
+                    let hit = lore_names(&item).iter().any(|n| n.contains(&query))
+                        || summary.to_lowercase().contains(&query);
+                    if hit {
+                        out.push(json!({"kind": kind, "name": item["name"], "summary": clip(&summary, 40)}));
+                    }
+                }
+            }
+            out.truncate(20);
+            Ok(json!({"query": query, "results": out}))
+        }
+        "get_state" => {
+            let subject = required(args, "subject")?;
+            let (kind, found) = find_subject(lib, project, subject)?;
+            let id = found["id"].as_str().unwrap_or("");
+            let as_of = args
+                .get("asOfNodeId")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .or_else(|| options.current_node.clone());
+            let now = lib
+                .state_as_of(project, kind, as_of.as_deref())
+                .map_err(invalid)?
+                .remove(id)
+                .unwrap_or_default();
+            let history: Vec<Value> = lib
+                .list_states(project, kind, id)
+                .map_err(invalid)?
+                .into_iter()
+                .map(|s| json!({"chapter": s["nodeTitle"], "aspect": s["aspect"], "value": s["value"]}))
+                .collect();
+            Ok(
+                json!({"subject": found["name"], "kind": kind, "asOf": as_of, "state": now, "changes": history}),
+            )
         }
         "read_chapter" => {
             let node = lib
@@ -302,11 +393,25 @@ fn parameters(name: &str) -> Value {
             json!({"name":string,"type":{"type":"string","enum":["landmark","interior","exterior","realm"]},"summary":string,"description":string,"visualAnchorPrompt":string,"factions":strings,"rules":strings}),
             vec!["name", "summary", "visualAnchorPrompt"],
         ),
-        "record_foreshadowing" => (
-            json!({"nodeId":string,"action":{"type":"string","enum":["plant","payoff"]},"description":string,"linkedForeshadowId":string}),
+        "get_outline" => (json!({"volumeId":string}), vec![]),
+        "propose_thread" => (
+            json!({"nodeId":string,"action":{"type":"string","enum":["plant","payoff"]},"description":string,"threadId":string}),
             vec!["nodeId", "action", "description"],
         ),
-        "get_outline" => (json!({"volumeId":string}), vec![]),
+        "propose_entry" => (
+            json!({"kind":{"type":"string","enum":["faction","item","term","power","custom"]},"name":string,"aliases":strings,"summary":string,"body":string}),
+            vec!["kind", "name"],
+        ),
+        "propose_state_change" => (
+            json!({"subject":string,"aspect":string,"value":string,"nodeId":string,"evidence":string}),
+            vec!["subject", "aspect", "value"],
+        ),
+        "search_manuscript" => (json!({"query":string}), vec!["query"]),
+        "search_lore" => (json!({"query":string}), vec!["query"]),
+        "get_state" => (
+            json!({"subject":string,"asOfNodeId":string}),
+            vec!["subject"],
+        ),
         "get_lore" => (json!({"name":string}), vec!["name"]),
         "read_chapter" => (
             json!({"nodeId":string,"start":{"type":"integer","minimum":0}}),
@@ -341,6 +446,7 @@ fn execute(
     project: &str,
     name: &str,
     mut args: Value,
+    options: &ToolOptions,
 ) -> Result<Value, NarrativeError> {
     if !args.is_object() {
         return Err(invalid("工具参数必须是对象"));
@@ -349,26 +455,86 @@ fn execute(
         "audit_lore" => audit_lore(lib, project, required(&args, "text")?),
         "propose_character" => character_proposal(lib, project, args),
         "propose_location" => location_proposal(lib, project, args),
-        "record_foreshadowing" => {
+        "propose_thread" => {
             lib.require_node(project, required(&args, "nodeId")?)
                 .map_err(invalid)?;
-            required(&args, "description")?;
-            let action = required(&args, "action")?;
-            if !["plant", "payoff"].contains(&action) {
-                return Err(invalid("无效的伏笔操作"));
+            let description = required(&args, "description")?.to_string();
+            let action = required(&args, "action")?.to_string();
+            if !["plant", "payoff"].contains(&action.as_str()) {
+                return Err(invalid("无效的线索操作"));
             }
+            let mut payload =
+                json!({"nodeId": args["nodeId"], "action": action, "description": description});
             if action == "payoff" {
-                let linked = required(&args, "linkedForeshadowId")?;
-                if !lib
-                    .list_foreshadowing(project)
+                let linked = required(&args, "threadId")?;
+                let open = lib
+                    .list_hooks(project)
                     .map_err(invalid)?
-                    .iter()
-                    .any(|f| f["id"] == linked && f["type"] == "plant")
-                {
-                    return Err(invalid("待回收伏笔未找到"));
+                    .into_iter()
+                    .any(|h| {
+                        h["id"] == linked
+                            && !matches!(h["status"].as_str(), Some("resolved" | "abandoned"))
+                    });
+                if !open {
+                    return Err(invalid("待回收的线索未找到或已回收"));
                 }
+                payload["linkedForeshadowId"] = json!(linked);
             }
-            Ok(json!({"pending":true,"payload":args}))
+            Ok(json!({"pending":true,"payload":payload}))
+        }
+        "propose_entry" => {
+            let name = required(&args, "name")?.to_string();
+            let kind = required(&args, "kind")?.to_string();
+            if !archilore_library::ENTRY_KINDS.contains(&kind.as_str()) {
+                return Err(invalid("条目类别无效"));
+            }
+            let existing = lib.find_entry_match(project, &args).map_err(invalid)?;
+            if let Some(found) = existing {
+                return Ok(
+                    json!({"isNew": false, "existingMatch": {"id": found["id"], "name": found["name"], "kind": found["kind"]}}),
+                );
+            }
+            if required(&args, "summary").is_err() {
+                return Err(invalid("新条目需要一句话简介"));
+            }
+            let payload = json!({"kind": kind, "name": name, "aliases": args.get("aliases").cloned().unwrap_or(json!([])), "summary": args["summary"], "body": args.get("body").cloned().unwrap_or(json!(""))});
+            let row = lib
+                .create_proposal(
+                    project,
+                    "entry",
+                    &payload,
+                    "session",
+                    options.session_id.as_deref(),
+                    options.current_node.as_deref(),
+                )
+                .map_err(invalid)?;
+            Ok(json!({"pending": true, "isNew": true, "proposalId": row["id"], "payload": payload}))
+        }
+        "propose_state_change" => {
+            let subject = required(&args, "subject")?.to_string();
+            let aspect = required(&args, "aspect")?.to_string();
+            let value = required(&args, "value")?.to_string();
+            let node = args
+                .get("nodeId")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .or_else(|| options.current_node.clone())
+                .ok_or_else(|| invalid("需要说明从哪一章起"))?;
+            let node_row = lib.require_node(project, &node).map_err(invalid)?;
+            let (kind, found) = find_subject(lib, project, &subject)?;
+            let payload = json!({"subjectKind": kind, "subjectId": found["id"], "subjectName": found["name"], "nodeId": node, "nodeTitle": node_row.title, "aspect": aspect, "value": value, "evidence": args.get("evidence").cloned().unwrap_or(json!(""))});
+            let row = lib
+                .create_proposal(
+                    project,
+                    "state",
+                    &payload,
+                    "session",
+                    options.session_id.as_deref(),
+                    Some(&node),
+                )
+                .map_err(invalid)?;
+            Ok(json!({"pending": true, "proposalId": row["id"], "payload": payload}))
         }
         "create_outline_node" | "update_outline_node" => {
             if name == "update_outline_node" {
@@ -515,4 +681,25 @@ fn validate_audit(value: Value) -> Result<Value, String> {
         }
     }
     Ok(json!({"passed":rows.is_empty(),"violations":rows}))
+}
+
+/// A character, place or entry this book can see, by name or alias.
+fn find_subject(
+    lib: &Library,
+    project: &str,
+    name: &str,
+) -> Result<(&'static str, Value), NarrativeError> {
+    let wanted = name.trim().to_lowercase();
+    for (kind, list) in [
+        ("character", lib.list_characters(project).map_err(invalid)?),
+        ("location", lib.list_locations(project).map_err(invalid)?),
+        ("entry", lib.list_entries(project).map_err(invalid)?),
+    ] {
+        if let Some(found) = list.into_iter().find(|v| lore_names(v).contains(&wanted)) {
+            return Ok((kind, found));
+        }
+    }
+    Err(invalid(format!(
+        "没有找到「{name}」，可以先用 search_lore 查名字"
+    )))
 }

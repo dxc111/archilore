@@ -1,0 +1,119 @@
+// ============================================================================
+// Archilore — 共享类型：设定条目、随章状态、待确认提议与整理前情
+// ============================================================================
+
+/** 伴写是否带上这条设定：总是 / 本轮提到时 / 从不 */
+export type ContextMode = 'always' | 'auto' | 'never';
+
+export type LoreEntryKind = 'faction' | 'item' | 'term' | 'power' | 'custom';
+
+export const LORE_ENTRY_KIND_LABELS: Record<LoreEntryKind, string> = {
+  faction: '势力',
+  item: '物品',
+  term: '术语',
+  power: '力量体系',
+  custom: '其他设定',
+};
+
+export const CONTEXT_MODE_LABELS: Record<ContextMode, string> = {
+  always: '总是带上',
+  auto: '提到时带上',
+  never: '从不带上',
+};
+
+export interface LoreEntry {
+  id: string;
+  projectId: string;
+  scope: 'project' | 'series';
+  kind: LoreEntryKind;
+  name: string;
+  aliases: string[];
+  summary: string;
+  body: string;
+  fields: Record<string, string>;
+  contextMode: ContextMode;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LoreEntryInput {
+  id?: string;
+  projectId?: string;
+  scope?: 'project' | 'series';
+  kind?: LoreEntryKind;
+  name?: string;
+  aliases?: string[];
+  summary?: string;
+  body?: string;
+  fields?: Record<string, string>;
+  contextMode?: ContextMode;
+}
+
+export type StateSubjectKind = 'character' | 'location' | 'entry' | 'relationship';
+
+/** 某条设定从某一章起，某一面变成什么 */
+export interface LoreState {
+  id: string;
+  nodeId: string;
+  nodeTitle: string;
+  aspect: string;
+  value: string;
+  source: 'author' | 'proposal';
+  createdAt: string;
+}
+
+export interface LoreStateInput {
+  subjectKind: StateSubjectKind;
+  subjectId: string;
+  nodeId: string;
+  aspect: string;
+  value: string;
+}
+
+export type ProposalKind =
+  | 'character'
+  | 'location'
+  | 'entry'
+  | 'state'
+  | 'relationship'
+  | 'thread'
+  | 'summary'
+  | 'outline_change'
+  | 'outline_delete';
+
+export interface Proposal {
+  id: string;
+  projectId: string;
+  kind: ProposalKind;
+  payload: Record<string, unknown>;
+  sourceKind: 'session' | 'distill' | 'import';
+  sourceId: string | null;
+  nodeId: string | null;
+  status: 'pending' | 'accepted' | 'rejected';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BackfillEstimate {
+  chapters: number;
+  estimatedTokens: number;
+  running: boolean;
+}
+
+export interface BackfillProgress {
+  projectId: string;
+  done?: number;
+  total?: number;
+  current?: string;
+  finished: boolean;
+  report?: { done: number; total: number; cancelled: boolean };
+  error?: string;
+}
+
+export interface MemoryUpdatedEvent {
+  projectId: string;
+  nodeId: string;
+  ok: boolean;
+  report?: { proposals?: number; newNames?: number; usedFallback?: boolean };
+  error?: string;
+}

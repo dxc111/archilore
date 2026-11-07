@@ -376,18 +376,18 @@ export function chaptersForExport<
   });
 }
 
+/** R15：@ 人物时的一行近期状态。先看随章状态记录，再退回人物简介。 */
 export function recentCharacterStatus(input: {
   summary?: string;
-  location?: string;
-  mood?: string;
-  alive?: boolean;
-  tags?: string[];
+  state?: Record<string, string>;
 }): string {
-  const bits: string[] = [];
-  if (input.alive === false) bits.push('已不在');
-  if (input.location) bits.push(input.location);
-  if (input.mood) bits.push(input.mood);
-  if (input.tags && input.tags.length > 0) bits.push(input.tags[0]);
+  const order = ['所在', '伤病', '境界', '身份', '持有', '目标'];
+  const state = input.state ?? {};
+  const keys = [
+    ...order.filter((key) => state[key]),
+    ...Object.keys(state).filter((key) => !order.includes(key) && state[key]),
+  ];
+  const bits = keys.slice(0, 2).map((key) => `${key} ${state[key]}`);
   if (bits.length > 0) return bits.join(' · ');
   if (input.summary?.trim()) return input.summary.trim().slice(0, 28);
   return '暂无近期状态';

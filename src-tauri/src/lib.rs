@@ -4,12 +4,14 @@
 mod author;
 mod commands;
 mod host;
+mod memory;
 
 use tauri::Emitter;
 static EXIT_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 const BEFORE_EXIT: &str = "app:before-exit";
 pub(crate) const CHAT_STREAM: &str = "chat:stream";
 pub(crate) const MEMORY_UPDATED: &str = "memory:updated";
+pub(crate) const MEMORY_BACKFILL: &str = "memory:backfill";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -85,6 +87,19 @@ pub fn run() {
             author::axiom_update,
             author::axiom_delete,
             author::axiom_toggle_scope,
+            memory::entry_list,
+            memory::entry_create,
+            memory::entry_update,
+            memory::entry_delete,
+            memory::state_list,
+            memory::state_add,
+            memory::state_delete,
+            memory::proposal_list,
+            memory::proposal_accept,
+            memory::proposal_reject,
+            memory::memory_backfill_estimate,
+            memory::memory_backfill_start,
+            memory::memory_backfill_cancel,
             author::hook_list,
             author::hook_create,
             author::hook_update,

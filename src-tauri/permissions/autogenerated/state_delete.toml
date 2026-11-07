@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-state-delete"
+description = "Enables the state_delete command without any pre-configured scope."
+commands.allow = ["state_delete"]
+
+[[permission]]
+identifier = "deny-state-delete"
+description = "Denies the state_delete command without any pre-configured scope."
+commands.deny = ["state_delete"]

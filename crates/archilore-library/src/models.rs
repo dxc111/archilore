@@ -64,6 +64,8 @@ pub struct Axiom {
     pub enabled: bool,
     pub sort_order: i64,
     pub created_at: String,
+    /// `always`: in every turn; `auto`: when the turn mentions it; `never`.
+    pub context_mode: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -98,6 +100,13 @@ pub struct OutlineNode {
     pub deleted_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    /// Scene card: point-of-view character, what the scene must move, what
+    /// stands in the way, how it ends, and a target length.
+    pub pov_character_id: Option<String>,
+    pub goal: String,
+    pub conflict: String,
+    pub outcome: String,
+    pub target_words: i64,
     pub child_ids: Vec<String>,
     pub children: Vec<OutlineNode>,
 }
@@ -131,6 +140,17 @@ pub struct OutlineNodeInput {
     pub timeline: Option<String>,
     pub character_ids: Option<Vec<String>>,
     pub tags: Option<Vec<String>>,
+    pub goal: Option<String>,
+    pub conflict: Option<String>,
+    pub outcome: Option<String>,
+    pub target_words: Option<i64>,
+    /// `None` leaves it; `Some(None)` clears the point-of-view character.
+    #[serde(
+        default,
+        deserialize_with = "nullable_update",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub pov_character_id: Option<Option<String>>,
     #[serde(
         default,
         deserialize_with = "nullable_update",

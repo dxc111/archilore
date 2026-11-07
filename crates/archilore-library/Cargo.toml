@@ -7,6 +7,8 @@ rust-version.workspace = true
 description = "Archilore workspace / project / outline repository (rusqlite)"
 
 [dependencies]
+aho-corasick = "1"
+sha2 = { workspace = true }
 archilore-blocks = { workspace = true }
 rusqlite = { workspace = true }
 rusqlite_migration = { workspace = true }

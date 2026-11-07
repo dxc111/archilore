@@ -107,47 +107,6 @@ pub async fn metabolize_session(
     Ok(json!({"success":true,"digest":value}))
 }
 
-pub async fn metabolize_chapter(
-    library: &Library,
-    project: &str,
-    node: &str,
-    model: Result<ModelConfig, String>,
-) -> Result<(), String> {
-    let text = library
-        .chapter_prose(project, node)
-        .map_err(|e| e.to_string())?;
-    if text.trim().is_empty() {
-        return Ok(());
-    }
-    let extracted = match model {
-        Ok(config) => config.json("提取已定稿章节的剧情与人物变化，只返回 JSON：{summary:string,keyEvents:string[],characterStateChanges:[{characterName,change}],relationshipChanges:[{sourceName,targetName,change}],plantedForeshadowing:[{description}]}。不补造正文以外的事实。", &summary_input(&text, &config)).await.and_then(|v|serde_json::from_value::<Digest>(v).map_err(|e|e.to_string())),
-        Err(reason) => Err(reason),
-    };
-    let digest = extracted
-        .ok()
-        .filter(|d| !d.summary.trim().is_empty())
-        .unwrap_or_else(|| Digest {
-            summary: crate::context::fit_latest(&text, 240),
-            ..Default::default()
-        });
-    let current = library
-        .chapter_prose(project, node)
-        .map_err(|e| e.to_string())?;
-    if current != text {
-        return Ok(());
-    }
-    use sha2::{Digest as _, Sha256};
-    let hash = format!("{:x}", Sha256::digest(text.as_bytes()));
-    library
-        .save_chapter_digest(
-            project,
-            node,
-            &serde_json::to_value(digest).map_err(|e| e.to_string())?,
-            &hash,
-        )
-        .map_err(|e| e.to_string())
-}
-
 fn summary_input(text: &str, model: &ModelConfig) -> String {
     let budget = archilore_models::model_limits(&model.provider, &model.model)
         .0

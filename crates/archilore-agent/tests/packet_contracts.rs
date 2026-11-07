@@ -408,3 +408,75 @@ fn long_conversations_fold_in_blocks_and_alternate() {
         "fold boundary moves in blocks"
     );
 }
+
+#[test]
+fn story_memory_reaches_the_packet_as_of_this_chapter() {
+    let b = book(3, 40, 400, 6, "novel");
+    let chars = b.lib.list_characters(&b.project).unwrap();
+    let id = |name: &str| {
+        chars.iter().find(|c| c["name"] == name).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let order = b.lib.reading_order(&b.project).unwrap();
+    let chapters: Vec<_> = order.iter().filter(|n| n.level == "chapter").collect();
+    let current = chapters.iter().position(|n| n.id == b.current).unwrap();
+    // A state before the chapter and one after it.
+    b.lib.add_state(&b.project, &json!({"subjectKind":"character","subjectId":id("林霜"),"nodeId":chapters[3].id,"aspect":"所在","value":"旧港"})).unwrap();
+    b.lib.add_state(&b.project, &json!({"subjectKind":"character","subjectId":id("林霜"),"nodeId":chapters[current + 1].id,"aspect":"所在","value":"京城"})).unwrap();
+    b.lib.create_entry(json!({"projectId":b.project,"kind":"faction","name":"青灯会","summary":"港城的地下势力"})).unwrap();
+    b.lib.create_entry(json!({"projectId":b.project,"kind":"item","name":"铜钥匙","summary":"仓库钥匙","contextMode":"never"})).unwrap();
+    b.lib.create_axiom(json!({"projectId":b.project,"title":"潮汐禁令","content":"大潮夜不许出海","contextMode":"auto"})).unwrap();
+    b.lib
+        .update_character(json!({"id":id("路人4"),"contextMode":"never"}))
+        .unwrap();
+    // An earlier chapter names 顾舟; a finished volume has its own summary.
+    b.lib
+        .save_blocks(
+            &b.project,
+            &chapters[5].id,
+            from_value(json!([{"id":"x","content":"<p>顾舟在雨里等了一夜。</p>"}])).unwrap(),
+        )
+        .unwrap();
+    let first_volume = order.iter().find(|n| n.level == "volume").unwrap();
+    b.lib
+        .save_volume_digest(
+            &b.project,
+            &first_volume.id,
+            &json!({"summary":"第一卷：林霜追查到旧港。","brief":"追查到旧港"}),
+            "c",
+        )
+        .unwrap();
+
+    let p = packet(&b, &[], "顾舟提起青灯会和铜钥匙，路人4也在", None, 49_152).unwrap();
+    assert!(
+        p.final_user.contains("状态（截至本章）：所在 旧港"),
+        "{}",
+        p.final_user
+    );
+    assert!(!p.final_user.contains("京城"), "later states stay out");
+    assert!(p.final_user.contains("【势力】青灯会"));
+    assert!(
+        !p.final_user.contains("铜钥匙") || !p.final_user.contains("【物品】铜钥匙"),
+        "never means never"
+    );
+    assert!(!p.system.contains("铜钥匙"));
+    assert!(!p.final_user.contains("【人物】路人4"));
+    assert!(p.final_user.contains("【前文提及】"));
+    assert!(p.final_user.contains("顾舟在雨里等了一夜"));
+    assert!(
+        !p.system.contains("潮汐禁令"),
+        "an auto rule is not resident"
+    );
+    assert!(!p.final_user.contains("潮汐禁令"));
+    let tide = packet(&b, &[], "这一场写潮汐禁令", None, 49_152).unwrap();
+    assert!(tide.final_user.contains("【规则】潮汐禁令：大潮夜不许出海"));
+    assert!(p
+        .system
+        .contains("已完成的卷：\n第一卷：第一卷：林霜追查到旧港。"));
+    assert!(
+        !p.system.contains("第1章："),
+        "a summarized volume stands for its chapters"
+    );
+}

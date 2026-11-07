@@ -312,6 +312,8 @@ pub async fn run_turn(
             ToolOptions {
                 read_budget_chars: (budget.input / 4).clamp(2_000, 20_000),
                 chapter_page_chars: (budget.input / 8).clamp(1_000, 4_000),
+                current_node: active_node.map(str::to_string),
+                session_id: Some(request.session_id.clone()),
             },
         )
     } else {
@@ -373,6 +375,8 @@ pub async fn run_turn(
         "locationProposals",
         "foreshadowingProposals",
         "outlineDeletions",
+        "entryProposals",
+        "stateProposals",
     ] {
         if !metadata[key].is_array() {
             metadata[key] = json!([]);
@@ -521,7 +525,17 @@ pub async fn run_turn(
                                     "locationProposals",
                                     result["proposal"].clone(),
                                 )),
-                                "record_foreshadowing" => Some((
+                                "propose_entry" if result["isNew"] == true => Some((
+                                    "entry",
+                                    "entryProposals",
+                                    json!({"proposalId": result["proposalId"], "payload": result["payload"]}),
+                                )),
+                                "propose_state_change" => Some((
+                                    "state",
+                                    "stateProposals",
+                                    json!({"proposalId": result["proposalId"], "payload": result["payload"]}),
+                                )),
+                                "propose_thread" => Some((
                                     "foreshadowing",
                                     "foreshadowingProposals",
                                     result["payload"].clone(),
@@ -646,7 +660,7 @@ pub async fn run_turn(
     let mut provenance = packet.provenance.clone();
     provenance["actualInput"] = json!(first_input);
     let full = join_continuation(base, &text);
-    let record = json!({"turnId":turn_id,"provider":provider,"modelId":request.model_id,"mode":mode.as_str(),"ttftMs":ttft,"totalMs":started.elapsed().as_millis() as u64,"usage":{"input":usage[0],"output":usage[1],"cacheRead":usage[2],"cacheWrite":usage[3]},"tools":traces,"omissions":omissions,"packet":provenance,"contextLevel":packet.level,"retriedAfterContextExceeded":retried,"status":status,"error":error,"proposals":metadata["proposals"],"locationProposals":metadata["locationProposals"],"foreshadowingProposals":metadata["foreshadowingProposals"],"outlineDeletions":metadata["outlineDeletions"]});
+    let record = json!({"turnId":turn_id,"provider":provider,"modelId":request.model_id,"mode":mode.as_str(),"ttftMs":ttft,"totalMs":started.elapsed().as_millis() as u64,"usage":{"input":usage[0],"output":usage[1],"cacheRead":usage[2],"cacheWrite":usage[3]},"tools":traces,"omissions":omissions,"packet":provenance,"contextLevel":packet.level,"retriedAfterContextExceeded":retried,"status":status,"error":error,"proposals":metadata["proposals"],"locationProposals":metadata["locationProposals"],"foreshadowingProposals":metadata["foreshadowingProposals"],"outlineDeletions":metadata["outlineDeletions"],"entryProposals":metadata["entryProposals"],"stateProposals":metadata["stateProposals"]});
     metadata["turn"] = record.clone();
     metadata["isPaused"] = json!(status == "paused");
     metadata["omissions"] = record["omissions"].clone();

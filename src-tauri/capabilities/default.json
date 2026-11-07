@@ -2,7 +2,9 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Default Archilore desktop capabilities",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "allow-app-exit",
@@ -44,7 +46,6 @@
     "allow-byok-get-default-model",
     "allow-byok-save-base-url",
     "allow-byok-test-connection",
-    "allow-narrative-propose-character",
     "allow-chat-session-list",
     "allow-chat-session-create",
     "allow-chat-session-get",
@@ -115,6 +116,19 @@
     "allow-agent-location",
     "allow-agent-axiom",
     "allow-agent-extract",
-    "allow-agent-names"
+    "allow-agent-names",
+    "allow-entry-list",
+    "allow-entry-create",
+    "allow-entry-update",
+    "allow-entry-delete",
+    "allow-state-list",
+    "allow-state-add",
+    "allow-state-delete",
+    "allow-proposal-list",
+    "allow-proposal-accept",
+    "allow-proposal-reject",
+    "allow-memory-backfill-estimate",
+    "allow-memory-backfill-start",
+    "allow-memory-backfill-cancel"
   ]
 }

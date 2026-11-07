@@ -20,8 +20,10 @@ pub struct DeskStyle {
     pub de_ai: String,
     pub banned: Vec<String>,
     pub custom: String,
-    /// Enabled rules: (title, content).
+    /// Enabled rules sent every turn: (title, content).
     pub axioms: Vec<(String, String)>,
+    /// Enabled rules sent only when the turn mentions them.
+    pub auto_rules: Vec<(String, String)>,
 }
 
 impl Default for DeskStyle {
@@ -41,6 +43,7 @@ impl Default for DeskStyle {
             ],
             custom: String::new(),
             axioms: Vec::new(),
+            auto_rules: Vec::new(),
         }
     }
 }
@@ -64,7 +67,11 @@ pub fn load_desk(library: &Library, project_id: &str) -> archilore_library::Resu
     };
     apply_style(&mut desk, base_style, project_style);
     for axiom in opened.axioms.into_iter().filter(|item| item.enabled) {
-        desk.axioms.push((axiom.title, axiom.content));
+        match axiom.context_mode.as_str() {
+            "never" => {}
+            "auto" => desk.auto_rules.push((axiom.title, axiom.content)),
+            _ => desk.axioms.push((axiom.title, axiom.content)),
+        }
     }
     Ok(desk)
 }

@@ -16,6 +16,12 @@ import type {
   CowriteStreamEvent,
   CowriteTurnResult,
   CowriteSendData,
+  LoreEntryInput,
+  StateSubjectKind,
+  LoreStateInput,
+  Proposal,
+  BackfillProgress,
+  MemoryUpdatedEvent,
   OutlineNode,
   Project,
   Series,
@@ -23,6 +29,20 @@ import type {
 
 const streamListeners = new Set<(event: CowriteStreamEvent) => void>();
 let streamUnlisten: Promise<UnlistenFn> | null = null;
+
+/** Listen to a desktop event; the returned function stops listening. */
+function subscribe<T>(event: string, callback: (payload: T) => void): () => void {
+  let stop: UnlistenFn | null = null;
+  let stopped = false;
+  void listen<T>(event, (e) => callback(e.payload)).then((unlisten) => {
+    if (stopped) unlisten();
+    else stop = unlisten;
+  });
+  return () => {
+    stopped = true;
+    stop?.();
+  };
+}
 
 function ensureStreamBus(): Promise<UnlistenFn> {
   if (streamUnlisten) return streamUnlisten;
@@ -149,6 +169,34 @@ export function createTauriApi(): WindowApi {
         invoke(TAURI_COMMANDS.HOOK_ADD_BREADCRUMB, { id, nodeId, note }),
       resolve: (id: string, resolvedNodeId: string, notes?: string) =>
         invoke(TAURI_COMMANDS.HOOK_RESOLVE, { id, resolvedNodeId, notes }),
+    },
+    entries: {
+      list: (projectId: string) => invoke(TAURI_COMMANDS.ENTRY_LIST, { projectId }),
+      create: (data: LoreEntryInput) => invoke(TAURI_COMMANDS.ENTRY_CREATE, { data }),
+      update: (data: LoreEntryInput) => invoke(TAURI_COMMANDS.ENTRY_UPDATE, { data }),
+      delete: (id: string) => invoke(TAURI_COMMANDS.ENTRY_DELETE, { id }),
+    },
+    states: {
+      list: (projectId: string, subjectKind: StateSubjectKind, subjectId: string) =>
+        invoke(TAURI_COMMANDS.STATE_LIST, { projectId, subjectKind, subjectId }),
+      add: (projectId: string, data: LoreStateInput) => invoke(TAURI_COMMANDS.STATE_ADD, { projectId, data }),
+      delete: (id: string) => invoke(TAURI_COMMANDS.STATE_DELETE, { id }),
+    },
+    proposals: {
+      list: (projectId: string, status?: Proposal['status']) =>
+        invoke(TAURI_COMMANDS.PROPOSAL_LIST, { projectId, status }),
+      accept: (id: string, edited?: Record<string, unknown>) =>
+        invoke(TAURI_COMMANDS.PROPOSAL_ACCEPT, { id, edited }),
+      reject: (id: string) => invoke(TAURI_COMMANDS.PROPOSAL_REJECT, { id }),
+    },
+    memory: {
+      backfillEstimate: (projectId: string) => invoke(TAURI_COMMANDS.MEMORY_BACKFILL_ESTIMATE, { projectId }),
+      backfillStart: (projectId: string) => invoke(TAURI_COMMANDS.MEMORY_BACKFILL_START, { projectId }),
+      backfillCancel: (projectId: string) => invoke(TAURI_COMMANDS.MEMORY_BACKFILL_CANCEL, { projectId }),
+      onBackfill: (callback: (event: BackfillProgress) => void) =>
+        subscribe<BackfillProgress>(DESKTOP_EVENTS.MEMORY_BACKFILL, callback),
+      onUpdated: (callback: (event: MemoryUpdatedEvent) => void) =>
+        subscribe<MemoryUpdatedEvent>(DESKTOP_EVENTS.MEMORY_UPDATED, callback),
     },
     pacing: {
       analyzeProject: (projectId: string) => invoke(TAURI_COMMANDS.PACING_ANALYZE, { projectId }),

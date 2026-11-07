@@ -129,6 +129,9 @@
 | 共享范围 | 仅本书 / 系列里的书都能用 | `scope: project / series` | 宇宙共享、本作专属 |
 | 正文不得写反的设定 | 规则（地点上叫“此地规则”） | `axiom` | 公理、铁律、世界观法则 |
 | 人物、地点、规则的统称 | 设定 / 故事资料 | lore | 实体、资产 |
+| 势力、物品、术语、力量体系 | 设定条目 | `lore_entries` | 实体、词条库 |
+| 伏笔、暗线、坑 | 线索 | `threads` | 钩子 |
+| 某条设定从某章起的变化 | 状态 | `lore_states` | 时间线快照 |
 | 外观文字描述 | 外观描述 | `visualAnchorPrompt` | 生图锚点、立绘 |
 | 全库导出为普通文件 | 导出为文件夹 | vault | 保管库、Vault 同步 |
 | 伴写对话另起一条 | 推演分叉 | chat branch | 世界线、平行宇宙 |
@@ -156,18 +159,21 @@
 叙事工具实现在 `crates/archilore-narrative`，由伴写服务按需构造，共享 `Arc<Library>`：
 - `audit_lore`: 世界观合规性与战力逻辑只读审计；
 - `propose_character`、`propose_location`: 消歧后返回人物/地点提议卡，未采纳不写入档案；
-- `record_foreshadowing`: 返回伏笔确认卡，未确认不落盘；
+- `propose_thread`、`propose_entry`、`propose_state_change`: 返回线索、设定条目与状态变化的确认卡，未确认不落盘；
+- `search_manuscript`、`search_lore`、`get_state`: 只读检索此前的正文、设定与截至某章的状态；
 - `get_lore`、`read_chapter`、`get_outline`: 只读查阅完整档案、章节原文与分页大纲，受本轮查阅额度限制；
 - `create_outline_node`、`update_outline_node`、`batch_create_chapters`: 按作者要求管理大纲（第三期改为提议卡）；
 - `delete_outline_node`: 返回删除确认卡，不直接删除。
 
 节奏分析与润色由独立命令调用 Rust 服务，不作为当前伴写工具注册。工具及回合行为见 [AGENT_SYSTEM.md](docs/specs/AGENT_SYSTEM.md)。
 
-### 5.5 双轨记忆代谢 (Memory Metabolism)
-切换或新建会话时，对旧的非生成中会话提取摘要；章节定稿时提取章节摘要。两者使用双轨记忆沉淀：
-1. **主通道**：LLM 结构化提取剧情推进摘要、关键事件、人物状态变迁、好感度流转与潜伏暗线；
-2. **保底通道**：无网络或 API 异常时，自动回退至规则启发式提取，保证单机本地创作永不中断；
-3. **沉淀回写**：更新 L2 滚动摘要（`rolling_summaries`）与大纲节点摘要（`outline_nodes.ai_summary`）。
+### 5.5 记忆整理（`crates/archilore-agent/src/distill.rs`）
+详见 [AI_DESIGN.md](docs/specs/AI_DESIGN.md) 第 9 节：
+1. **章节定稿**：后台用作者最近的模型整理本章；长章分段读取。摘要与约 40 字的短摘要直接写入（带来源哈希，作者写的摘要只标过期不覆盖）；状态、线索变化进入 `proposals` 待确认清单；新称呼进入待确认的称呼。
+2. **卷摘要**：卷内各章摘要齐备且有变化时自动汇总；较早的卷在前情里以一行代替各章。
+3. **整理前情**：导入的长稿可在核对页逐章补摘要，可停止、可续跑。
+4. **保底通道**：没有模型时写入标明“开头/结尾”的规则式摘要，不产出提议；会话备忘只写会话本身，不进入前情。
+5. **正文索引**：段落表 + FTS5（三字以上）与提及表（两字人名），保存正文时增量更新，打开作品时自愈。
 
 ### 5.6 重构方向（已确认的目标设计）
 伴写正按 [AI_DESIGN.md](docs/specs/AI_DESIGN.md) 分三期重构。5.2–5.5 描述的是现行实现，对应分期落地后以 AI_DESIGN.md 为准。新增或修改伴写代码时遵守以下方向，不要再加深旧做法：
@@ -248,7 +254,6 @@ archilore/
 │   └── specs/                             # 当前实现说明
 │       ├── AI_DESIGN.md                  # 伴写目标设计：上下文、记忆、工具与分期
 │       ├── AGENT_SYSTEM.md               # Rig 回合、工具与会话治理
-│       ├── MEMORY_SYSTEM.md              # 记忆来源、摘要与写回边界
 │       └── SECURITY.md                   # 密钥、请求数据与权限边界
 ├── src-tauri/                             # Tauri 壳：窗口与具名命令，启动时不打开库
 ├── crates/                                # library, blocks, secrets, models, narrative, agent

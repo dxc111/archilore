@@ -128,11 +128,34 @@ async fn long_session_and_chapter_memory_include_latest_events_in_real_model_req
         serde_json::from_value(json!([{"id":"b","content":content}])).unwrap(),
     )
     .unwrap();
-    let (url, worker) = server(2, |_, body, socket| {
+    // 1 session memo, then the chapter in two segments and one merge.
+    let (url, worker) = server(4, |i, body, socket| {
         let prompt = body["messages"].to_string();
-        assert!(prompt.contains("最后确认：信已归还，旅人仍然活着。"));
-        assert!(prompt.contains("中间内容因预算省略"));
-        let reply=json!({"id":"summary","object":"chat.completion","created":0,"model":"fixture","choices":[{"index":0,"message":{"role":"assistant","content":"{\"summary\":\"信已归还，旅人活着\",\"keyEvents\":[\"还信\"]}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":10,"total_tokens":110}}).to_string();
+        let content = match i {
+            0 => {
+                assert!(prompt.contains("最后确认：信已归还，旅人仍然活着。"));
+                assert!(prompt.contains("中间内容因预算省略"));
+                json!({"summary":"会话备忘","keyEvents":[]})
+            }
+            1 => {
+                assert!(prompt.contains("第 1/2 段"));
+                json!({"summary":"前半","brief":"前半"})
+            }
+            2 => {
+                assert!(prompt.contains("第 2/2 段"));
+                assert!(
+                    prompt.contains("最后确认：信已归还，旅人仍然活着。"),
+                    "the ending is read whole"
+                );
+                json!({"summary":"后半","brief":"后半"})
+            }
+            _ => {
+                assert!(prompt.contains("前半") && prompt.contains("后半"));
+                json!({"summary":"信已归还，旅人活着","brief":"还信"})
+            }
+        }
+        .to_string();
+        let reply=json!({"id":"summary","object":"chat.completion","created":0,"model":"fixture","choices":[{"index":0,"message":{"role":"assistant","content":content},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":10,"total_tokens":110}}).to_string();
         write!(socket,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",reply.len()).unwrap();
     });
     let model = archilore_agent::ModelConfig {
@@ -145,9 +168,16 @@ async fn long_session_and_chapter_memory_include_latest_events_in_real_model_req
         .await
         .unwrap();
     assert_eq!(result["digest"]["usedFallback"], false);
-    archilore_agent::metabolize_chapter(&lib, &req.project_id, &n.id, Ok(model))
-        .await
-        .unwrap();
+    let report = archilore_agent::distill_chapter(
+        &lib,
+        &req.project_id,
+        &n.id,
+        Ok(model),
+        archilore_agent::DistillOptions { proposals: true },
+    )
+    .await
+    .unwrap();
+    assert_eq!(report["usedFallback"], false, "{report}");
     assert_eq!(
         lib.require_node(&req.project_id, &n.id)
             .unwrap()

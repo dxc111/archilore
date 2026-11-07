@@ -109,7 +109,24 @@ impl Library {
         fs::write(format!("{dir}/rules.md"), rules_md)?;
         let people = self.character_rows(&ids, Some("project"))?;
         write_json(dir, "characters.json", &json!(people))?;
-        Ok(3 + self.write_chapters(dir, &book.id)?)
+        // Entries, threads and chapter-anchored states, so the folder holds
+        // the whole story bible, not only people and rules.
+        let entries: Vec<_> = self
+            .list_entries(&book.id)?
+            .into_iter()
+            .filter(|e| e["projectId"] == book.id.as_str())
+            .collect();
+        write_json(dir, "entries.json", &json!(entries))?;
+        write_json(dir, "threads.json", &json!(self.list_hooks(&book.id)?))?;
+        let mut states = Vec::new();
+        for kind in ["character", "location", "entry", "relationship"] {
+            for (subject, aspects) in self.state_as_of(&book.id, kind, None)? {
+                states.push(json!({"subjectKind": kind, "subjectId": subject, "latest": aspects}));
+            }
+        }
+        states.sort_by(|a, b| a.to_string().cmp(&b.to_string()));
+        write_json(dir, "states.json", &json!(states))?;
+        Ok(6 + self.write_chapters(dir, &book.id)?)
     }
 
     fn axiom_rows(&self, project_ids: &[String], scope: Option<&str>) -> Result<Vec<Value>> {

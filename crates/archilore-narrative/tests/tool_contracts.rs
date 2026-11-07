@@ -70,7 +70,7 @@ async fn all_narrative_tools_run_their_real_handlers() {
         .run(json!({"name":"雾港","summary":"港城","visualAnchorPrompt":"foggy port"}))
         .await
         .is_ok());
-    let pending = call("record_foreshadowing")
+    let pending = call("propose_thread")
         .run(json!({"nodeId":node["id"],"action":"plant","description":"铜钥匙"}))
         .await
         .unwrap();
@@ -108,6 +108,7 @@ async fn read_tools_return_whole_entries_and_stop_when_the_budget_is_spent() {
         ToolOptions {
             read_budget_chars: 3_500,
             chapter_page_chars: 3_000,
+            ..ToolOptions::default()
         },
     );
     let call = |name: &str| tools.iter().find(|t| t.name().as_str() == name).unwrap();
@@ -143,4 +144,95 @@ fn lint_positions_use_utf16_for_chinese_and_emoji() {
         issue["matchedText"].as_str().unwrap()
     );
     assert!(lint_de_ai("")["issues"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn memory_tools_search_states_and_propose_without_writing() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = Arc::new(Library::open(&dir.path().join("db"), dir.path().into()).unwrap());
+    let project = lib
+        .create_project(from_value(json!({"name":"合成稿"})).unwrap())
+        .unwrap();
+    let person = lib
+        .create_character(json!({"projectId":project.id,"name":"林霜","summary":"调查员"}))
+        .unwrap();
+    let first = lib
+        .create_outline_node(
+            from_value(json!({"projectId":project.id,"title":"第一章","level":"chapter"})).unwrap(),
+        )
+        .unwrap();
+    let second = lib
+        .create_outline_node(
+            from_value(json!({"projectId":project.id,"title":"第二章","level":"chapter"})).unwrap(),
+        )
+        .unwrap();
+    lib.save_blocks(
+        &project.id,
+        &first.id,
+        from_value(
+            json!([{"id":"a","content":"<p>林霜在码头捡到一枚铜钥匙。</p><p>雨停了。</p>"}]),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    lib.save_blocks(
+        &project.id,
+        &second.id,
+        from_value(json!([{"id":"b","content":"<p>林霜把铜钥匙交给了沈默。</p>"}])).unwrap(),
+    )
+    .unwrap();
+    lib.add_state(&project.id, &json!({"subjectKind":"character","subjectId":person["id"],"nodeId":first.id,"aspect":"持有","value":"铜钥匙"}))
+        .unwrap();
+    lib.add_state(&project.id, &json!({"subjectKind":"character","subjectId":person["id"],"nodeId":second.id,"aspect":"持有","value":"无"}))
+        .unwrap();
+    let tools = cowrite_tools(
+        lib.clone(),
+        &project.id,
+        None,
+        ToolOptions {
+            current_node: Some(second.id.clone()),
+            ..ToolOptions::default()
+        },
+    );
+    let call = |name: &str| tools.iter().find(|t| t.name().as_str() == name).unwrap();
+    let found = call("search_manuscript")
+        .run(json!({"query":"铜钥匙"}))
+        .await
+        .unwrap();
+    let found = found.as_json().unwrap();
+    assert_eq!(
+        found["found"], 1,
+        "only chapters before the current one: {found}"
+    );
+    assert_eq!(found["passages"][0]["chapter"], "第一章");
+    let state = call("get_state")
+        .run(json!({"subject":"林霜","asOfNodeId":first.id}))
+        .await
+        .unwrap();
+    assert_eq!(state.as_json().unwrap()["state"]["持有"], "铜钥匙");
+    let lore = call("search_lore")
+        .run(json!({"query":"调查"}))
+        .await
+        .unwrap();
+    assert_eq!(lore.as_json().unwrap()["results"][0]["name"], "林霜");
+    let entry = call("propose_entry")
+        .run(json!({"kind":"item","name":"铜钥匙","summary":"能打开旧港仓库的钥匙"}))
+        .await
+        .unwrap();
+    assert_eq!(entry.as_json().unwrap()["pending"], true);
+    let change = call("propose_state_change")
+        .run(json!({"subject":"林霜","aspect":"所在","value":"旧港"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        change.as_json().unwrap()["payload"]["nodeId"],
+        second.id.as_str()
+    );
+    assert!(lib.list_entries(&project.id).unwrap().is_empty());
+    assert_eq!(
+        lib.list_proposals(&project.id, Some("pending"))
+            .unwrap()
+            .len(),
+        2
+    );
 }

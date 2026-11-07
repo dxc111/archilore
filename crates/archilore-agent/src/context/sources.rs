@@ -11,6 +11,14 @@ use std::collections::{HashMap, HashSet};
 pub(crate) struct Summary {
     pub title: String,
     pub text: String,
+    /// Stored short form (about 40 characters); empty when missing.
+    pub brief: String,
+}
+
+/// A finished volume before the current one, as one line.
+pub(crate) struct VolumeLine {
+    pub title: String,
+    pub text: String,
 }
 
 pub(crate) struct Thread {
@@ -31,7 +39,14 @@ pub(crate) struct Material {
     pub node_index: Option<usize>,
     pub characters: Vec<Value>,
     pub locations: Vec<Value>,
+    /// Factions, items, terms, power systems and custom entries.
+    pub entries: Vec<Value>,
     pub relationships: Vec<Value>,
+    /// Earlier volumes that have a volume summary; their chapters are not
+    /// listed one by one.
+    pub volumes: Vec<VolumeLine>,
+    /// The current volume's own summary, if any.
+    pub volume_summary: Option<String>,
     /// Summaries of prose nodes before the current one, in reading order.
     pub summaries: Vec<Summary>,
     /// Prose nodes before the current one that have no summary yet.
@@ -54,13 +69,6 @@ impl Material {
     pub fn next_prose_node(&self) -> Option<&OutlineNode> {
         let index = self.node_index?;
         self.order[index + 1..].iter().find(|n| is_prose(n))
-    }
-
-    pub fn title_of(&self, id: &str) -> Option<&str> {
-        self.order
-            .iter()
-            .find(|n| n.id == id)
-            .map(|n| n.title.as_str())
     }
 
     fn position(&self, id: &str) -> Option<usize> {
@@ -105,30 +113,80 @@ pub(crate) fn gather(
         ),
         None => None,
     };
+    let as_of = node_index.map(|i| order[i].id.as_str());
+    let never = |v: &Value| v["contextMode"] == "never";
     let mut characters = lib.list_characters(input.project_id).map_err(err)?;
     let mut locations = lib.list_locations(input.project_id).map_err(err)?;
+    let mut entries = lib.list_entries(input.project_id).map_err(err)?;
+    characters.retain(|v| !never(v));
+    locations.retain(|v| !never(v));
+    entries.retain(|v| !never(v));
     by_creation(&mut characters);
     by_creation(&mut locations);
+    by_creation(&mut entries);
+    // State as of this chapter, not the latest in the book (§9.3).
+    for (kind, list) in [
+        ("character", &mut characters),
+        ("location", &mut locations),
+        ("entry", &mut entries),
+    ] {
+        let states = lib
+            .state_as_of(input.project_id, kind, as_of)
+            .map_err(err)?;
+        for item in list.iter_mut() {
+            let state = item["id"].as_str().and_then(|id| states.get(id));
+            item["currentState"] = state.map_or(Value::Null, |s| serde_json::json!(s));
+        }
+    }
     let relationships = lib.list_relationships(input.project_id).map_err(err)?;
 
     let before_end = node_index.unwrap_or(order.len());
-    let stored: HashMap<String, String> = lib
+    let stored: HashMap<String, (String, String)> = lib
         .rolling_summaries(input.project_id)
         .map_err(err)?
         .into_iter()
         .filter_map(|row| {
             let id = row["nodeId"].as_str()?.to_string();
             let text = row["summary"].as_str()?.trim().to_string();
-            (!text.is_empty()).then_some((id, text))
+            let brief = row["brief"].as_str().unwrap_or("").trim().to_string();
+            (!text.is_empty()).then_some((id, (text, brief)))
         })
         .collect();
+    let current_volume = node_index.and_then(|i| order[i].parent_id.clone());
+    // Earlier volumes with a summary stand for their chapters.
+    let mut volumes = Vec::new();
+    let mut covered: Vec<&str> = Vec::new();
+    for v in order[..before_end]
+        .iter()
+        .filter(|n| !is_prose(n) && Some(&n.id) != current_volume.as_ref())
+    {
+        if let Some((text, _)) = stored.get(&v.id) {
+            volumes.push(VolumeLine {
+                title: v.title.clone(),
+                text: text.clone(),
+            });
+            covered.push(v.id.as_str());
+        }
+    }
+    let volume_summary = current_volume
+        .as_ref()
+        .and_then(|v| stored.get(v))
+        .map(|(text, _)| text.clone());
     let mut summaries = Vec::new();
     let mut unsummarized = 0;
     for node in order[..before_end].iter().filter(|n| is_prose(n)) {
+        if node
+            .parent_id
+            .as_deref()
+            .is_some_and(|p| covered.contains(&p))
+        {
+            continue;
+        }
         match stored.get(&node.id) {
-            Some(text) => summaries.push(Summary {
+            Some((text, brief)) => summaries.push(Summary {
                 title: node.title.clone(),
                 text: text.clone(),
+                brief: brief.clone(),
             }),
             None if node.word_count > 0 => unsummarized += 1,
             None => {}
@@ -192,7 +250,10 @@ pub(crate) fn gather(
         node_index,
         characters,
         locations,
+        entries,
         relationships,
+        volumes,
+        volume_summary,
         summaries,
         unsummarized,
         previous_prose,
@@ -215,7 +276,9 @@ fn threads(lib: &Library, project: &str, m: &Material) -> Result<Vec<Thread>, Pa
     };
     let mut out = Vec::new();
     for row in lib.list_hooks(project).map_err(err)? {
-        if row["status"] == "resolved" || !planted_by_now(row["plantedNodeId"].as_str()) {
+        if matches!(row["status"].as_str(), Some("resolved" | "abandoned"))
+            || !planted_by_now(row["plantedNodeId"].as_str())
+        {
             continue;
         }
         let due = current.is_some() && row["expectedNodeId"].as_str() == current.as_deref();
@@ -228,25 +291,6 @@ fn threads(lib: &Library, project: &str, m: &Material) -> Result<Vec<Thread>, Pa
             label.push_str(&format!("（计划在「{title}」回收）"));
         }
         out.push(Thread { label, due });
-    }
-    for row in lib.list_foreshadowing(project).map_err(err)? {
-        if row["type"] != "plant" || row["resolved"] == true {
-            continue;
-        }
-        if !planted_by_now(row["nodeId"].as_str()) {
-            continue;
-        }
-        let at = row["nodeId"]
-            .as_str()
-            .and_then(|id| m.title_of(id))
-            .unwrap_or("");
-        out.push(Thread {
-            label: format!(
-                "{}（埋在「{at}」）",
-                super::clip(row["description"].as_str().unwrap_or(""), 60)
-            ),
-            due: false,
-        });
     }
     out.sort_by_key(|t| !t.due);
     Ok(out)

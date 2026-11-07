@@ -1,8 +1,8 @@
 # Archilore 伴写设计：上下文、记忆与实现
 
-> 状态：第一期（上下文引擎、结构化请求、缺陷修复）已实现；第二、三期待实现。更新：2026-11-07。
+> 状态：第一期（上下文引擎、结构化请求、缺陷修复）、第二期（故事记忆）已实现；第三期待实现。更新：2026-11-07。
 >
-> 第一期取代了原 `CONTEXT_WINDOW_GOVERNANCE.md`。回合与工具的现行细节仍见 [AGENT_SYSTEM.md](AGENT_SYSTEM.md)，记忆写回见 [MEMORY_SYSTEM.md](MEMORY_SYSTEM.md)，对应分期落地后并入本文。第一期实现与下文设计的差异见第 16 节。产品边界见 [PROJECT-SPEC.md](../PROJECT-SPEC.md)，工程禁则见 [AGENTS.md](../../AGENTS.md)。
+> 第一期取代了原 `CONTEXT_WINDOW_GOVERNANCE.md`，第二期取代了原 `MEMORY_SYSTEM.md`。回合与工具的现行细节仍见 [AGENT_SYSTEM.md](AGENT_SYSTEM.md)，第三期落地后并入本文。各期实现与下文设计的差异见第 16、17 节。产品边界见 [PROJECT-SPEC.md](../PROJECT-SPEC.md)，工程禁则见 [AGENTS.md](../../AGENTS.md)。
 
 ---
 
@@ -613,4 +613,21 @@ interface CowriteRequest {
 | 设定列表按首次出场排序 | 按创建时间、id 排序 | 首次出场位置要等第二期的提及索引 |
 
 未在自动化测试覆盖：定稿命令"立即返回、后台沉淀"在 Tauri 命令层实现，cargo 测试只覆盖沉淀函数本身；真实厂商的缓存命中率与 token 校准效果需在真实账户上观察。
+
+---
+
+## 17. 第二期实现记录
+
+已实现：第 9 节的表结构（场景卡字段、地点别名与上级、`context_mode`、`lore_entries`、`lore_states`、`threads` 取代 `plot_hooks` 与 `foreshadowing`、`rolling_summaries` 的短摘要/来源/过期/子哈希、`prose_paragraphs` + FTS5、`entity_mentions`、`proposals`）；`distill.rs`（分段整理、合并、状态与线索提议、新称呼、卷摘要汇总、整理前情）与 `chunked.rs`；上下文接入截至本章的状态、设定条目、“提到时带上”的规则、前文提及（R 层）、卷摘要、上级地点和场景卡；工具 `search_manuscript`、`search_lore`、`get_state`、`propose_thread`、`propose_entry`、`propose_state_change`；命令与界面：设定条目页、待确认清单、回复里的设定/状态提议卡、核对页的“整理前情”；导出为文件夹增加 `entries.json`、`threads.json`、`states.json`；EPUB 导出包含小节与场景下的正文。
+
+| 设计 | 实现 | 原因 |
+|:---|:---|:---|
+| `story_time` 新列 | 沿用 `outline_nodes.timeline` 作为故事内时间 | 已有字段和界面，含义相同 |
+| `lore_fts` 设定全文表 | `search_lore` 在名字、别名、简介上做子串匹配 | 设定条数远小于正文，内存过滤已够快 |
+| 关系变化另记 `relationship` 状态 | 整理时记为人物状态，方面写“与某人的关系” | 关系表只连人物，按人物记录更直观；`relationship` 类型保留 |
+| 所有提议卡统一走 `proposals` | 新增的设定条目、状态、线索整理提议走 `proposals`；伴写里原有的人物、地点、伏笔、删除卡仍用回复元数据 | 第三期统一提议卡与按 id 丢弃时一并迁移 |
+| 状态跨系列共享 | 状态只在记录它的那本书里按阅读顺序生效 | 不同书之间没有共同的阅读顺序 |
+| 场景卡编辑界面 | 字段、上下文与工具已接入，编辑界面在第三期 | 与大纲面板改动一起做 |
+
+性能：120 万字（400 章 × 30 段）的书，全文检索在 50 毫秒内（`memory_contracts.rs` 的忽略用例，`--ignored` 运行）。
 

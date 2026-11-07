@@ -32,6 +32,15 @@ import type {
   CowriteStreamEvent,
   CowriteTurnResult,
   CowriteSendData,
+  LoreEntry,
+  LoreEntryInput,
+  StateSubjectKind,
+  LoreState,
+  LoreStateInput,
+  Proposal,
+  BackfillEstimate,
+  BackfillProgress,
+  MemoryUpdatedEvent,
   NamingRequestPayload,
   NamingResult,
   WizardOutput,
@@ -167,6 +176,29 @@ export interface WindowApi {
       resolvedNodeId: string,
       notes?: string
     ) => Promise<{ success: boolean }>;
+  };
+  entries: {
+    list: (projectId: string) => Promise<LoreEntry[]>;
+    create: (data: LoreEntryInput) => Promise<LoreEntry>;
+    update: (data: LoreEntryInput) => Promise<LoreEntry>;
+    delete: (id: string) => Promise<{ success: boolean }>;
+  };
+  states: {
+    list: (projectId: string, subjectKind: StateSubjectKind, subjectId: string) => Promise<LoreState[]>;
+    add: (projectId: string, data: LoreStateInput) => Promise<{ id: string }>;
+    delete: (id: string) => Promise<{ success: boolean }>;
+  };
+  proposals: {
+    list: (projectId: string, status?: Proposal['status']) => Promise<Proposal[]>;
+    accept: (id: string, edited?: Record<string, unknown>) => Promise<{ success: boolean; result: unknown }>;
+    reject: (id: string) => Promise<{ success: boolean }>;
+  };
+  memory: {
+    backfillEstimate: (projectId: string) => Promise<BackfillEstimate>;
+    backfillStart: (projectId: string) => Promise<{ started: boolean; running?: boolean }>;
+    backfillCancel: (projectId: string) => Promise<{ success: boolean }>;
+    onBackfill: (callback: (event: BackfillProgress) => void) => () => void;
+    onUpdated: (callback: (event: MemoryUpdatedEvent) => void) => () => void;
   };
   pacing: {
     analyzeProject: (projectId: string) => Promise<PacingAnalysisReport>;

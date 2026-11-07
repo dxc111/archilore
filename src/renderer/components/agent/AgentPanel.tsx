@@ -11,6 +11,7 @@ import {
   ScrollText,
   Users,
   ShieldAlert,
+  BookMarked,
   ShieldCheck,
   PanelRightClose,
   ArrowDownToLine,
@@ -78,6 +79,9 @@ import { AgentActionMenu } from './AgentActionMenu';
 import { CharacterProposalCard } from './CharacterProposalCard';
 import { LocationProposalCard } from './LocationProposalCard';
 import { ForeshadowConfirm, OutlineDeletionConfirm } from './PendingConfirmCard';
+import { LoreEntriesTab } from './LoreEntriesTab';
+import { ProposalInbox, SessionProposalCard } from './ProposalInbox';
+import { MemoryBackfillCard } from './MemoryBackfillCard';
 import type { Axiom, AxiomCategory, CowriteMessageMetadata, LoreScope } from '@shared/types/index.js';
 
 function draftPaused(metadata: CowriteMessageMetadata | undefined): boolean {
@@ -138,6 +142,7 @@ const TABS = [
   { id: 'axioms', label: '设定', icon: ScrollText },
   { id: 'characters', label: '人物', icon: Users },
   { id: 'locations', label: '地点', icon: MapPin },
+  { id: 'entries', label: '条目', icon: BookMarked },
   { id: 'audit', label: '核对', icon: ShieldAlert },
 ] as const;
 
@@ -578,6 +583,7 @@ export const AgentPanel: React.FC = () => {
       {/* Tab 1: AI 伴写对话 */}
       {activeTab === 'chat' && (
         <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden relative">
+          {currentProject && <ProposalInbox projectId={currentProject.id} />}
           {/* 顶部单行会话与历史管理条 (Refactoring UI 紧凑单行无遮挡设计) */}
           <div className="px-2.5 py-1.5 border-b border-[var(--separator)] flex items-center justify-between gap-1.5 relative select-none">
             {/* 左侧：当前会话与历史列表切换 */}
@@ -1039,6 +1045,20 @@ export const AgentPanel: React.FC = () => {
                   ((m.metadata as { foreshadowingProposals: Array<{ nodeId: string; action: 'plant' | 'payoff'; description: string; linkedForeshadowId?: string }> }).foreshadowingProposals).map((prop) => (
                     <ForeshadowConfirm key={`fs_${m.id}_${prop.nodeId}_${prop.description}`} proposal={prop} />
                   ))}
+                {m.role === 'assistant' && (['entryProposals', 'stateProposals'] as const).flatMap((key) => {
+                  const list = (m.metadata as Record<string, unknown> | undefined)?.[key];
+                  if (!Array.isArray(list)) return [];
+                  return (list as Array<{ proposalId?: string; payload?: Record<string, unknown> }>)
+                    .filter((item) => typeof item.proposalId === 'string' && item.payload)
+                    .map((item) => (
+                      <SessionProposalCard
+                        key={`${key}_${item.proposalId}`}
+                        proposalId={item.proposalId as string}
+                        kind={key === 'entryProposals' ? 'entry' : 'state'}
+                        payload={item.payload as Record<string, unknown>}
+                      />
+                    ));
+                })}
                 {m.role === 'assistant' && Array.isArray((m.metadata as { outlineDeletions?: unknown[] } | undefined)?.outlineDeletions) &&
                   ((m.metadata as { outlineDeletions: Array<{ nodeId: string; title: string }> }).outlineDeletions).map((prop) => (
                     <OutlineDeletionConfirm key={`del_${m.id}_${prop.nodeId}`} proposal={prop} />
@@ -2020,8 +2040,17 @@ export const AgentPanel: React.FC = () => {
         </div>
       )}
 
+      {activeTab === 'entries' && (
+        currentProject ? (
+          <LoreEntriesTab projectId={currentProject.id} />
+        ) : (
+          <p className="text-xs text-zinc-500 p-6 text-center">先打开一本书，再记势力、物品和术语。</p>
+        )
+      )}
+
       {activeTab === 'audit' && (
         <div className="flex-1 overflow-y-auto p-3">
+          {currentProject && <MemoryBackfillCard projectId={currentProject.id} />}
           {currentProject ? (
             <ChapterReviewList />
           ) : (

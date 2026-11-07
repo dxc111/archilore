@@ -64,7 +64,7 @@ impl Library {
                 _ => return Ok(None),
             };
             let mut stmt = conn.prepare(&format!(
-                "SELECT id, project_id, scope, title, content, category, enabled, sort_order, created_at
+                "SELECT id, project_id, scope, title, content, category, enabled, sort_order, created_at, context_mode
                  FROM axioms
                  WHERE {}
                  ORDER BY CASE WHEN scope = 'series' THEN 0 ELSE 1 END, sort_order ASC",
@@ -82,6 +82,7 @@ impl Library {
                         enabled: row.get::<_, i64>(6)? != 0,
                         sort_order: row.get(7)?,
                         created_at: row.get(8)?,
+                        context_mode: row.get(9)?,
                     })
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;

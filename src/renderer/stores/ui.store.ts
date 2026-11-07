@@ -10,7 +10,7 @@ import type { AccentTheme } from '../appearance';
 export type LiteraryFontFamily = 'serif' | 'sans' | 'kaiti' | 'fangsong';
 export type PaperTheme = 'default' | 'paper' | 'eyecare' | 'night';
 export type EditorMaxWidth = 'compact' | 'standard' | 'wide' | 'full';
-export type AgentPanelTab = 'chat' | 'axioms' | 'characters' | 'locations' | 'audit';
+export type AgentPanelTab = 'chat' | 'axioms' | 'characters' | 'locations' | 'entries' | 'audit';
 
 interface UIState {
   isLeftSidebarOpen: boolean;

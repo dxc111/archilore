@@ -73,9 +73,11 @@ pub fn export_manuscript(
     }))
 }
 
+/// Every node that can carry prose (chapters, sections, scenes), in
+/// reading order. Volumes and parts only group them.
 fn collect_chapters(nodes: &[OutlineNode], out: &mut Vec<OutlineNode>) {
     for node in nodes {
-        if node.level == "chapter" {
+        if !matches!(node.level.as_str(), "volume" | "part") {
             out.push(node.clone());
         }
         collect_chapters(&node.children, out);

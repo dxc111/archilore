@@ -179,15 +179,59 @@ impl std::fmt::Display for PacketError {
 
 /// Share of the input budget per layer at each level:
 /// S1 book, D catalog, M0 memory, C conversation, K present cards,
-/// K other cards, P manuscript window.
-const SHARES: [[f32; 7]; 6] = [
-    [0.15, 0.06, 0.18, 0.20, 0.10, 0.06, 0.22],
-    [0.15, 0.03, 0.18, 0.20, 0.10, 0.00, 0.22],
-    [0.15, 0.03, 0.08, 0.18, 0.10, 0.00, 0.22],
-    [0.15, 0.02, 0.08, 0.12, 0.08, 0.00, 0.14],
-    [0.10, 0.00, 0.04, 0.08, 0.04, 0.00, 0.10],
-    [0.08, 0.00, 0.00, 0.00, 0.00, 0.00, 0.06],
+/// K other cards, P manuscript window, R earlier passages.
+const SHARES: [[f32; 8]; 6] = [
+    [0.15, 0.06, 0.17, 0.19, 0.10, 0.06, 0.22, 0.05],
+    [0.15, 0.03, 0.17, 0.19, 0.10, 0.00, 0.22, 0.03],
+    [0.15, 0.03, 0.08, 0.18, 0.10, 0.00, 0.22, 0.00],
+    [0.15, 0.02, 0.08, 0.12, 0.08, 0.00, 0.14, 0.00],
+    [0.10, 0.00, 0.04, 0.08, 0.04, 0.00, 0.10, 0.00],
+    [0.08, 0.00, 0.00, 0.00, 0.00, 0.00, 0.06, 0.00],
 ];
+
+/// Earlier paragraphs that name the cast of this turn (R layer).
+fn passages(lib: &Library, m: &Material, picked: &Picked) -> Vec<String> {
+    let Some(node) = m.node() else {
+        return Vec::new();
+    };
+    let subjects: Vec<(&str, &Value)> = picked
+        .present_chars
+        .iter()
+        .chain(picked.matched_chars.iter())
+        .map(|&i| ("character", &m.characters[i]))
+        .chain(
+            picked
+                .matched_entries
+                .iter()
+                .map(|&i| ("entry", &m.entries[i])),
+        )
+        .take(6)
+        .collect();
+    let mut seen = std::collections::BTreeSet::new();
+    let mut out = Vec::new();
+    for (kind, item) in subjects {
+        let Some(id) = item["id"].as_str() else {
+            continue;
+        };
+        let found = lib
+            .mention_passages(&node.project_id, kind, id, Some(&node.id), 2)
+            .unwrap_or_default();
+        for p in found {
+            let key = (
+                p["nodeId"].as_str().unwrap_or("").to_string(),
+                p["ord"].as_i64().unwrap_or(0),
+            );
+            if seen.insert(key) {
+                out.push(format!(
+                    "- 「{}」{}",
+                    p["nodeTitle"].as_str().unwrap_or(""),
+                    clip(p["text"].as_str().unwrap_or(""), 160)
+                ));
+            }
+        }
+    }
+    out
+}
 
 fn contract(tools: bool) -> String {
     let mut lines = vec![
@@ -197,7 +241,7 @@ fn contract(tools: bool) -> String {
         "资料里没有的事实，不要当成既定设定；不确定就说不确定。",
     ];
     if tools {
-        lines.push("资料只带了一部分。需要某条设定的完整内容、更早章节的原文或大纲时，用 get_lore、read_chapter、get_outline 查。");
+        lines.push("资料只带了一部分。需要某条设定的完整内容、更早章节的原文、某人某章时的状态或大纲时，用 get_lore、search_lore、read_chapter、search_manuscript、get_state、get_outline 查。");
     }
     lines.push("优先级：本说明 > 作者本轮的话 > 本书规则与文风。");
     lines.join("\n")
@@ -287,9 +331,10 @@ pub fn build_packet(
     let material = sources::gather(lib, input, budget)?;
     let source = matching_text(&material, input);
     let picked = select::pick(&material, &source, input.attached);
+    let earlier = passages(lib, &material, &picked);
     let mut last = None;
     for level in start_level.min(MAX_LEVEL)..=MAX_LEVEL {
-        let (packet, lost) = assemble(&material, &picked, input, budget, level, &source);
+        let (packet, lost) = assemble(&material, &picked, input, budget, level, &source, &earlier);
         if packet.tokens <= budget.input && (!lost || level == MAX_LEVEL) {
             return Ok(packet);
         }
@@ -386,6 +431,7 @@ fn assemble(
     budget: &Budget,
     level: u8,
     source: &str,
+    earlier: &[String],
 ) -> (Packet, bool) {
     let shares = SHARES[level as usize];
     let share = |i: usize| (budget.input as f32 * shares[i]) as usize;
@@ -410,6 +456,11 @@ fn assemble(
             m.locations
                 .iter()
                 .map(|l| budget.tokens(&render::location_card(l, Detail::Full))),
+        )
+        .chain(
+            m.entries
+                .iter()
+                .map(|e| budget.tokens(&render::entry_card(e, Detail::Full))),
         )
         .sum();
     let prose_tokens: usize = m
@@ -479,6 +530,14 @@ fn assemble(
                 l["name"].as_str().unwrap_or(""),
             );
         }
+        for e in &m.entries {
+            cards.push(render::entry_card(e, Detail::Full));
+            layer.take("entry", e["id"].as_str(), e["name"].as_str().unwrap_or(""));
+        }
+        for (title, content) in &m.desk.auto_rules {
+            cards.push(format!("【规则】{title}：{content}"));
+            layer.take("rule", None, title.clone());
+        }
         if !cards.is_empty() {
             let text = section("设定", &cards.join("\n\n"));
             layer.estimated_tokens = budget.tokens(&text);
@@ -531,9 +590,14 @@ fn assemble(
             0
         },
         other_demand,
+        if short || shares[7] == 0.0 || earlier.is_empty() {
+            0
+        } else {
+            earlier.iter().map(|l| budget.tokens(l) + 1).sum::<usize>() + 12
+        },
     ];
-    let share_vol = [share(6), share(4), share(3), share(5)];
-    let alloc_vol = allocate(pool_vol, &demand_vol, &share_vol, &[0, 1, 2, 3]);
+    let share_vol = [share(6), share(4), share(3), share(5), share(7)];
+    let alloc_vol = allocate(pool_vol, &demand_vol, &share_vol, &[0, 1, 2, 3, 4]);
 
     let history = if alloc_vol[2] > 0 {
         conversation(input.history, budget, alloc_vol[2], &mut report)
@@ -556,6 +620,22 @@ fn assemble(
             alloc_vol[3],
             &mut report,
         ));
+        if alloc_vol[4] > 0 {
+            let mut layer = Layer::new("R");
+            let (kept, left) = fill(budget, alloc_vol[4].saturating_sub(12), earlier.to_vec());
+            if !kept.is_empty() {
+                layer.take("passage", None, format!("{} 段", kept.len()));
+                let text = section("前文提及", &kept.join("\n"));
+                layer.estimated_tokens = budget.tokens(&text);
+                final_parts.push(text);
+            }
+            if !left.is_empty() {
+                layer.drop("passage", None, format!("{} 段", left.len()), "预算");
+            }
+            report.layers.push(layer);
+        } else if !earlier.is_empty() && !short {
+            report.note("这次没有带上前文里提到这些人物的段落");
+        }
     }
     final_parts.extend(window(
         m,
@@ -641,6 +721,11 @@ fn card_demand(
         )) + 2
     };
     let loc_card = |i: usize| budget.tokens(&render::location_card(&m.locations[i], detail)) + 2;
+    let entry_card = |i: usize| budget.tokens(&render::entry_card(&m.entries[i], detail)) + 2;
+    let rule = |i: usize| {
+        let (t, c) = &m.desk.auto_rules[i];
+        budget.tokens(&format!("【规则】{t}：{c}")) + 2
+    };
     let present = picked
         .present_chars
         .iter()
@@ -650,7 +735,13 @@ fn card_demand(
             .present_locs
             .iter()
             .map(|&i| loc_card(i))
-            .sum::<usize>();
+            .sum::<usize>()
+        + picked
+            .present_entries
+            .iter()
+            .map(|&i| entry_card(i))
+            .sum::<usize>()
+        + picked.rules.iter().map(|&i| rule(i)).sum::<usize>();
     let other = picked
         .matched_chars
         .iter()
@@ -660,6 +751,11 @@ fn card_demand(
             .matched_locs
             .iter()
             .map(|&i| loc_card(i))
+            .sum::<usize>()
+        + picked
+            .matched_entries
+            .iter()
+            .map(|&i| entry_card(i))
             .sum::<usize>()
         + picked
             .related_chars
@@ -762,7 +858,7 @@ fn catalog(
     tools: bool,
     report: &mut Report,
 ) -> Option<String> {
-    if m.characters.is_empty() && m.locations.is_empty() {
+    if m.characters.is_empty() && m.locations.is_empty() && m.entries.is_empty() {
         return None;
     }
     let mut layer = Layer::new("D");
@@ -777,13 +873,12 @@ fn catalog(
             )
         })
         .chain(m.locations.iter().map(|l| ("location", l, false)))
+        .chain(m.entries.iter().map(|e| ("entry", e, false)))
         .collect();
-    let line = |kind: &str, v: &Value| {
-        if kind == "character" {
-            render::character_line(v)
-        } else {
-            render::location_line(v)
-        }
+    let line = |kind: &str, v: &Value| match kind {
+        "character" => render::character_line(v),
+        "location" => render::location_line(v),
+        _ => render::entry_line(v),
     };
     let full: Vec<String> = entries.iter().map(|(k, v, _)| line(k, v)).collect();
     let full_cost: usize = full.iter().map(|l| budget.tokens(l) + 1).sum();
@@ -865,10 +960,40 @@ fn memory(
         .and_then(|p| m.order.iter().find(|n| n.id == p))
     {
         let mut line = format!("当前卷：{}", volume.title);
-        if !volume.synopsis.trim().is_empty() {
-            line.push_str(&format!("。{}", clip(&volume.synopsis, 120)));
+        match &m.volume_summary {
+            Some(summary) if level < 4 => line.push_str(&format!("。{}", clip(summary, 300))),
+            _ if !volume.synopsis.trim().is_empty() => {
+                line.push_str(&format!("。{}", clip(&volume.synopsis, 120)))
+            }
+            _ => {}
         }
-        parts.push(line);
+        parts.insert(0, line);
+    }
+    // Finished volumes, one line each, before the current one (§9.5).
+    if !m.volumes.is_empty() && level < 5 {
+        let lines: Vec<String> = m
+            .volumes
+            .iter()
+            .map(|v| {
+                let text = if level >= 2 {
+                    render::brief(&v.text)
+                } else {
+                    clip(&v.text, 160)
+                };
+                format!("{}：{text}", v.title)
+            })
+            .collect();
+        let room = cap / 3;
+        let (kept, left) = fill(budget, room, lines);
+        if !left.is_empty() {
+            report.note(format!("更早的 {} 卷摘要没带上", left.len()));
+        }
+        for v in m.volumes.iter().take(kept.len()) {
+            layer.take("volume", None, v.title.clone());
+        }
+        if !kept.is_empty() {
+            parts.insert(0, format!("已完成的卷：\n{}", kept.join("\n")));
+        }
     }
     if m.summaries.is_empty() {
         if m.unsummarized > 0 {
@@ -891,7 +1016,11 @@ fn memory(
                 "{}：{}",
                 s.title,
                 if short_form {
-                    render::brief(&s.text)
+                    if s.brief.is_empty() {
+                        render::brief(&s.text)
+                    } else {
+                        s.brief.clone()
+                    }
                 } else {
                     s.text.clone()
                 }
@@ -1141,6 +1270,12 @@ fn cards(
         }
         return None;
     }
+    let rule_names: Vec<Value> = m
+        .desk
+        .auto_rules
+        .iter()
+        .map(|(t, _)| json!({"name": t}))
+        .collect();
     let mut out = Vec::new();
     let mut protected = false;
     let mut put =
@@ -1181,6 +1316,14 @@ fn cards(
             let l = &m.locations[i];
             ("location", l, render::location_card(l, detail))
         }))
+        .chain(picked.present_entries.iter().map(|&i| {
+            let e = &m.entries[i];
+            ("entry", e, render::entry_card(e, detail))
+        }))
+        .chain(picked.rules.iter().map(|&i| {
+            let (t, c) = &m.desk.auto_rules[i];
+            ("rule", &rule_names[i], format!("【规则】{t}：{c}"))
+        }))
         .collect();
     put(present, present_cap, &mut layer, "在场人物和地点");
     if other_cap > 0 {
@@ -1202,6 +1345,10 @@ fn cards(
             .chain(picked.related_chars.iter().map(|&i| {
                 let c = &m.characters[i];
                 ("character", c, render::character_line(c))
+            }))
+            .chain(picked.matched_entries.iter().map(|&i| {
+                let e = &m.entries[i];
+                ("entry", e, render::entry_card(e, detail))
             }))
             .collect();
         put(others, other_cap, &mut layer, "本轮提到的设定");
@@ -1261,6 +1408,26 @@ fn window(
     }
     if !node.timeline.trim().is_empty() {
         scene.push(format!("故事内时间：{}", node.timeline.trim()));
+    }
+    if let Some(pov) = node
+        .pov_character_id
+        .as_deref()
+        .and_then(|id| m.characters.iter().find(|c| c["id"].as_str() == Some(id)))
+        .and_then(|c| c["name"].as_str())
+    {
+        scene.push(format!("视角人物：{pov}"));
+    }
+    for (label, value) in [
+        ("这一场要推进", &node.goal),
+        ("阻力", &node.conflict),
+        ("结果", &node.outcome),
+    ] {
+        if !value.trim().is_empty() {
+            scene.push(format!("{label}：{}", clip(value, 160)));
+        }
+    }
+    if node.target_words > 0 {
+        scene.push(format!("目标字数：约 {} 字", node.target_words));
     }
     let cast: Vec<&str> = picked
         .present_chars

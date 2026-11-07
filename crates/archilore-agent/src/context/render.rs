@@ -81,6 +81,49 @@ fn pairs(v: &Value, limit: usize) -> String {
     }
 }
 
+fn entry_kind(kind: &str) -> &str {
+    match kind {
+        "faction" => "势力",
+        "item" => "物品",
+        "term" => "术语",
+        "power" => "力量体系",
+        _ => "设定",
+    }
+}
+
+pub(crate) fn entry_line(e: &Value) -> String {
+    let mut line = format!("- {}｜{}", entry_kind(text(e, "kind")), text(e, "name"));
+    let s = clip(text(e, "summary"), 30);
+    if !s.is_empty() {
+        line.push_str(&format!("｜{s}"));
+    }
+    line
+}
+
+pub(crate) fn entry_card(e: &Value, detail: Detail) -> String {
+    if detail == Detail::Line {
+        return entry_line(e);
+    }
+    let aliases = list(e, "aliases");
+    let mut head = format!("【{}】{}", entry_kind(text(e, "kind")), text(e, "name"));
+    if !aliases.is_empty() {
+        head.push_str(&format!("（别名：{}）", aliases.join("、")));
+    }
+    let mut out = vec![head];
+    let mut field = |label: &str, value: String| {
+        if !value.trim().is_empty() {
+            out.push(format!("{label}：{value}"));
+        }
+    };
+    field("一句话", clip(text(e, "summary"), 120));
+    if detail == Detail::Full {
+        field("详情", clip(text(e, "body"), 240));
+        field("要点", pairs(&e["fields"], 160));
+    }
+    field("状态（截至本章）", pairs(&e["currentState"], 120));
+    out.join("\n")
+}
+
 pub(crate) fn character_line(c: &Value) -> String {
     let mut line = format!("- 人物｜{}", text(c, "name"));
     let r = role(text(c, "role"));
@@ -142,7 +185,7 @@ pub(crate) fn character_card(
         field("能力", clip(&list(c, "abilities").join("；"), 160));
     }
     field("限制", clip(&list(c, "constraints").join("；"), 120));
-    field("当前状态", pairs(&c["currentState"], 120));
+    field("状态（截至本章）", pairs(&c["currentState"], 160));
     if detail == Detail::Full {
         field("说话", pairs(&c["voiceConfig"], 80));
     }
@@ -176,6 +219,7 @@ pub(crate) fn location_card(l: &Value, detail: Detail) -> String {
         field("势力", list(l, "factions").join("、"));
     }
     field("此地规则", clip(&list(l, "rules").join("；"), 160));
+    field("状态（截至本章）", pairs(&l["currentState"], 120));
     out.join("\n")
 }
 
