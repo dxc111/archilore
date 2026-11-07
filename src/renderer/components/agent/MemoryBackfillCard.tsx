@@ -55,7 +55,7 @@ export const MemoryBackfillCard: React.FC<{ projectId: string }> = ({ projectId 
           <p className="text-[11px] text-zinc-500">
             正在整理 {progress?.done ?? 0} / {progress?.total ?? estimate.chapters} 章{progress?.current ? `：${progress.current}` : ''}
           </p>
-          <button type="button" onClick={() => void window.api.memory.backfillCancel(projectId)} className="h-7 px-3 rounded-md text-[11px] text-zinc-600 dark:text-zinc-300 bg-zinc-200/70 dark:bg-zinc-800">停止</button>
+          <button type="button" onClick={() => window.api.memory.backfillCancel(projectId).catch(() => showToast('没能停止，请重试', 'error'))} className="h-7 px-3 rounded-md text-[11px] text-zinc-600 dark:text-zinc-300 bg-zinc-200/70 dark:bg-zinc-800">停止</button>
         </>
       ) : (
         <>

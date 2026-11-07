@@ -903,13 +903,16 @@ export const SettingsModal: React.FC = () => {
 const BudgetTierPicker: React.FC = () => {
   const [tier, setTier] = useState<'lean' | 'standard' | 'full'>('standard');
   useEffect(() => {
-    void window.api.appSettings.get<string>('ai.budgetTier').then((value) => {
-      if (value === 'lean' || value === 'full' || value === 'standard') setTier(value);
-    });
+    window.api.appSettings
+      .get<string>('ai.budgetTier')
+      .then((value) => {
+        if (value === 'lean' || value === 'full' || value === 'standard') setTier(value);
+      })
+      .catch(() => undefined);
   }, []);
   const choose = (value: 'lean' | 'standard' | 'full') => {
     setTier(value);
-    void window.api.appSettings.set('ai.budgetTier', value);
+    window.api.appSettings.set('ai.budgetTier', value).catch(() => showToast('预算档没有保存，请重试', 'error'));
   };
   return (
     <div>

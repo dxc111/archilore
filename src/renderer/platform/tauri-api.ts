@@ -35,10 +35,13 @@ let streamUnlisten: Promise<UnlistenFn> | null = null;
 function subscribe<T>(event: string, callback: (payload: T) => void): () => void {
   let stop: UnlistenFn | null = null;
   let stopped = false;
-  void listen<T>(event, (e) => callback(e.payload)).then((unlisten) => {
-    if (stopped) unlisten();
-    else stop = unlisten;
-  });
+  listen<T>(event, (e) => callback(e.payload))
+    .then((unlisten) => {
+      if (stopped) unlisten();
+      else stop = unlisten;
+    })
+    // Without the desktop event bus (a plain page) there is nothing to hear.
+    .catch(() => undefined);
   return () => {
     stopped = true;
     stop?.();
