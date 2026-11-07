@@ -87,6 +87,16 @@ pub fn plan_budget(
     }
 }
 
+/// Input tokens for a one-shot call (summaries, checks, drafts), using the
+/// window the author set or the app learned for this model.
+pub fn one_shot_input(data_root: &std::path::Path, provider: &str, model: &str) -> usize {
+    let profile =
+        archilore_secrets::get_model_profile(data_root, provider, model).unwrap_or_default();
+    let caps = archilore_models::model_caps(provider, model, profile.context_window);
+    let output = (caps.window / 4).clamp(1024, 4096).min(caps.max_output);
+    (caps.window.saturating_sub(output) * 9 / 10).min(49_152)
+}
+
 /// Blend a newly observed vendor/estimate ratio into the stored one.
 pub fn blend_ratio(previous: Option<f64>, observed: f64) -> f64 {
     let observed = observed.clamp(0.3, 2.5);

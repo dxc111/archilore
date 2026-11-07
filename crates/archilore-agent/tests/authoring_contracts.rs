@@ -9,33 +9,23 @@ async fn offline_authoring_provides_valid_drafts_without_writing_lore() {
     let p = lib
         .create_project(from_value(json!({"name":"合成稿"})).unwrap())
         .unwrap();
-    for kind in [
-        "character",
-        "location",
-        "axiom",
-        "names",
-        "branding",
-        "titles",
-        "deai",
-        "extract",
-    ] {
-        let data = json!({"projectId":p.id,"prompt":"山中客栈","text":"值得一提的是，山雨将至。","chapterText":"山雨将至。","style":"pure_de_ai","category":if kind=="names" {"character"}else{"power"},"count":4});
+    // Rule-based helpers still work offline; nothing is invented.
+    for kind in ["names", "deai", "extract"] {
+        let data = json!({"projectId":p.id,"prompt":"山中客栈","text":"值得一提的是，山雨将至。","style":"pure_de_ai","category":"character","count":4});
         let result = authoring(&lib, kind, data, Err("离线验收".into()))
             .await
             .unwrap();
         assert_eq!(result["usedFallback"], true, "{kind}: {result}");
-        if ["character", "location"].contains(&kind) {
-            assert!(
-                result["proposal"]["visualAnchorPrompt"]
-                    .as_str()
-                    .unwrap()
-                    .len()
-                    > 0
-            );
-        }
         if kind == "names" {
             assert_eq!(result["candidates"].as_array().unwrap().len(), 4);
         }
+    }
+    for kind in ["character", "location", "axiom", "branding", "titles"] {
+        let data = json!({"projectId":p.id,"prompt":"山中客栈","chapterText":"山雨将至。","category":"power"});
+        let error = authoring(&lib, kind, data, Err("离线验收".into()))
+            .await
+            .unwrap_err();
+        assert!(error.contains("这次没有生成"), "{kind}: {error}");
     }
     assert!(lib.list_characters(&p.id).unwrap().is_empty());
     assert!(lib.list_locations(&p.id).unwrap().is_empty());

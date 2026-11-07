@@ -94,6 +94,24 @@ export interface Proposal {
   updatedAt: string;
 }
 
+export type WritingSkillMode = 'always' | 'auto';
+
+/** 写作技法：只有指令与参考文本，不含脚本 */
+export interface WritingSkill {
+  name: string;
+  description: string;
+  body: string;
+  files: string[];
+  builtin: boolean;
+  /** 这本书的启用方式；未启用为 null */
+  mode: WritingSkillMode | null;
+}
+
+export interface SkillImportReport {
+  skill: WritingSkill | null;
+  ignored: string[];
+}
+
 export interface BackfillEstimate {
   chapters: number;
   estimatedTokens: number;

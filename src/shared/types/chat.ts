@@ -191,7 +191,7 @@ export interface CowritePacketProvenance {
   mode: CowriteMode;
   layers: CowritePacketLayer[];
   fetched: Array<{ tool: string; label: string }>;
-  skills: string[];
+  skills: Array<{ name: string; mode: 'always' | 'auto' }>;
   usedUnsavedText: boolean;
   estimatedInput: number;
   actualInput?: number | null;

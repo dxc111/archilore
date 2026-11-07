@@ -153,5 +153,8 @@ export type {
   BackfillEstimate,
   BackfillProgress,
   MemoryUpdatedEvent,
+  WritingSkill,
+  WritingSkillMode,
+  SkillImportReport,
 } from './memory.js';
 export { LORE_ENTRY_KIND_LABELS, CONTEXT_MODE_LABELS } from './memory.js';

@@ -112,18 +112,20 @@ fn known(
 }
 
 /// Per-request text budget for one segment.
-fn segment_budget(model: &ModelConfig) -> usize {
-    let (input, _) = archilore_models::model_limits(&model.provider, &model.model);
-    input.saturating_sub(2500).clamp(1500, 16000)
+fn segment_budget(lib: &Library, model: &ModelConfig) -> usize {
+    crate::context::one_shot_input(lib.data_root(), &model.provider, &model.model)
+        .saturating_sub(2500)
+        .clamp(1500, 16000)
 }
 
 async fn extract(
+    lib: &Library,
     model: &ModelConfig,
     context: &str,
     title: &str,
     text: &str,
 ) -> Result<Extract, String> {
-    let parts = segments(text, segment_budget(model));
+    let parts = segments(text, segment_budget(lib, model));
     let total = parts.len();
     let mut merged = Extract::default();
     let mut partial_summaries = Vec::new();
@@ -228,7 +230,7 @@ pub async fn distill_chapter(
     }
     let (context, names, open) = known(lib, project)?;
     let (extracted, fallback) = match &model {
-        Ok(config) => match extract(config, &context, &node.title, &text).await {
+        Ok(config) => match extract(lib, config, &context, &node.title, &text).await {
             Ok(found) => (found, false),
             Err(_) => (offline_summary(&text), true),
         },
@@ -380,7 +382,7 @@ async fn roll_up_volume(
                 &format!(
                     "【{}】\n{}",
                     volume.title,
-                    fit(&joined, segment_budget(config))
+                    fit(&joined, segment_budget(lib, config))
                 ),
             )
             .await

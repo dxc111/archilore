@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-skill-set-mode"
+description = "Enables the skill_set_mode command without any pre-configured scope."
+commands.allow = ["skill_set_mode"]
+
+[[permission]]
+identifier = "deny-skill-set-mode"
+description = "Denies the skill_set_mode command without any pre-configured scope."
+commands.deny = ["skill_set_mode"]

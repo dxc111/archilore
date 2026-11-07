@@ -59,6 +59,8 @@ pub(crate) struct Material {
     pub recent_ids: HashSet<String>,
     /// Characters bound to the current chapter or mentioned in its prose.
     pub present_ids: Vec<String>,
+    /// Enabled technique packs: (pack, `always` | `auto`).
+    pub skills: Vec<(archilore_skills::Skill, String)>,
 }
 
 impl Material {
@@ -244,6 +246,20 @@ pub(crate) fn gather(
     }
     recent_ids.extend(present_ids.iter().cloned());
 
+    let mut skills = Vec::new();
+    for (name, mode) in &desk.skills {
+        let used_here = input.session_skills.iter().any(|s| s == name);
+        if let Some(skill) = archilore_skills::get(lib.data_root(), name) {
+            skills.push((
+                skill,
+                if used_here {
+                    "always".into()
+                } else {
+                    mode.clone()
+                },
+            ));
+        }
+    }
     let mut material = Material {
         desk,
         order,
@@ -261,6 +277,7 @@ pub(crate) fn gather(
         threads: Vec::new(),
         recent_ids,
         present_ids,
+        skills,
     };
     material.threads = threads(lib, input.project_id, &material)?;
     Ok(material)

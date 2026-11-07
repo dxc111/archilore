@@ -1,0 +1,172 @@
+//! Chapter check (核对, AI_DESIGN.md §8): compare the chapter with the rules,
+//! the cast's state as of this chapter and open threads. Long chapters are
+//! checked in segments; the result is a list, the prose is never rewritten.
+
+use crate::chunked::segments;
+use crate::context::{build_packet, plan_budget, Mode, PacketInput, Tier};
+use crate::ModelConfig;
+use archilore_library::Library;
+use serde_json::{json, Value};
+
+const CHECK_PROMPT: &str = "你在帮作者核对正文与已确认设定是否矛盾。只指出有证据的冲突，不评价文笔，不改写正文。只返回 JSON：{\"violations\":[{\"type\":\"axiom/character/geography/timeline/foreshadowing\",\"severity\":\"error/warning\",\"message\":\"哪里和什么设定冲突\",\"rule\":\"对应的规则或设定\",\"suggestion\":\"可以怎样改\",\"quote\":\"正文里的原句\"}]}。没有冲突时返回空数组。";
+
+const TYPES: &[&str] = &[
+    "axiom",
+    "character",
+    "geography",
+    "timeline",
+    "foreshadowing",
+];
+
+/// Rules, cards with state as of this chapter, earlier mentions and open
+/// threads — without the chapter text itself, which is sent separately.
+fn reference(
+    lib: &Library,
+    project: &str,
+    node: Option<&str>,
+    text: &str,
+    model: &ModelConfig,
+) -> Result<String, String> {
+    let caps = archilore_models::model_caps(&model.provider, &model.model, None);
+    let budget = plan_budget(caps, Tier::Standard, 4096, None, 0);
+    let input = crate::context::one_shot_input(lib.data_root(), &model.provider, &model.model);
+    let budget = budget.with_input(input / 3);
+    // Everyone and everything the chapter names gets a card.
+    let mut named = Vec::new();
+    let e = |e: archilore_library::LibraryError| e.to_string();
+    for item in lib
+        .list_characters(project)
+        .map_err(e)?
+        .into_iter()
+        .chain(lib.list_locations(project).map_err(e)?)
+        .chain(lib.list_entries(project).map_err(e)?)
+    {
+        let mut names = vec![item["name"].as_str().unwrap_or("").to_string()];
+        names.extend(
+            item["aliases"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|a| a.as_str().map(str::to_string)),
+        );
+        if names
+            .iter()
+            .any(|n| n.chars().count() >= 2 && text.contains(n.as_str()))
+        {
+            if let Some(id) = item["id"].as_str() {
+                named.push(id.to_string());
+            }
+        }
+    }
+    let packet = build_packet(
+        lib,
+        &PacketInput {
+            project_id: project,
+            node_id: node,
+            mode: Mode::Check,
+            history: &[],
+            request: "",
+            selection: None,
+            cursor: None,
+            fallback: None,
+            attached: &named,
+            draft_tail: None,
+            tools: false,
+            session_skills: &[],
+        },
+        &budget,
+        0,
+    )
+    .map_err(|e| e.to_string())?;
+    let system = packet
+        .system
+        .split_once("\n\n")
+        .map(|(_, rest)| rest.to_string())
+        .unwrap_or_default();
+    let mut material = vec![system];
+    for part in packet.final_user.split("\n\n【") {
+        let part = if part.starts_with('【') {
+            part.to_string()
+        } else {
+            format!("【{part}")
+        };
+        if ["【相关设定", "【前文提及", "【未回收的线索", "【下一章"]
+            .iter()
+            .any(|h| part.starts_with(h))
+        {
+            material.push(part);
+        }
+    }
+    Ok(material.join("\n\n"))
+}
+
+fn valid(row: &Value) -> bool {
+    ["message", "rule", "suggestion"]
+        .iter()
+        .all(|k| row[k].is_string())
+        && TYPES.contains(&row["type"].as_str().unwrap_or(""))
+        && ["error", "warning"].contains(&row["severity"].as_str().unwrap_or(""))
+}
+
+/// Check one chapter. `node` gives "as of this chapter"; without it the
+/// whole book's latest state is used.
+pub async fn check_chapter(
+    lib: &Library,
+    project: &str,
+    node: Option<&str>,
+    text: &str,
+    model: Result<ModelConfig, String>,
+) -> Result<Value, String> {
+    if text.trim().is_empty() {
+        return Err("请提供待核对的正文".into());
+    }
+    let node = node.filter(|id| lib.require_node(project, id).is_ok());
+    let fallback = |reason: String| -> Result<Value, String> {
+        let mut result =
+            archilore_narrative::audit_lore(lib, project, text).map_err(|e| e.to_string())?;
+        result["fallbackReason"] = json!(reason);
+        Ok(result)
+    };
+    let config = match model {
+        Ok(config) => config,
+        Err(reason) => return fallback(reason),
+    };
+    let reference = reference(lib, project, node, text, &config)?;
+    let input = crate::context::one_shot_input(lib.data_root(), &config.provider, &config.model);
+    let room = input
+        .saturating_sub(crate::context::estimate_tokens(&reference) + 1500)
+        .clamp(1500, 16000);
+    let parts = segments(text, room);
+    let total = parts.len();
+    let mut violations: Vec<Value> = Vec::new();
+    for (i, part) in parts.iter().enumerate() {
+        let label = if total > 1 {
+            format!("【待核对正文（第 {}/{total} 段）】", i + 1)
+        } else {
+            "【待核对正文】".to_string()
+        };
+        let value = match config
+            .json(CHECK_PROMPT, &format!("{reference}\n\n{label}\n{part}"))
+            .await
+        {
+            Ok(value) => value,
+            Err(reason) => return fallback(reason),
+        };
+        let Some(rows) = value["violations"].as_array() else {
+            return fallback("核对结果格式无效".into());
+        };
+        for row in rows.iter().filter(|r| valid(r)) {
+            let duplicate = violations.iter().any(|v| {
+                v["message"] == row["message"]
+                    || (!row["quote"].as_str().unwrap_or("").is_empty()
+                        && v["quote"] == row["quote"])
+            });
+            if !duplicate {
+                violations.push(row.clone());
+            }
+        }
+    }
+    Ok(
+        json!({"passed": violations.is_empty(), "violations": violations, "usedFallback": false, "segments": total}),
+    )
+}

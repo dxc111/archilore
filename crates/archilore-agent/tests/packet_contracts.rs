@@ -198,6 +198,7 @@ fn packet_with(
             attached,
             draft_tail: None,
             tools: true,
+            session_skills: &[],
         },
         &budget(input),
         0,
@@ -479,4 +480,35 @@ fn story_memory_reaches_the_packet_as_of_this_chapter() {
         !p.system.contains("第1章："),
         "a summarized volume stands for its chapters"
     );
+}
+
+#[test]
+fn technique_packs_follow_the_book_and_stay_below_its_rules() {
+    let b = book(1, 4, 400, 3, "novel");
+    let opened = b.lib.open_project(&b.project).unwrap().unwrap();
+    let mut settings = opened.project.settings.clone();
+    settings["skills"] =
+        json!([{"name":"去套话","mode":"always"},{"name":"开篇三章","mode":"auto"}]);
+    b.lib
+        .save_project(ProjectInput {
+            id: Some(b.project.clone()),
+            settings: Some(settings),
+            ..Default::default()
+        })
+        .unwrap();
+    let p = packet(&b, &[], "继续写", None, 49_152).unwrap();
+    assert!(p.system.contains("【写作技法（写法参考）】\n### 去套话"));
+    assert!(p.system.contains("- 开篇三章："), "auto packs are listed");
+    assert!(
+        !p.system.contains("连载读者在前三章决定"),
+        "auto packs are not inlined"
+    );
+    assert!(p.system.contains("本书规则与文风 > 写作技法"));
+    let names: Vec<_> = p.provenance["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(names, ["去套话", "开篇三章"]);
 }

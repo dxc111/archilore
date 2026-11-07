@@ -616,3 +616,100 @@ async fn continuing_a_long_draft_sends_only_its_ending() {
         .unwrap()
         .ends_with("接着写的部分。"));
 }
+
+fn json_reply(socket: &mut TcpStream, content: &str) {
+    let reply = json!({"id":"x","object":"chat.completion","created":0,"model":"fixture","choices":[{"index":0,"message":{"role":"assistant","content":content},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":10,"total_tokens":110}}).to_string();
+    write!(socket,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",reply.len()).unwrap();
+}
+
+#[tokio::test]
+async fn a_long_selection_is_rewritten_in_segments_that_carry_the_previous_ending() {
+    let _guard = TURN_TEST_LOCK.lock().unwrap();
+    let (root, lib, mut req) = fixture();
+    archilore_secrets::update_model_profile(root.path(), "custom", "fixture", |p| {
+        p.context_window = Some(9000)
+    })
+    .unwrap();
+    let paragraphs: Vec<String> = (0..12)
+        .map(|i| format!("第{i}段原文。{}", "雨".repeat(150)))
+        .collect();
+    let selection = paragraphs.join("\n\n");
+    let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = prompts.clone();
+    let (url, worker) = server(32, move |i, body, socket| {
+        let prompt = body.to_string();
+        seen.lock().unwrap().push(prompt);
+        json_reply(socket, &format!("改写{i}。"));
+    });
+    req.base_url = url;
+    req.mode = Some("rewrite".into());
+    req.selection = Some(selection.clone());
+    req.prompt = "改得更克制".into();
+    let result = run_turn(lib.clone(), req.clone(), |_| {}).await.unwrap();
+    let calls = prompts.lock().unwrap().len();
+    drop(worker);
+    assert_eq!(result["status"], "completed", "{result}");
+    assert!(calls > 1, "rewritten in {calls} request(s)");
+    let output = result["fullOutput"].as_str().unwrap();
+    assert!(output.starts_with("改写0。") && output.contains("\n\n改写1。"));
+    let prompts = prompts.lock().unwrap();
+    assert!(prompts[1].contains("上一段改写后的结尾是：「改写0。」"));
+    assert!(
+        prompts.iter().all(|p| !p.contains(&selection)),
+        "no request carries the whole selection"
+    );
+    assert!(result["turn"]["omissions"].to_string().contains("分成"));
+}
+
+#[tokio::test]
+async fn chapter_checks_read_long_chapters_in_segments_and_merge_findings() {
+    let _guard = TURN_TEST_LOCK.lock().unwrap();
+    let (root, lib, req) = fixture();
+    archilore_secrets::update_model_profile(root.path(), "custom", "fixture", |p| {
+        p.context_window = Some(9000)
+    })
+    .unwrap();
+    lib.create_axiom(
+        json!({"projectId":req.project_id,"title":"灯不灭","content":"港城的灯夜里不能全灭"}),
+    )
+    .unwrap();
+    let text = (0..60)
+        .map(|i| format!("第{i}段，灯还亮着。{}", "风".repeat(150)))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let (url, worker) = server(32, |i, body, socket| {
+        assert!(
+            body.to_string().contains("灯不灭"),
+            "rules are in every segment"
+        );
+        let finding = json!({"violations":[{"type":"axiom","severity":"warning","message":"灯全灭了","rule":"灯不灭","suggestion":"留一盏","quote":"灯全灭"}]});
+        let content = if i < 2 {
+            finding.to_string()
+        } else {
+            json!({"violations":[]}).to_string()
+        };
+        json_reply(socket, &content);
+    });
+    let model = archilore_agent::ModelConfig {
+        provider: "custom".into(),
+        model: "fixture".into(),
+        key: "sk-test-secret".into(),
+        base: url,
+    };
+    let result = archilore_agent::check_chapter(&lib, &req.project_id, None, &text, Ok(model))
+        .await
+        .unwrap();
+    drop(worker);
+    assert_eq!(result["usedFallback"], false, "{result}");
+    assert!(result["segments"].as_u64().unwrap() > 1);
+    assert_eq!(
+        result["violations"].as_array().unwrap().len(),
+        1,
+        "the same finding is merged"
+    );
+    let offline =
+        archilore_agent::check_chapter(&lib, &req.project_id, None, &text, Err("离线".into()))
+            .await
+            .unwrap();
+    assert_eq!(offline["usedFallback"], true);
+}

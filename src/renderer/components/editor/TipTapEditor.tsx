@@ -52,6 +52,7 @@ import { DeAiModal } from './DeAiModal';
 import { ChapterTitleModal } from './ChapterTitleModal';
 import { ChapterPendingStrip } from '../agent/PendingMentions';
 import { TypographyPopover } from './TypographyPopover';
+import { SceneCardPopover } from '../outline/SceneCardPopover';
 import { AgentActionMenu } from '../agent/AgentActionMenu';
 import { showToast } from '../../stores/toast.store';
 import { Tooltip } from '../common/Tooltip';
@@ -836,6 +837,7 @@ export const TipTapEditor: React.FC = () => {
             </AgentActionMenu>
           )}
 
+          <SceneCardPopover />
           <TypographyPopover />
 
           <Tooltip

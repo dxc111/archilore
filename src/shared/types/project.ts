@@ -76,6 +76,8 @@ export interface Axiom {
   category: AxiomCategory;
   /** 是否启用 */
   enabled: boolean;
+  /** 伴写是否带上：每轮 / 提到时 / 从不 */
+  contextMode?: 'always' | 'auto' | 'never';
   /** 创建时间 */
   createdAt: string;
 }

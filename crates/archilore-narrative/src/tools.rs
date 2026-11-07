@@ -1,5 +1,5 @@
 use crate::{character_proposal, location_proposal, proposals::invalid, NarrativeError};
-use archilore_library::{Library, OutlineNodeInput};
+use archilore_library::Library;
 use rig::{
     message::ToolName,
     tool::{DynamicTool, ToolExecutionError, ToolOutput},
@@ -9,7 +9,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 pub const COWRITE_TOOLS: &[(&str, &str)] = &[
-    ("audit_lore", "只读核对正文与当前作品的规则、人物约束。"),
+    (
+        "audit_lore",
+        "按规则逐条做快速的规则式核对（不调用模型），返回可能写反的规则。只读。",
+    ),
     (
         "propose_character",
         "提议人物并比对姓名与别名。不会写入作品库，须由作者采纳。",
@@ -39,6 +42,14 @@ pub const COWRITE_TOOLS: &[(&str, &str)] = &[
         "按名字、别名或简介检索人物、地点和设定条目，返回一句话列表。只读。",
     ),
     (
+        "use_skill",
+        "读取一个已启用的写作技法的全文。只读。",
+    ),
+    (
+        "read_skill_file",
+        "读取写作技法里附带的参考文件。只读。",
+    ),
+    (
         "get_state",
         "查某个人物、地点或设定截至某一章的状态，以及它的状态变化记录。只读。",
     ),
@@ -55,18 +66,10 @@ pub const COWRITE_TOOLS: &[(&str, &str)] = &[
         "读取大纲：不带参数时返回各卷和未分卷章节；带 volumeId 时返回该卷的章节。只读。",
     ),
     (
-        "create_outline_node",
-        "按作者要求创建当前作品的分卷或章节。",
-    ),
-    (
-        "update_outline_node",
-        "按作者要求修改当前作品的章节标题、大纲或归属。",
+        "propose_outline_change",
+        "提议大纲改动：新建、修改一章或一卷，或批量新建章节。须由作者采纳后才改大纲。",
     ),
     ("delete_outline_node", "准备章节删除确认卡，不直接删除。"),
-    (
-        "batch_create_chapters",
-        "按作者要求在当前作品中批量创建章节。",
-    ),
 ];
 
 /// Read tools fetch long-tail material on demand (AI_DESIGN.md §7).
@@ -77,6 +80,8 @@ const READ_TOOLS: &[&str] = &[
     "search_manuscript",
     "search_lore",
     "get_state",
+    "use_skill",
+    "read_skill_file",
 ];
 
 /// How the tool set behaves this turn.
@@ -92,6 +97,12 @@ pub struct ToolOptions {
     pub current_node: Option<String>,
     /// Session that proposals made this turn come from.
     pub session_id: Option<String>,
+    /// Tools this turn's mode may call; `None` allows all. The list sent to
+    /// the model never changes (so the cached prefix stays), the policy is
+    /// enforced when a tool runs.
+    pub allowed: Option<Vec<String>>,
+    /// Technique packs enabled for this book; `use_skill` reads only these.
+    pub skills: Vec<String>,
 }
 
 impl Default for ToolOptions {
@@ -101,6 +112,8 @@ impl Default for ToolOptions {
             chapter_page_chars: 3_000,
             current_node: None,
             session_id: None,
+            allowed: None,
+            skills: Vec::new(),
         }
     }
 }
@@ -131,14 +144,15 @@ pub fn cowrite_tools(
                     let ledger = ledger.clone();
                     let options = options.clone();
                     Box::pin(async move {
-                        let result = if name == "audit_lore" {
-                            match required(&args, "text") {
-                                Ok(text) => {
-                                    audit_setting(&library, &project, text, model.as_ref()).await
-                                }
-                                Err(error) => Err(error),
+                        if let Some(allowed) = &options.allowed {
+                            if !allowed.iter().any(|a| a == name) {
+                                return Err(ToolExecutionError::invalid_args(format!(
+                                    "这一轮的任务不使用 {name}，请直接完成作者的要求"
+                                )));
                             }
-                        } else if READ_TOOLS.contains(&name) {
+                        }
+                        let _ = &model;
+                        let result = if READ_TOOLS.contains(&name) {
                             read(&library, &project, name, &args, &options)
                                 .map(|value| charge(&ledger, value))
                         } else {
@@ -251,6 +265,26 @@ fn read(
             }
             close.truncate(10);
             Ok(json!({"found": false, "similar": close}))
+        }
+        "use_skill" => {
+            let name = required(args, "name")?;
+            if !options.skills.iter().any(|s| s == name) {
+                return Err(invalid(format!("这本书没有启用写作技法「{name}」")));
+            }
+            let skill = archilore_skills::get(lib.data_root(), name)
+                .ok_or_else(|| invalid(format!("没有找到写作技法「{name}」")))?;
+            Ok(
+                json!({"name": skill.name, "description": skill.description, "body": skill.body, "files": skill.files}),
+            )
+        }
+        "read_skill_file" => {
+            let name = required(args, "name")?;
+            if !options.skills.iter().any(|s| s == name) {
+                return Err(invalid(format!("这本书没有启用写作技法「{name}」")));
+            }
+            let path = required(args, "path")?;
+            let text = archilore_skills::read_file(lib.data_root(), name, path).map_err(invalid)?;
+            Ok(json!({"name": name, "path": path, "text": clip(&text, options.chapter_page_chars)}))
         }
         "search_manuscript" => {
             let query = required(args, "query")?;
@@ -382,7 +416,7 @@ fn parameters(name: &str) -> Value {
     let string = json!({"type":"string"});
     let strings = json!({"type":"array","items":{"type":"string"}});
     let nullable = json!({"type":["string","null"]});
-    let node = json!({"title":string,"level":{"type":"string","enum":["volume","part","chapter","section","scene"]},"parentId":nullable,"synopsis":string,"status":{"type":"string","enum":["idea","outline","draft","revised","finalized"]},"order":{"type":"integer"}});
+    let node = json!({"title":string,"level":{"type":"string","enum":["volume","part","chapter","section","scene"]},"parentId":nullable,"synopsis":string,"goal":string,"conflict":string,"outcome":string,"order":{"type":"integer"}});
     let (properties, required) = match name {
         "audit_lore" => (json!({"text":string}), vec!["text"]),
         "propose_character" => (
@@ -407,6 +441,8 @@ fn parameters(name: &str) -> Value {
             vec!["subject", "aspect", "value"],
         ),
         "search_manuscript" => (json!({"query":string}), vec!["query"]),
+        "use_skill" => (json!({"name":string}), vec!["name"]),
+        "read_skill_file" => (json!({"name":string,"path":string}), vec!["name", "path"]),
         "search_lore" => (json!({"query":string}), vec!["query"]),
         "get_state" => (
             json!({"subject":string,"asOfNodeId":string}),
@@ -417,17 +453,11 @@ fn parameters(name: &str) -> Value {
             json!({"nodeId":string,"start":{"type":"integer","minimum":0}}),
             vec!["nodeId"],
         ),
-        "create_outline_node" => (node, vec!["title"]),
-        "update_outline_node" => {
-            let mut p = node;
-            p["nodeId"] = string;
-            (p, vec!["nodeId"])
-        }
-        "delete_outline_node" => (json!({"nodeId":string}), vec!["nodeId"]),
-        "batch_create_chapters" => (
-            json!({"parentId":nullable,"chapters":{"type":"array","minItems":1,"maxItems":50,"items":{"type":"object","properties":{"title":string,"synopsis":string},"required":["title"]}}}),
-            vec!["chapters"],
+        "propose_outline_change" => (
+            json!({"op":{"type":"string","enum":["create","update","batch"]},"nodeId":string,"node":{"type":"object","properties":node,"additionalProperties":false},"parentId":nullable,"chapters":{"type":"array","minItems":1,"maxItems":50,"items":{"type":"object","properties":{"title":string,"synopsis":string,"goal":string},"required":["title"]}},"summary":string}),
+            vec!["op"],
         ),
+        "delete_outline_node" => (json!({"nodeId":string}), vec!["nodeId"]),
         _ => unreachable!(),
     };
     json!({"type":"object","properties":properties,"required":required,"additionalProperties":false})
@@ -445,7 +475,7 @@ fn execute(
     lib: &Library,
     project: &str,
     name: &str,
-    mut args: Value,
+    args: Value,
     options: &ToolOptions,
 ) -> Result<Value, NarrativeError> {
     if !args.is_object() {
@@ -536,67 +566,72 @@ fn execute(
                 .map_err(invalid)?;
             Ok(json!({"pending": true, "proposalId": row["id"], "payload": payload}))
         }
-        "create_outline_node" | "update_outline_node" => {
-            if name == "update_outline_node" {
-                let id = required(&args, "nodeId")?.to_string();
-                lib.require_node(project, &id).map_err(invalid)?;
-                args["id"] = json!(id);
-            } else {
-                required(&args, "title")?;
-            }
-            args["projectId"] = json!(project);
-            if name == "create_outline_node" {
-                args.as_object_mut().expect("object").remove("id");
-            }
-            if name == "create_outline_node" && args.get("level").is_none() {
-                args["level"] = json!("chapter");
-            }
-            let data: OutlineNodeInput = serde_json::from_value(args).map_err(invalid)?;
-            if let Some(status) = &data.status {
-                if !["idea", "outline", "draft", "revised", "finalized"].contains(&status.as_str())
-                {
-                    return Err(invalid("章节状态无效"));
+        "propose_outline_change" => {
+            let op = required(&args, "op")?.to_string();
+            let mut payload =
+                json!({"op": op, "summary": args.get("summary").cloned().unwrap_or(json!(""))});
+            let level_ok = |v: &Value| {
+                v.get("level")
+                    .and_then(Value::as_str)
+                    .is_none_or(|l| ["volume", "part", "chapter", "section", "scene"].contains(&l))
+            };
+            match op.as_str() {
+                "create" | "update" => {
+                    let node = args
+                        .get("node")
+                        .filter(|n| n.is_object())
+                        .cloned()
+                        .ok_or_else(|| invalid("缺少章节内容"))?;
+                    if !level_ok(&node) {
+                        return Err(invalid("章节层级无效"));
+                    }
+                    if op == "create" && required(&node, "title").is_err() {
+                        return Err(invalid("新章节需要标题"));
+                    }
+                    if op == "update" {
+                        let id = required(&args, "nodeId")?;
+                        let current = lib.require_node(project, id).map_err(invalid)?;
+                        payload["nodeId"] = json!(id);
+                        payload["currentTitle"] = json!(current.title);
+                    }
+                    if let Some(parent) = node.get("parentId").and_then(Value::as_str) {
+                        lib.require_node(project, parent).map_err(invalid)?;
+                    }
+                    payload["node"] = node;
                 }
-            }
-            if let Some(level) = &data.level {
-                if !["volume", "part", "chapter", "section", "scene"].contains(&level.as_str()) {
-                    return Err(invalid("章节层级无效"));
+                "batch" => {
+                    let chapters = args["chapters"]
+                        .as_array()
+                        .filter(|c| !c.is_empty() && c.len() <= 50)
+                        .ok_or_else(|| invalid("每次可提议 1 至 50 章"))?;
+                    for chapter in chapters {
+                        required(chapter, "title")?;
+                    }
+                    if let Some(parent) = args.get("parentId").and_then(Value::as_str) {
+                        lib.require_node(project, parent).map_err(invalid)?;
+                    }
+                    payload["chapters"] = json!(chapters);
+                    payload["parentId"] = args.get("parentId").cloned().unwrap_or(Value::Null);
                 }
+                _ => return Err(invalid("大纲改动只能是 create、update 或 batch")),
             }
-            serde_json::to_value(
-                if name == "create_outline_node" {
-                    lib.create_outline_node(data)
-                } else {
-                    lib.update_outline_node(data)
-                }
-                .map_err(invalid)?,
-            )
-            .map_err(invalid)
+            let row = lib
+                .create_proposal(
+                    project,
+                    "outline_change",
+                    &payload,
+                    "session",
+                    options.session_id.as_deref(),
+                    options.current_node.as_deref(),
+                )
+                .map_err(invalid)?;
+            Ok(json!({"pending": true, "proposalId": row["id"], "payload": payload}))
         }
         "delete_outline_node" => {
             let node = lib
                 .require_node(project, required(&args, "nodeId")?)
                 .map_err(invalid)?;
             Ok(json!({"pending":true,"payload":{"nodeId":node.id,"title":node.title}}))
-        }
-        "batch_create_chapters" => {
-            let chapters = args["chapters"]
-                .as_array()
-                .ok_or_else(|| invalid("章节列表无效"))?;
-            if chapters.is_empty() || chapters.len() > 50 {
-                return Err(invalid("每次可创建 1 至 50 章"));
-            }
-            let mut inputs = Vec::new();
-            for chapter in chapters {
-                required(chapter, "title")?;
-                let mut data = chapter.clone();
-                data["projectId"] = json!(project);
-                data["parentId"] = args.get("parentId").cloned().unwrap_or(Value::Null);
-                data["level"] = json!("chapter");
-                inputs.push(serde_json::from_value(data).map_err(invalid)?);
-            }
-            serde_json::to_value(lib.create_outline_batch(inputs).map_err(invalid)?)
-                .map_err(invalid)
         }
         _ => Err(invalid("未知工具")),
     }
@@ -629,58 +664,6 @@ pub fn audit_lore(lib: &Library, project: &str, text: &str) -> Result<Value, Nar
     Ok(
         json!({"passed":violations.is_empty(),"violations":violations,"usedFallback":true,"message":"已完成本地关键词核对，未进行模型语义审查"}),
     )
-}
-
-pub async fn audit_setting(
-    lib: &Library,
-    project: &str,
-    text: &str,
-    model: Option<&archilore_models::ModelConfig>,
-) -> Result<Value, NarrativeError> {
-    if text.trim().is_empty() {
-        return Err(invalid("请提供待核对的正文"));
-    }
-    let context = json!({"axioms":lib.list_axioms(project).map_err(invalid)?.into_iter().filter(|a|a["enabled"]==true).collect::<Vec<_>>(),"characters":lib.list_characters(project).map_err(invalid)?,"locations":lib.list_locations(project).map_err(invalid)?,"text":text});
-    let attempted = if let Some(model) = model {
-        model.json("对照已确认规则、人物性格和能力约束、地点核对正文，只指出有证据的冲突。输出 JSON：{passed:boolean,violations:[{type:axiom/character/geography/timeline/foreshadowing,severity:error/warning,message:string,rule:string,suggestion:string,relatedId?:string}]}。", &context.to_string()).await
-    } else {
-        Err("未配置模型，使用本地核对".into())
-    };
-    match attempted.and_then(validate_audit) {
-        Ok(mut result) => {
-            result["usedFallback"] = json!(false);
-            Ok(result)
-        }
-        Err(reason) => {
-            let mut result = audit_lore(lib, project, text)?;
-            result["fallbackReason"] = json!(reason);
-            Ok(result)
-        }
-    }
-}
-
-fn validate_audit(value: Value) -> Result<Value, String> {
-    let rows = value["violations"].as_array().ok_or("审查结果格式无效")?;
-    for row in rows {
-        for key in ["message", "rule", "suggestion"] {
-            if !row[key].is_string() {
-                return Err("审查结果缺少说明".into());
-            }
-        }
-        if ![
-            "axiom",
-            "character",
-            "geography",
-            "timeline",
-            "foreshadowing",
-        ]
-        .contains(&row["type"].as_str().unwrap_or(""))
-            || !["error", "warning"].contains(&row["severity"].as_str().unwrap_or(""))
-        {
-            return Err("审查结果类别无效".into());
-        }
-    }
-    Ok(json!({"passed":rows.is_empty(),"violations":rows}))
 }
 
 /// A character, place or entry this book can see, by name or alias.

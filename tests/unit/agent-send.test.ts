@@ -78,3 +78,18 @@ it('saves the page first and sends the cursor as structured material, not inside
   expect(sent.cursor).toEqual({ nodeId: 'chapter', offset: 4, quoteBefore: '雨落下来' });
   expect(sent.selection).toBeUndefined();
 });
+
+it('marks forks on the author message and switches to the newest end of a branch', async () => {
+  vi.stubGlobal('window', { api: {} });
+  const { branchMap, newestLeaf } = await import('../../src/renderer/stores/agent.store');
+  const at = (id: string, parentId: string | null, role: 'user' | 'assistant', createdAt: string) => ({ id, parentId, role, content: id, sessionId: 's', createdAt, metadata: {}, toolCalls: null, toolCallId: null, tokensCount: 0, isPruned: 0 });
+  const all = [
+    at('u1', null, 'user', '1'), at('a1', 'u1', 'assistant', '2'),
+    at('u2', 'a1', 'user', '3'), at('a2', 'u2', 'assistant', '4'),
+    at('u2b', 'a1', 'user', '5'), at('a2b', 'u2b', 'assistant', '6'),
+  ];
+  const map = branchMap(all as never, [all[0], all[1], all[4], all[5]] as never);
+  expect(map.u2b).toEqual({ index: 1, total: 2, siblings: ['u2', 'u2b'] });
+  expect(map.u1).toBeUndefined();
+  expect(newestLeaf(all as never, 'u2')).toBe('a2');
+});

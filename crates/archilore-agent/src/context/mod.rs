@@ -15,7 +15,7 @@ mod render;
 mod select;
 mod sources;
 
-pub use budget::{blend_ratio as budget_blend, plan_budget, Budget, Tier};
+pub use budget::{blend_ratio as budget_blend, one_shot_input, plan_budget, Budget, Tier};
 pub use packet::{
     build_packet, Cursor, Mode, Packet, PacketError, PacketInput, ProseFallback, MAX_LEVEL,
 };

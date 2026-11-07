@@ -7,6 +7,7 @@ rust-version.workspace = true
 description = "Deferred narrative tools — constructed on first use"
 
 [dependencies]
+archilore-skills = { workspace = true }
 archilore-library = { workspace = true }
 archilore-models = { workspace = true }
 rig = { version = "0.45", features = ["agent"] }

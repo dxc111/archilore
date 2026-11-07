@@ -18,15 +18,18 @@ import type { CharacterProposalPayload } from '@shared/types/index.js';
 
 interface CharacterProposalCardProps {
   proposal: CharacterProposalPayload;
+  /** 提议所在的伴写回复；丢弃只作用于这一条，不按名字全局屏蔽 */
+  messageId: string;
   onAccepted?: (characterId: string) => void;
 }
 
 export const CharacterProposalCard: React.FC<CharacterProposalCardProps> = ({
   proposal,
+  messageId,
   onAccepted,
 }) => {
   const { currentProject, fetchCharacters, openCreateCharacterModal } = useProjectStore();
-  const dismissKey = `character:${proposal.name}`;
+  const dismissKey = `${messageId}:character:${proposal.name}`;
   const dismissed = useAgentStore((state) => state.dismissedProposalKeys.includes(dismissKey));
   const dismissProposal = useAgentStore((state) => state.dismissProposal);
   const [isAccepted, setIsAccepted] = useState(false);

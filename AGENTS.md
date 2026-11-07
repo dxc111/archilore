@@ -156,16 +156,11 @@
 - 只读工具共享本轮查阅额度，用完后返回提示而不是内容，避免工具结果撑破窗口。
 
 ### 5.4 专属叙事工具集 (Narrative Tools)
-叙事工具实现在 `crates/archilore-narrative`，由伴写服务按需构造，共享 `Arc<Library>`：
-- `audit_lore`: 世界观合规性与战力逻辑只读审计；
-- `propose_character`、`propose_location`: 消歧后返回人物/地点提议卡，未采纳不写入档案；
-- `propose_thread`、`propose_entry`、`propose_state_change`: 返回线索、设定条目与状态变化的确认卡，未确认不落盘；
-- `search_manuscript`、`search_lore`、`get_state`: 只读检索此前的正文、设定与截至某章的状态；
-- `get_lore`、`read_chapter`、`get_outline`: 只读查阅完整档案、章节原文与分页大纲，受本轮查阅额度限制；
-- `create_outline_node`、`update_outline_node`、`batch_create_chapters`: 按作者要求管理大纲（第三期改为提议卡）；
-- `delete_outline_node`: 返回删除确认卡，不直接删除。
+叙事工具实现在 `crates/archilore-narrative`，由伴写服务按需构造，共享 `Arc<Library>`。发给模型的工具列表固定，每种模式能用哪些在执行时拦截：
+- 只读：`get_lore`、`search_lore`、`read_chapter`、`search_manuscript`、`get_state`、`get_outline`、`use_skill`、`read_skill_file`，共享本轮查阅额度；`audit_lore` 只做规则式核对；
+- 提议（未采纳不落盘）：`propose_character`、`propose_location`、`propose_entry`、`propose_thread`、`propose_state_change`、`propose_outline_change`、`delete_outline_node`。
 
-节奏分析与润色由独立命令调用 Rust 服务，不作为当前伴写工具注册。工具及回合行为见 [AGENT_SYSTEM.md](docs/specs/AGENT_SYSTEM.md)。
+章末核对、节奏分析、润色与起名由独立命令调用 Rust 服务。回合与工具行为见 [AI_DESIGN.md](docs/specs/AI_DESIGN.md) 第 8、10、12 节。
 
 ### 5.5 记忆整理（`crates/archilore-agent/src/distill.rs`）
 详见 [AI_DESIGN.md](docs/specs/AI_DESIGN.md) 第 9 节：
@@ -175,13 +170,14 @@
 4. **保底通道**：没有模型时写入标明“开头/结尾”的规则式摘要，不产出提议；会话备忘只写会话本身，不进入前情。
 5. **正文索引**：段落表 + FTS5（三字以上）与提及表（两字人名），保存正文时增量更新，打开作品时自愈。
 
-### 5.6 重构方向（已确认的目标设计）
-伴写正按 [AI_DESIGN.md](docs/specs/AI_DESIGN.md) 分三期重构。5.2–5.5 描述的是现行实现，对应分期落地后以 AI_DESIGN.md 为准。新增或修改伴写代码时遵守以下方向，不要再加深旧做法：
-1. **分层装配**：上下文按“系统契约 → 书本契约 → 目录 → 稳定记忆 → 对话 → 设定卡 → 回溯片段 → 稿纸窗口 → 本轮任务”排列，可缓存前缀在前、本轮任务在最后；不再把整库设定原样 JSON 塞进请求。
-2. **相关性取材**：设定按场景卡、名字/别名命中、作者指定与“总是/自动/从不”选取，状态取“截至本章”；长尾材料由只读工具按需获取。
+### 5.6 写作技法包（`crates/archilore-skills`）
+兼容 Agent Skills 的 `SKILL.md`，只导入指令与 Markdown/文本参考，不运行脚本、不接入 MCP 或第三方可执行扩展。按书（系列里的书随系列）启用“总是带上 / 需要时取用”；优先级低于本书规则与文风，不能新增工具、绕过提议卡或改人称。
+
+### 5.7 修改伴写代码时遵守
+1. **分层装配**：可缓存前缀在前、本轮任务在最后；不把整库设定原样 JSON 塞进请求，一次性辅助也走上下文包。
+2. **相关性取材**：按场景卡、名字/别名命中、作者附加与“总是/提到时/从不”选取，状态取“截至本章”；长尾材料由只读工具按需获取。
 3. **窗口不够时整级降级**：作者的请求、选段和续写草稿不被悄悄截断；放不下时分段处理或明确拒绝并给出办法；每次压缩写进来源说明。
-4. **提议优先**：状态变化、线索、设定条目与大纲改动一律先出提议卡；会话备忘不写入章节前情。
-5. **写作技法包**只支持指令与参考资料，不运行脚本；不接入 MCP 或第三方可执行扩展。
+4. **提议优先**：设定、状态、线索与大纲改动一律先出提议卡；会话备忘不写入章节前情；没有模型时不编造故事内容。
 
 ---
 
@@ -200,7 +196,7 @@
 - **Node.js**：`>= 20.0.0`；
 - **前端核心**：React 19, TipTap (ProseMirror), Tailwind CSS, Zustand, Lucide React；
 - **桌面入口**：Tauri 2。`pnpm dev` 启动桌面；`pnpm build` 只构建前端；安装包是 `pnpm build:tauri`。
-- **桌面服务**：`src-tauri/` + `crates/archilore-{library,blocks,secrets,models,narrative,agent}`。禁止恢复 Electron、Node sidecar、WebView + sql.js。编译需要 rustc 1.97 或更新。
+- **桌面服务**：`src-tauri/` + `crates/archilore-{library,blocks,secrets,models,narrative,agent,skills}`。禁止恢复 Electron、Node sidecar、WebView + sql.js。编译需要 rustc 1.97 或更新。
 - **手机**：iOS / Android 另开里程碑，不放进日常 `pnpm dev`。
 - **伴写内核**：Rig 0.45。每个命名厂商用自己的客户端（OpenAI、DeepSeek、Groq、Ollama、智谱、OpenRouter、Anthropic、Gemini）。只有「自定义端点」按 OpenAI 协议。这些客户端共用角色提议工具。
 
@@ -253,10 +249,9 @@ archilore/
 │   ├── DEPLOYMENT.md                      # 项目构建与部署说明
 │   └── specs/                             # 当前实现说明
 │       ├── AI_DESIGN.md                  # 伴写目标设计：上下文、记忆、工具与分期
-│       ├── AGENT_SYSTEM.md               # Rig 回合、工具与会话治理
 │       └── SECURITY.md                   # 密钥、请求数据与权限边界
 ├── src-tauri/                             # Tauri 壳：窗口与具名命令，启动时不打开库
-├── crates/                                # library, blocks, secrets, models, narrative, agent
+├── crates/                                # library, blocks, secrets, models, narrative, agent, skills
 ├── src/
 │   ├── renderer/                          # React 19 界面，经 Tauri adapter 调命令
 │   │   ├── components/                    # 创作者界面组件

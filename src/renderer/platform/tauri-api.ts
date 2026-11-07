@@ -22,6 +22,7 @@ import type {
   Proposal,
   BackfillProgress,
   MemoryUpdatedEvent,
+  WritingSkillMode,
   OutlineNode,
   Project,
   Series,
@@ -189,6 +190,13 @@ export function createTauriApi(): WindowApi {
         invoke(TAURI_COMMANDS.PROPOSAL_ACCEPT, { id, edited }),
       reject: (id: string) => invoke(TAURI_COMMANDS.PROPOSAL_REJECT, { id }),
     },
+    skills: {
+      list: (projectId?: string) => invoke(TAURI_COMMANDS.SKILL_LIST, { projectId }),
+      import: (path: string) => invoke(TAURI_COMMANDS.SKILL_IMPORT, { path }),
+      remove: (name: string) => invoke(TAURI_COMMANDS.SKILL_REMOVE, { name }),
+      setMode: (projectId: string, name: string, mode: WritingSkillMode | 'off') =>
+        invoke(TAURI_COMMANDS.SKILL_SET_MODE, { projectId, name, mode }),
+    },
     memory: {
       backfillEstimate: (projectId: string) => invoke(TAURI_COMMANDS.MEMORY_BACKFILL_ESTIMATE, { projectId }),
       backfillStart: (projectId: string) => invoke(TAURI_COMMANDS.MEMORY_BACKFILL_START, { projectId }),
@@ -212,7 +220,7 @@ export function createTauriApi(): WindowApi {
       rewrite: (data) => invoke(TAURI_COMMANDS.DEAI_REWRITE, { data }),
     },
     agent: {
-      audit: (data: { projectId: string; text: string; provider?: string; modelId?: string }) =>
+      audit: (data: { projectId: string; text: string; nodeId?: string; provider?: string; modelId?: string }) =>
         invoke(TAURI_COMMANDS.AGENT_AUDIT, data),
       wizard: (payload: unknown) => invoke(TAURI_COMMANDS.AGENT_WIZARD, { payload }),
       generateBranding: (data: unknown) => invoke(TAURI_COMMANDS.AGENT_BRANDING, { data }),

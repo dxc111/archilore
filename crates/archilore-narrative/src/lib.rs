@@ -8,7 +8,7 @@ mod tools;
 pub use deai::{lint_de_ai, rewrite_de_ai};
 pub use pacing::evaluate_chapter;
 pub use proposals::{character_proposal, location_proposal};
-pub use tools::{audit_lore, audit_setting, cowrite_tools, ToolOptions, COWRITE_TOOLS};
+pub use tools::{audit_lore, cowrite_tools, ToolOptions, COWRITE_TOOLS};
 
 use thiserror::Error;
 

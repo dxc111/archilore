@@ -19,6 +19,10 @@ export interface Location {
   projectId?: string;
   /** 仅本书，或系列里的书都能用 */
   scope: LoreScope;
+  /** 伴写是否带上：总是 / 提到时 / 从不 */
+  contextMode?: 'always' | 'auto' | 'never';
+  aliases?: string[];
+  parentId?: string | null;
   /** 场景/地点名称 */
   name: string;
   /** 场景类型 */

@@ -276,6 +276,9 @@ pub async fn run_turn(
     let mut caps = model_caps(&provider, &request.model_id, profile.context_window);
     let tier = Tier::from_setting(&library.get_setting("ai.budgetTier").unwrap_or(Value::Null));
     let use_tools = profile.supports_tools != Some(false);
+    let desk_skills: Vec<String> = crate::style::load_desk(&library, &request.project_id)
+        .map(|d| d.skills.into_iter().map(|(name, _)| name).collect())
+        .unwrap_or_default();
     let model_config = archilore_models::ModelConfig {
         provider: provider.clone(),
         model: request.model_id.clone(),
@@ -314,6 +317,10 @@ pub async fn run_turn(
                 chapter_page_chars: (budget.input / 8).clamp(1_000, 4_000),
                 current_node: active_node.map(str::to_string),
                 session_id: Some(request.session_id.clone()),
+                allowed: mode
+                    .tool_policy()
+                    .map(|names| names.iter().map(|n| n.to_string()).collect()),
+                skills: desk_skills.clone(),
             },
         )
     } else {
@@ -322,7 +329,16 @@ pub async fn run_turn(
     let draft_tail = original
         .as_ref()
         .map(|_| fit_latest(base, (budget.input / 8).clamp(200, 1500)));
-    let packet_for = |budget: &Budget, level: u8| {
+    // Packs the model read earlier in this session stay in the prefix.
+    let mut session_skills: Vec<String> = history
+        .iter()
+        .filter_map(|m| m.metadata["turn"]["skillsUsed"].as_array())
+        .flatten()
+        .filter_map(|v| v.as_str().map(str::to_string))
+        .collect();
+    session_skills.sort();
+    session_skills.dedup();
+    let packet_for = |budget: &Budget, level: u8, selection: Option<&str>, words: &str| {
         build_packet(
             &library,
             &PacketInput {
@@ -330,20 +346,31 @@ pub async fn run_turn(
                 node_id: active_node,
                 mode,
                 history: &history,
-                request: &author_words,
+                request: words,
                 selection,
                 cursor: request.cursor.as_ref(),
                 fallback: request.fallback.as_ref(),
                 attached: &request.attached_lore_ids,
                 draft_tail: draft_tail.as_deref(),
                 tools: use_tools,
+                session_skills: &session_skills,
             },
             budget,
             level,
         )
         .map_err(|e| e.to_string())
     };
-    let mut packet = packet_for(&budget, 0)?;
+    // A selection too long for one request is rewritten in segments (§6.5).
+    let segmented: Option<Vec<String>> = match selection {
+        Some(sel) if mode == Mode::Rewrite && estimate_tokens(sel) * 10 > budget.input * 4 => {
+            Some(crate::chunked::segments(sel, budget.input / 4))
+        }
+        _ => None,
+    };
+    let mut packet = match &segmented {
+        Some(parts) => packet_for(&budget, 0, Some(&parts[0]), &author_words)?,
+        None => packet_for(&budget, 0, selection, &author_words)?,
+    };
     let mut omissions = packet.omissions.clone();
     let user_message = if original.is_none() {
         Some(
@@ -377,6 +404,7 @@ pub async fn run_turn(
         "outlineDeletions",
         "entryProposals",
         "stateProposals",
+        "outlineChanges",
     ] {
         if !metadata[key].is_array() {
             metadata[key] = json!([]);
@@ -391,8 +419,69 @@ pub async fn run_turn(
     let mut error = None;
     let mut retried = false;
     let mut first_input: Option<u64> = None;
+    let mut skills_used: Vec<String> = Vec::new();
     let mut last_output = 0u64;
-    loop {
+    if let Some(parts) = &segmented {
+        let config = archilore_models::ModelConfig {
+            provider: provider.clone(),
+            model: request.model_id.clone(),
+            key: request.api_key.clone(),
+            base: request.base_url.clone(),
+        };
+        let total = parts.len();
+        let mut previous = String::new();
+        for (i, part) in parts.iter().enumerate() {
+            if *cancel.borrow() {
+                status = "paused";
+                break;
+            }
+            let words = if previous.is_empty() {
+                format!("{author_words}\n（选段较长，分成 {total} 段改写，这是第 1 段，只返回这一段的改写。）")
+            } else {
+                format!(
+                    "{author_words}\n（这是第 {}/{total} 段。上一段改写后的结尾是：「{}」。保持衔接，只返回这一段的改写。）",
+                    i + 1,
+                    fit_latest(&previous, 200)
+                )
+            };
+            let segment_packet = match packet_for(&budget, 0, Some(part), &words) {
+                Ok(p) => p,
+                Err(reason) => {
+                    status = "error";
+                    error = Some(reason);
+                    break;
+                }
+            };
+            let reply = tokio::select! {
+                biased;
+                _ = cancel.changed() => { status = "paused"; break; }
+                r = config.complete(&segment_packet.system, &segment_packet.final_user) => r,
+            };
+            match reply {
+                Ok(out) => {
+                    ttft.get_or_insert(started.elapsed().as_millis() as u64);
+                    let delta = if text.is_empty() {
+                        out.clone()
+                    } else {
+                        format!("\n\n{out}")
+                    };
+                    text.push_str(&delta);
+                    active.saved = false;
+                    emit(
+                        json!({"type":"text","turnId":turn_id,"sessionId":request.session_id,"delta":delta}),
+                    );
+                    previous = out;
+                }
+                Err(reason) => {
+                    status = "error";
+                    error = Some(reason);
+                    break;
+                }
+            }
+        }
+        omissions.push(format!("选段较长，分成 {total} 段依次改写"));
+    }
+    while segmented.is_none() {
         let model = match completion_model(
             &provider,
             &request.api_key,
@@ -471,6 +560,13 @@ pub async fn run_turn(
                 }
                 Ok(MultiTurnStreamItem::ToolCall { tool_call }) => {
                     let name = tool_call.function.name.to_string();
+                    if name == "use_skill" {
+                        if let Some(skill) = tool_call.function.arguments["name"].as_str() {
+                            if !skills_used.iter().any(|s: &String| s == skill) {
+                                skills_used.push(skill.to_string());
+                            }
+                        }
+                    }
                     tool_starts.insert(tool_call.id.to_string(), Instant::now());
                     emit(
                         json!({"type":"tool","turnId":turn_id,"sessionId":request.session_id,"label":name,"phase":"start"}),
@@ -533,6 +629,11 @@ pub async fn run_turn(
                                 "propose_state_change" => Some((
                                     "state",
                                     "stateProposals",
+                                    json!({"proposalId": result["proposalId"], "payload": result["payload"]}),
+                                )),
+                                "propose_outline_change" => Some((
+                                    "outline_change",
+                                    "outlineChanges",
                                     json!({"proposalId": result["proposalId"], "payload": result["payload"]}),
                                 )),
                                 "propose_thread" => Some((
@@ -615,7 +716,12 @@ pub async fn run_turn(
             };
             next = next.with_input(next.input.min(scaled).min(budget.input * 9 / 10));
             budget = next;
-            match packet_for(&budget, (packet.level + 1).min(MAX_LEVEL)) {
+            match packet_for(
+                &budget,
+                (packet.level + 1).min(MAX_LEVEL),
+                selection,
+                &author_words,
+            ) {
                 Ok(reduced) => {
                     packet = reduced;
                     for note in &packet.omissions {
@@ -660,7 +766,7 @@ pub async fn run_turn(
     let mut provenance = packet.provenance.clone();
     provenance["actualInput"] = json!(first_input);
     let full = join_continuation(base, &text);
-    let record = json!({"turnId":turn_id,"provider":provider,"modelId":request.model_id,"mode":mode.as_str(),"ttftMs":ttft,"totalMs":started.elapsed().as_millis() as u64,"usage":{"input":usage[0],"output":usage[1],"cacheRead":usage[2],"cacheWrite":usage[3]},"tools":traces,"omissions":omissions,"packet":provenance,"contextLevel":packet.level,"retriedAfterContextExceeded":retried,"status":status,"error":error,"proposals":metadata["proposals"],"locationProposals":metadata["locationProposals"],"foreshadowingProposals":metadata["foreshadowingProposals"],"outlineDeletions":metadata["outlineDeletions"],"entryProposals":metadata["entryProposals"],"stateProposals":metadata["stateProposals"]});
+    let record = json!({"turnId":turn_id,"provider":provider,"modelId":request.model_id,"mode":mode.as_str(),"ttftMs":ttft,"totalMs":started.elapsed().as_millis() as u64,"usage":{"input":usage[0],"output":usage[1],"cacheRead":usage[2],"cacheWrite":usage[3]},"tools":traces,"omissions":omissions,"packet":provenance,"contextLevel":packet.level,"retriedAfterContextExceeded":retried,"status":status,"error":error,"proposals":metadata["proposals"],"locationProposals":metadata["locationProposals"],"foreshadowingProposals":metadata["foreshadowingProposals"],"outlineDeletions":metadata["outlineDeletions"],"entryProposals":metadata["entryProposals"],"stateProposals":metadata["stateProposals"],"outlineChanges":metadata["outlineChanges"],"skillsUsed":skills_used});
     metadata["turn"] = record.clone();
     metadata["isPaused"] = json!(status == "paused");
     metadata["omissions"] = record["omissions"].clone();

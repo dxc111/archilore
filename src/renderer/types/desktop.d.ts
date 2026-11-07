@@ -41,6 +41,9 @@ import type {
   BackfillEstimate,
   BackfillProgress,
   MemoryUpdatedEvent,
+  WritingSkill,
+  WritingSkillMode,
+  SkillImportReport,
   NamingRequestPayload,
   NamingResult,
   WizardOutput,
@@ -193,6 +196,12 @@ export interface WindowApi {
     accept: (id: string, edited?: Record<string, unknown>) => Promise<{ success: boolean; result: unknown }>;
     reject: (id: string) => Promise<{ success: boolean }>;
   };
+  skills: {
+    list: (projectId?: string) => Promise<WritingSkill[]>;
+    import: (path: string) => Promise<SkillImportReport>;
+    remove: (name: string) => Promise<boolean>;
+    setMode: (projectId: string, name: string, mode: WritingSkillMode | 'off') => Promise<{ success: boolean }>;
+  };
   memory: {
     backfillEstimate: (projectId: string) => Promise<BackfillEstimate>;
     backfillStart: (projectId: string) => Promise<{ started: boolean; running?: boolean }>;
@@ -217,6 +226,8 @@ export interface WindowApi {
     audit: (data: {
       projectId: string;
       text: string;
+      /** 当前章节：设定状态按“截至本章”核对 */
+      nodeId?: string;
       provider?: string;
       modelId?: string;
     }) => Promise<AuditResult>;

@@ -60,7 +60,7 @@ function ConfirmRow({
   );
 }
 
-export function ForeshadowConfirm({ proposal }: { proposal: ForeshadowingProposalPayload }) {
+export function ForeshadowConfirm({ proposal, messageId }: { proposal: ForeshadowingProposalPayload; messageId: string }) {
   const projectId = useProjectStore((state) => state.currentProject?.id);
   const verb = proposal.action === 'payoff' ? '回收这条伏笔' : '记下这条伏笔';
   return (
@@ -68,7 +68,7 @@ export function ForeshadowConfirm({ proposal }: { proposal: ForeshadowingProposa
       text={`${verb}：${proposal.description}`}
       confirmLabel={proposal.action === 'payoff' ? '回收' : '记下'}
       doneText={proposal.action === 'payoff' ? '已回收这条伏笔' : '已记下这条伏笔'}
-      dismissKey={`foreshadow:${proposal.nodeId}:${proposal.description}`}
+      dismissKey={`${messageId}:foreshadow:${proposal.nodeId}:${proposal.description}`}
       onConfirm={async () => {
         if (!projectId) throw new Error('没有打开的作品');
         await window.api.chat.acceptForeshadowing({ projectId, proposal });
@@ -77,7 +77,7 @@ export function ForeshadowConfirm({ proposal }: { proposal: ForeshadowingProposa
   );
 }
 
-export function OutlineDeletionConfirm({ proposal }: { proposal: OutlineDeletionPayload }) {
+export function OutlineDeletionConfirm({ proposal, messageId }: { proposal: OutlineDeletionPayload; messageId: string }) {
   const projectId = useProjectStore((state) => state.currentProject?.id);
   const loadOutline = useOutlineStore((state) => state.loadOutline);
   return (
@@ -85,7 +85,7 @@ export function OutlineDeletionConfirm({ proposal }: { proposal: OutlineDeletion
       text={`把「${proposal.title}」移入回收站？`}
       confirmLabel="移入回收站"
       doneText="已移入回收站"
-      dismissKey={`outline-delete:${proposal.nodeId}`}
+      dismissKey={`${messageId}:outline-delete:${proposal.nodeId}`}
       onConfirm={async () => {
         if (!projectId) throw new Error('没有打开的作品');
         const result = await window.api.chat.acceptOutlineDeletion({ projectId, nodeId: proposal.nodeId });

@@ -82,6 +82,7 @@ import { ForeshadowConfirm, OutlineDeletionConfirm } from './PendingConfirmCard'
 import { LoreEntriesTab } from './LoreEntriesTab';
 import { ProposalInbox, SessionProposalCard } from './ProposalInbox';
 import { MemoryBackfillCard } from './MemoryBackfillCard';
+import { BranchSwitcher, TurnProvenance } from './TurnProvenance';
 import type { Axiom, AxiomCategory, CowriteMessageMetadata, LoreScope } from '@shared/types/index.js';
 
 function draftPaused(metadata: CowriteMessageMetadata | undefined): boolean {
@@ -193,6 +194,11 @@ export const AgentPanel: React.FC = () => {
     setIsHistoryOpen,
     abortCowrite,
     resumeCowrite,
+    cowriteMode,
+    setCowriteMode,
+    branches,
+    switchToBranch,
+    forkFrom,
   } = useAgentStore();
   const {
     toggleRightSidebar,
@@ -364,16 +370,20 @@ export const AgentPanel: React.FC = () => {
 
   const handleRegenerate = async (msgIndex: number) => {
     if (isGenerating) return;
-    let prevUserPrompt = '';
+    let prevUser: (typeof messages)[number] | undefined;
     for (let i = msgIndex - 1; i >= 0; i--) {
       if (messages[i]?.role === 'user') {
-        prevUserPrompt = messages[i].content;
+        prevUser = messages[i];
         break;
       }
     }
-    const promptToUse = prevUserPrompt || '请基于前文剧情，换一个角度重新推演接下来的发展';
+    const promptToUse = prevUser?.content || '请基于前文剧情，换一个角度重新推演接下来的发展';
     showToast('另起一条推演。这一章的正文不会变。', 'info');
-    await generateCowrite(currentProject?.id || '', activeNode?.id || '', promptToUse);
+    if (prevUser && !prevUser.id.startsWith('usr_')) {
+      await forkFrom(prevUser.id, promptToUse);
+    } else {
+      await generateCowrite(currentProject?.id || '', activeNode?.id || '', promptToUse);
+    }
   };
 
   const handleCreateOrUpdateAxiom = async () => {
@@ -995,6 +1005,10 @@ export const AgentPanel: React.FC = () => {
                     !turnError(m) && <span className="text-zinc-500">{draftPaused(m.metadata) ? '已暂停，尚未生成正文' : '本轮没有正文'}</span>
                   )}
                 </div>
+                {m.role === 'user' && (
+                  <BranchSwitcher info={branches[m.id]} disabled={isGenerating} onSwitch={(id) => void switchToBranch(id)} />
+                )}
+                {m.role === 'assistant' && !isGenerating && <TurnProvenance packet={m.metadata?.turn?.packet} />}
                 {turnError(m) && (
                   <div className="w-full mt-1 space-y-2 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-300" role="status">
                     <p>{m.content ? '这次生成未完成，已有草稿已保留。' : '这次未能生成草稿。'}可以检查模型后重试。</p>
@@ -1023,6 +1037,7 @@ export const AgentPanel: React.FC = () => {
                   <div className="w-full min-w-0 space-y-3 mt-3">
                     {m.metadata.proposals.map((prop, pIdx) => (
                       <CharacterProposalCard
+                        messageId={m.id}
                         key={`char_prop_${m.id}_${pIdx}_${prop.name}`}
                         proposal={prop}
                       />
@@ -1035,6 +1050,7 @@ export const AgentPanel: React.FC = () => {
                   <div className="w-full min-w-0 space-y-3 mt-3">
                     {m.metadata.locationProposals.map((prop, pIdx) => (
                       <LocationProposalCard
+                        messageId={m.id}
                         key={`loc_prop_${m.id}_${pIdx}_${prop.name}`}
                         proposal={prop}
                       />
@@ -1043,9 +1059,9 @@ export const AgentPanel: React.FC = () => {
                 )}
                 {m.role === 'assistant' && Array.isArray((m.metadata as { foreshadowingProposals?: unknown[] } | undefined)?.foreshadowingProposals) &&
                   ((m.metadata as { foreshadowingProposals: Array<{ nodeId: string; action: 'plant' | 'payoff'; description: string; linkedForeshadowId?: string }> }).foreshadowingProposals).map((prop) => (
-                    <ForeshadowConfirm key={`fs_${m.id}_${prop.nodeId}_${prop.description}`} proposal={prop} />
+                    <ForeshadowConfirm key={`fs_${m.id}_${prop.nodeId}_${prop.description}`} proposal={prop} messageId={m.id} />
                   ))}
-                {m.role === 'assistant' && (['entryProposals', 'stateProposals'] as const).flatMap((key) => {
+                {m.role === 'assistant' && (['entryProposals', 'stateProposals', 'outlineChanges'] as const).flatMap((key) => {
                   const list = (m.metadata as Record<string, unknown> | undefined)?.[key];
                   if (!Array.isArray(list)) return [];
                   return (list as Array<{ proposalId?: string; payload?: Record<string, unknown> }>)
@@ -1054,14 +1070,14 @@ export const AgentPanel: React.FC = () => {
                       <SessionProposalCard
                         key={`${key}_${item.proposalId}`}
                         proposalId={item.proposalId as string}
-                        kind={key === 'entryProposals' ? 'entry' : 'state'}
+                        kind={key === 'entryProposals' ? 'entry' : key === 'stateProposals' ? 'state' : 'outline_change'}
                         payload={item.payload as Record<string, unknown>}
                       />
                     ));
                 })}
                 {m.role === 'assistant' && Array.isArray((m.metadata as { outlineDeletions?: unknown[] } | undefined)?.outlineDeletions) &&
                   ((m.metadata as { outlineDeletions: Array<{ nodeId: string; title: string }> }).outlineDeletions).map((prop) => (
-                    <OutlineDeletionConfirm key={`del_${m.id}_${prop.nodeId}`} proposal={prop} />
+                    <OutlineDeletionConfirm key={`del_${m.id}_${prop.nodeId}`} proposal={prop} messageId={m.id} />
                   ))}
 
                 {m.role === 'assistant' && <OutlineDraftList text={m.content} />}
@@ -1132,6 +1148,22 @@ export const AgentPanel: React.FC = () => {
                 className="block w-full min-w-0 resize-none bg-transparent px-1 py-1 text-xs leading-relaxed outline-none focus-visible:outline-none placeholder:text-zinc-400"
               />
               <div className="mt-1 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                <select
+                  aria-label="这一轮做什么"
+                  value={cowriteMode}
+                  onChange={(e) => setCowriteMode(e.target.value as typeof cowriteMode)}
+                  disabled={isGenerating}
+                  className="h-7 rounded-md bg-[var(--fill-tertiary)] px-1.5 text-[11px] text-zinc-600 dark:text-zinc-300"
+                  title="这一轮做什么：决定带上哪些材料、能用哪些工具"
+                >
+                  <option value="chat">对话</option>
+                  <option value="draft">续写</option>
+                  <option value="plan">规划</option>
+                  <option value="brainstorm">构思</option>
+                  <option value="ask">查设定</option>
+                  <option value="check">核对</option>
+                </select>
                 <AgentActionMenu
                   label="写作灵感"
                   items={(activeNode ? PROSE_INSPIRATION_CHIPS : OUTLINE_INSPIRATION_CHIPS).map((chip) => ({
@@ -1146,6 +1178,7 @@ export const AgentPanel: React.FC = () => {
                 >
                   <Sparkles className="h-3.5 w-3.5 shrink-0" />写作灵感<ChevronDown className="h-3 w-3 shrink-0" />
                 </AgentActionMenu>
+                </div>
                 {isGenerating ? (
                   <button
                     type="button"
@@ -1500,6 +1533,17 @@ export const AgentPanel: React.FC = () => {
                               </button>
                             )}
                           </div>
+                          <select
+                            aria-label={`${ax.title}：AI 带入`}
+                            value={ax.contextMode ?? 'always'}
+                            onChange={(e) => void updateAxiom(ax.id, { contextMode: e.target.value as 'always' | 'auto' | 'never' })}
+                            className="h-6 rounded bg-transparent text-[10px] text-zinc-500"
+                            title="伴写什么时候带上这条规则"
+                          >
+                            <option value="always">每轮带上</option>
+                            <option value="auto">提到时带上</option>
+                            <option value="never">从不带上</option>
+                          </select>
                           <div className="flex items-center gap-2 shrink-0">
                             <button
                               onClick={() =>

@@ -59,7 +59,6 @@ crates/archilore-agent/        工具回合、上下文和记忆
 | [MIGRATION.md](docs/MIGRATION.md) | 桌面迁移契约对照 |
 | [MIGRATION-ACCEPTANCE.md](docs/MIGRATION-ACCEPTANCE.md) | 2026-10-29 验收证据和限制 |
 | [AI_DESIGN.md](docs/specs/AI_DESIGN.md) | 伴写目标设计：上下文构成、记忆、工具与分期 |
-| [AGENT_SYSTEM.md](docs/specs/AGENT_SYSTEM.md) | Rig 回合、工具与暂停续写 |
 | [SECURITY.md](docs/specs/SECURITY.md) | 密钥、请求数据和本地权限边界 |
 
 ## 许可证

@@ -10,6 +10,8 @@ import type { LoreScope } from './project.js';
  */
 export interface Character {
   id: string;
+  /** 伴写是否带上：总是 / 提到时 / 从不 */
+  contextMode?: 'always' | 'auto' | 'never';
   /** 创建它的书 */
   projectId?: string;
   /** 仅本书，或系列里的书都能用 */

@@ -35,6 +35,7 @@ import {
   Link2,
   Info,
   CornerDownRight,
+  BookOpen,
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import {
@@ -45,6 +46,7 @@ import {
 import { showToast } from '../../stores/toast.store';
 import { useDialog } from '../common/useDialog';
 import { AppearancePicker } from '../common/AppearancePicker';
+import { WritingSkillsTab } from './WritingSkillsTab';
 import {
   getModelsForProvider,
   getDefaultModelForProvider,
@@ -121,7 +123,7 @@ const PROVIDER_METAS: Record<string, ProviderConfigMeta> = {
   },
 };
 
-type SettingsTab = 'models' | 'typography';
+type SettingsTab = 'models' | 'typography' | 'skills';
 
 const fieldClassName =
   'field-control h-9 w-full rounded-lg border border-zinc-200 bg-zinc-50 text-[13px] leading-[34px] text-zinc-800 outline-none placeholder:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100';
@@ -367,10 +369,12 @@ export const SettingsModal: React.FC = () => {
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <h2 id="settings-dialog-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                    {activeTab === 'models' ? '模型与密钥' : '外观与排版'}
+                    {activeTab === 'models' ? '模型与密钥' : activeTab === 'skills' ? '写作技法' : '外观与排版'}
                   </h2>
                   <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                    {activeTab === 'models'
+                    {activeTab === 'skills'
+                      ? '给伴写看的写法参考，按书启用。'
+                      : activeTab === 'models'
                       ? '稿件文件在本机。使用云端模型时，这次发送的正文和设定会离开电脑；只有本地模型不离开这台电脑。密钥保存在系统钥匙串里。'
                       : '选择喜欢的配色，再调整正文的阅读习惯。'}
                   </p>
@@ -410,6 +414,18 @@ export const SettingsModal: React.FC = () => {
                   <Type className="w-3.5 h-3.5" />
                   <span>外观与排版</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('skills')}
+                  className={`px-3 py-1 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
+                    activeTab === 'skills'
+                      ? 'bg-white dark:bg-zinc-700 text-accent dark:text-accent-ink shadow-xs'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                  }`}
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>写作技法</span>
+                </button>
               </div>
             </div>
 
@@ -421,6 +437,7 @@ export const SettingsModal: React.FC = () => {
                 <div className="flex-1 min-h-0 flex divide-x divide-zinc-100 dark:divide-zinc-800">
                   {/* 左侧服务商导航 */}
                   <div className="w-64 shrink-0 p-3.5 bg-zinc-50/70 dark:bg-zinc-900/50 overflow-y-auto space-y-4 text-xs">
+                    <BudgetTierPicker />
                     <div>
                       <div className="px-2 pb-1.5 text-[11px] font-medium text-zinc-400">
                         主流官方直连
@@ -714,6 +731,8 @@ export const SettingsModal: React.FC = () => {
             {/* ================================================================
                 TAB 2: 文本与排版偏好设置
             ================================================================ */}
+            {activeTab === 'skills' && <WritingSkillsTab />}
+
             {activeTab === 'typography' && (
               <>
                 <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-[var(--surface)] text-xs">
@@ -879,3 +898,38 @@ export const SettingsModal: React.FC = () => {
     </AnimatePresence>
   );
 };
+
+/** 每轮带给模型的材料上限：节省 16K / 标准 48K / 充分（按模型窗口）。 */
+const BudgetTierPicker: React.FC = () => {
+  const [tier, setTier] = useState<'lean' | 'standard' | 'full'>('standard');
+  useEffect(() => {
+    void window.api.appSettings.get<string>('ai.budgetTier').then((value) => {
+      if (value === 'lean' || value === 'full' || value === 'standard') setTier(value);
+    });
+  }, []);
+  const choose = (value: 'lean' | 'standard' | 'full') => {
+    setTier(value);
+    void window.api.appSettings.set('ai.budgetTier', value);
+  };
+  return (
+    <div>
+      <div className="px-2 pb-1.5 text-[11px] font-medium text-zinc-400">每轮带给模型的材料</div>
+      <div className="grid grid-cols-3 gap-1 px-1">
+        {([['lean', '节省'], ['standard', '标准'], ['full', '充分']] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => choose(value)}
+            className={`h-7 rounded-lg text-[11px] ${tier === value ? 'bg-white dark:bg-zinc-800 text-accent shadow-xs' : 'text-zinc-500 hover:bg-white/60 dark:hover:bg-zinc-800/60'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="px-2 pt-1 text-[10px] text-zinc-400 leading-relaxed">
+        {tier === 'lean' ? '最多约 16K token，费用最低。' : tier === 'full' ? '按模型窗口尽量多带，费用更高。' : '最多约 48K token。'}
+      </p>
+    </div>
+  );
+};
+

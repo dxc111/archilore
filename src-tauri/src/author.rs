@@ -736,13 +736,12 @@ pub async fn agent_audit(
     app: AppHandle,
     project_id: String,
     text: String,
+    node_id: Option<String>,
     provider: Option<String>,
     model_id: Option<String>,
 ) -> Result<Value, String> {
     let config = creds(&app, provider, model_id);
-    archilore_narrative::audit_setting(lib(&app)?, &project_id, &text, config.as_ref().ok())
-        .await
-        .map_err(map_err)
+    archilore_agent::check_chapter(lib(&app)?, &project_id, node_id.as_deref(), &text, config).await
 }
 
 #[tauri::command(rename_all = "camelCase")]

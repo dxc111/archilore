@@ -120,6 +120,10 @@ export const TAURI_COMMANDS = {
   MEMORY_BACKFILL_ESTIMATE: 'memory_backfill_estimate',
   MEMORY_BACKFILL_START: 'memory_backfill_start',
   MEMORY_BACKFILL_CANCEL: 'memory_backfill_cancel',
+  SKILL_LIST: 'skill_list',
+  SKILL_IMPORT: 'skill_import',
+  SKILL_REMOVE: 'skill_remove',
+  SKILL_SET_MODE: 'skill_set_mode',
 } as const;
 export const DESKTOP_EVENTS = {
   CHAT_STREAM: 'chat:stream',

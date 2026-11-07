@@ -47,6 +47,7 @@ export const CharacterModal: React.FC = () => {
   const [aliasInput, setAliasInput] = useState('');
   const [role, setRole] = useState<CharacterRole>('supporting');
   const [scope, setScope] = useState<LoreScope>('project');
+  const [contextMode, setContextMode] = useState<'always' | 'auto' | 'never'>('auto');
   const [summary, setSummary] = useState('');
   const [appearance, setAppearance] = useState('');
   const [visualAnchorPrompt, setVisualAnchorPrompt] = useState('');
@@ -76,6 +77,7 @@ export const CharacterModal: React.FC = () => {
       setAliases(editingCharacter.aliases || []);
       setRole(editingCharacter.role || 'supporting');
       setScope(editingCharacter.scope || 'project');
+      setContextMode(editingCharacter.contextMode ?? 'auto');
       setSummary(editingCharacter.summary || '');
       setAppearance(editingCharacter.appearance || '');
       setVisualAnchorPrompt(editingCharacter.visualAnchorPrompt || '');
@@ -208,6 +210,7 @@ export const CharacterModal: React.FC = () => {
         role,
         // 单本书没有共享范围可选
         scope: currentProject?.seriesId ? scope : 'project',
+        contextMode,
         summary: summary.trim(),
         appearance: appearance.trim(),
         visualAnchorPrompt: visualAnchorPrompt.trim(),
@@ -386,6 +389,14 @@ export const CharacterModal: React.FC = () => {
                     <label htmlFor="character-role" className="block text-xs font-medium mb-1.5">人物定位</label>
                     <select id="character-role" value={role} onChange={(e) => setRole(e.target.value as CharacterRole)} className="studio-input w-full">
                       {ROLE_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="character-context" className="block text-xs font-medium mb-1.5">AI 带入</label>
+                    <select id="character-context" value={contextMode} onChange={(e) => setContextMode(e.target.value as 'always' | 'auto' | 'never')} className="studio-input w-full">
+                      <option value="auto">提到时带上</option>
+                      <option value="always">总是带上</option>
+                      <option value="never">从不带上</option>
                     </select>
                   </div>
                   {currentProject?.seriesId && (

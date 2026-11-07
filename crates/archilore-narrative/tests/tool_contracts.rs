@@ -12,31 +12,55 @@ async fn all_narrative_tools_run_their_real_handlers() {
         .unwrap();
     let tools = cowrite_tools(lib.clone(), &project.id, None, ToolOptions::default());
     let call = |name: &str| tools.iter().find(|t| t.name().as_str() == name).unwrap();
-    let node = call("create_outline_node")
-        .run(json!({"title":"开篇"}))
+    let node = lib
+        .create_outline_node(
+            from_value(json!({"projectId":project.id,"title":"开篇","level":"chapter"})).unwrap(),
+        )
+        .unwrap();
+    let node = serde_json::to_value(&node).unwrap();
+    let change = call("propose_outline_change")
+        .run(json!({"op":"update","nodeId":node["id"],"node":{"title":"新题"}}))
         .await
-        .unwrap()
-        .as_json()
-        .unwrap()
-        .clone();
-    assert!(call("update_outline_node")
-        .run(json!({"nodeId":node["id"],"title":"新题","parentId":null}))
+        .unwrap();
+    assert_eq!(change.as_json().unwrap()["pending"], true);
+    assert_eq!(
+        lib.require_node(&project.id, node["id"].as_str().unwrap())
+            .unwrap()
+            .title,
+        "开篇",
+        "nothing changes before the author accepts"
+    );
+    let batch = call("propose_outline_change")
+        .run(json!({"op":"batch","chapters":[{"title":"第二章"},{"title":"第三章"}]}))
         .await
-        .is_ok());
+        .unwrap();
+    assert!(call("propose_outline_change")
+        .run(json!({"op":"batch","chapters":[{"title":"正常"},{"synopsis":"缺标题"}]}))
+        .await
+        .is_err());
+    assert_eq!(lib.load_outline(&project.id).unwrap().roots.len(), 1);
+    lib.accept_proposal(
+        batch.as_json().unwrap()["proposalId"].as_str().unwrap(),
+        None,
+    )
+    .unwrap();
+    lib.accept_proposal(
+        change.as_json().unwrap()["proposalId"].as_str().unwrap(),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        lib.require_node(&project.id, node["id"].as_str().unwrap())
+            .unwrap()
+            .title,
+        "新题"
+    );
     let deleted = call("delete_outline_node")
         .run(json!({"nodeId":node["id"]}))
         .await
         .unwrap();
     assert_eq!(deleted.as_json().unwrap()["pending"], true);
-    assert_eq!(lib.load_outline(&project.id).unwrap().roots.len(), 1);
-    assert!(call("batch_create_chapters")
-        .run(json!({"chapters":[{"title":"第二章"},{"title":"第三章"}]}))
-        .await
-        .is_ok());
-    assert!(call("batch_create_chapters")
-        .run(json!({"chapters":[{"title":"正常"},{"title":4}]}))
-        .await
-        .is_err());
+    assert_eq!(lib.load_outline(&project.id).unwrap().roots.len(), 3);
     assert_eq!(
         call("get_outline")
             .run(json!({}))
@@ -235,4 +259,29 @@ async fn memory_tools_search_states_and_propose_without_writing() {
             .len(),
         2
     );
+}
+
+#[tokio::test]
+async fn a_mode_policy_refuses_tools_it_does_not_allow() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = Arc::new(Library::open(&dir.path().join("db"), dir.path().into()).unwrap());
+    let project = lib
+        .create_project(from_value(json!({"name":"合成稿"})).unwrap())
+        .unwrap();
+    let tools = cowrite_tools(
+        lib.clone(),
+        &project.id,
+        None,
+        ToolOptions {
+            allowed: Some(vec!["get_outline".into()]),
+            ..ToolOptions::default()
+        },
+    );
+    let call = |name: &str| tools.iter().find(|t| t.name().as_str() == name).unwrap();
+    assert!(call("get_outline").run(json!({})).await.is_ok());
+    assert!(call("propose_character")
+        .run(json!({"name":"顾舟","summary":"旅人","visualAnchorPrompt":"traveler"}))
+        .await
+        .is_err());
+    assert!(lib.list_proposals(&project.id, None).unwrap().is_empty());
 }

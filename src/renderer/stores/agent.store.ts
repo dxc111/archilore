@@ -4,7 +4,7 @@
 
 import { create } from 'zustand';
 import { getDefaultModelForProvider } from '@shared/models';
-import type { AuditViolation, ChatSession, CowriteStreamEvent, CowriteMessageMetadata, CowriteRequestContext } from '@shared/types/index.js';
+import type { AuditViolation, ChatMessage, ChatSession, CowriteMode, CowriteStreamEvent, CowriteMessageMetadata, CowriteRequestContext } from '@shared/types/index.js';
 import { useEditorStore } from './editor.store';
 import { useOutlineStore } from './outline.store';
 import { useProjectStore } from './project.store';
@@ -19,8 +19,47 @@ export interface AgentChatMessage {
   error?: string;
 }
 
+/** 推演分叉：同一处另起的几条，这一条是第几条。 */
+export interface BranchInfo {
+  index: number;
+  total: number;
+  siblings: string[];
+}
+
+/** 每条消息在推演树里的位置：同一父消息、同一角色的兄弟消息。 */
+export function branchMap(all: ChatMessage[], path: ChatMessage[]): Record<string, BranchInfo> {
+  const out: Record<string, BranchInfo> = {};
+  for (const message of path) {
+    const siblings = all
+      .filter((m) => m.parentId === message.parentId && m.role === message.role && m.role === 'user')
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((m) => m.id);
+    if (siblings.length > 1) out[message.id] = { index: siblings.indexOf(message.id), total: siblings.length, siblings };
+  }
+  return out;
+}
+
+/** 某条消息下最新的末端：一路取最晚的子消息。 */
+export function newestLeaf(all: ChatMessage[], startId: string): string {
+  let current = startId;
+  for (let guard = 0; guard < 10000; guard += 1) {
+    const children = all.filter((m) => m.parentId === current).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    if (children.length === 0) return current;
+    current = children[0].id;
+  }
+  return current;
+}
+
 interface AgentState {
   isGenerating: boolean;
+  /** 面板里作者选的任务；编辑器入口另行指定续写或改写 */
+  cowriteMode: CowriteMode;
+  setCowriteMode: (mode: CowriteMode) => void;
+  branches: Record<string, BranchInfo>;
+  /** 切到另一条推演 */
+  switchToBranch: (messageId: string) => Promise<void>;
+  /** 从这条作者消息处另起一条推演，正文不变 */
+  forkFrom: (userMessageId: string, prompt: string) => Promise<boolean>;
   isAuditing: boolean;
   auditError: string | null;
   streamText: string;
@@ -181,6 +220,38 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   streamText: '',
   violations: [],
   dismissedProposalKeys: readDismissedProposals(),
+  cowriteMode: 'chat',
+  setCowriteMode: (mode) => set({ cowriteMode: mode }),
+  branches: {},
+  switchToBranch: async (messageId: string) => {
+    const sessionId = get().currentSessionId;
+    if (!sessionId || get().isGenerating) return;
+    try {
+      const all = await window.api.chat.getAllMessages(sessionId);
+      await window.api.chat.switchBranch(sessionId, newestLeaf(all, messageId));
+      await get().selectSession(sessionId);
+    } catch (err) {
+      console.error('Failed to switch branch:', err);
+      showToast('没能切换推演，请重试', 'error');
+    }
+  },
+  forkFrom: async (userMessageId: string, prompt: string) => {
+    const sessionId = get().currentSessionId;
+    const projectId = useProjectStore.getState().currentProject?.id;
+    if (!sessionId || !projectId || get().isGenerating) return false;
+    try {
+      const all = await window.api.chat.getAllMessages(sessionId);
+      const parent = all.find((m) => m.id === userMessageId)?.parentId;
+      if (parent) {
+        await window.api.chat.switchBranch(sessionId, parent);
+        await get().selectSession(sessionId);
+      }
+    } catch (err) {
+      console.error('Failed to fork:', err);
+    }
+    const nodeId = useOutlineStore.getState().activeNode?.id || '';
+    return get().generateCowrite(projectId, nodeId, prompt);
+  },
   activeProvider: 'zai-coding-cn',
   activeModelId: 'glm-5.3-flash',
 
@@ -242,6 +313,14 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     if (previous !== sessionId && !get().isGenerating) summarizeSession(previous);
     try {
       const dbMessages = await window.api.chat.getActivePath(sessionId);
+      // Branch info is a convenience: a failure here must not block opening the session.
+      let allMessages = dbMessages || [];
+      try {
+        allMessages = (await window.api.chat.getAllMessages(sessionId)) || allMessages;
+      } catch {
+        // keep the active path only
+      }
+      set({ branches: branchMap(allMessages, dbMessages || []) });
       const visibleMessages = (dbMessages || []).filter((message) => !isHiddenTranscript(message.role, message.metadata));
       if (visibleMessages.length > 0) {
         const mappedMessages: AgentChatMessage[] = visibleMessages.map((m) => ({
@@ -414,7 +493,9 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       // 先把稿纸存盘，后端从已保存正文里读取光标前后的文字。
       const editor = useEditorStore.getState();
       if (editor.flushEditor) await editor.flushEditor().catch(() => false);
-      const material = requestContext ?? (activeNodeId ? editor.cursorContext?.(false) : null) ?? {};
+      const base = requestContext ?? (activeNodeId ? editor.cursorContext?.(false) : null) ?? {};
+      const panelMode = get().cowriteMode;
+      const material = { ...base, mode: base.mode ?? (panelMode === 'chat' ? undefined : panelMode) };
       const result = await window.api.chat.sendMessage({
         ...material,
         sessionId,
@@ -646,7 +727,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   auditContent: async (projectId: string, text: string) => {
     set({ isAuditing: true, auditError: null });
     try {
-      const result = await window.api.agent.audit({ projectId, text });
+      const nodeId = useOutlineStore.getState().activeNode?.id;
+      const result = await window.api.agent.audit({ projectId, text, nodeId });
       set({ violations: result?.violations || [], auditError: null });
       return result?.violations || [];
     } catch (err) {

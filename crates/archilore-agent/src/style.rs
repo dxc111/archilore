@@ -24,6 +24,9 @@ pub struct DeskStyle {
     pub axioms: Vec<(String, String)>,
     /// Enabled rules sent only when the turn mentions them.
     pub auto_rules: Vec<(String, String)>,
+    /// Writing technique packs enabled for this book: (name, `always`|`auto`).
+    /// A book in a series uses the series' list.
+    pub skills: Vec<(String, String)>,
 }
 
 impl Default for DeskStyle {
@@ -44,6 +47,7 @@ impl Default for DeskStyle {
             custom: String::new(),
             axioms: Vec::new(),
             auto_rules: Vec::new(),
+            skills: Vec::new(),
         }
     }
 }
@@ -66,6 +70,11 @@ pub fn load_desk(library: &Library, project_id: &str) -> archilore_library::Resu
         None => project_style,
     };
     apply_style(&mut desk, base_style, project_style);
+    let skills = match &series {
+        Some(row) => row.settings.get("skills"),
+        None => opened.project.settings.get("skills"),
+    };
+    desk.skills = enabled_skills(skills);
     for axiom in opened.axioms.into_iter().filter(|item| item.enabled) {
         match axiom.context_mode.as_str() {
             "never" => {}
@@ -107,6 +116,26 @@ fn apply_style(desk: &mut DeskStyle, base: Option<&Value>, project: Option<&Valu
     if let Some(pov) = project.and_then(|style| text(style, "pov")) {
         desk.pov = pov;
     }
+}
+
+/// `[{name, mode}]` from settings; anything else is ignored.
+pub fn enabled_skills(value: Option<&Value>) -> Vec<(String, String)> {
+    value
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let name = item.get("name")?.as_str()?.trim().to_string();
+                    let mode = match item.get("mode").and_then(Value::as_str) {
+                        Some("always") => "always",
+                        _ => "auto",
+                    };
+                    (!name.is_empty()).then(|| (name, mode.to_string()))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn text(value: &Value, key: &str) -> Option<String> {

@@ -125,6 +125,7 @@ dependencies = [
  "archilore-models",
  "archilore-narrative",
  "archilore-secrets",
+ "archilore-skills",
  "serde",
  "serde_json",
  "tauri",
@@ -145,6 +146,7 @@ dependencies = [
  "archilore-models",
  "archilore-narrative",
  "archilore-secrets",
+ "archilore-skills",
  "futures",
  "regex",
  "rig",
@@ -211,6 +213,7 @@ version = "0.1.0"
 dependencies = [
  "archilore-library",
  "archilore-models",
+ "archilore-skills",
  "regex",
  "rig",
  "serde",
@@ -228,6 +231,16 @@ dependencies = [
  "keyring",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "archilore-skills"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 

@@ -63,6 +63,18 @@ export interface OutlineNode {
   /** 备注 */
   notes: string;
 
+  // ---- 场景卡 ----
+  /** 视角人物 */
+  povCharacterId?: string | null;
+  /** 这一场要推进什么 */
+  goal?: string;
+  /** 阻力 */
+  conflict?: string;
+  /** 这一场怎样结束 */
+  outcome?: string;
+  /** 目标字数，0 表示未设 */
+  targetWords?: number;
+
   // ---- 元数据 ----
   deletedAt?: string | null;
   createdAt: string;

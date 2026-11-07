@@ -6,6 +6,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Inbox, X } from 'lucide-react';
 import { showToast } from '../../stores/toast.store';
+import { useOutlineStore } from '../../stores/outline.store';
+import { useProjectStore } from '../../stores/project.store';
 import { LORE_ENTRY_KIND_LABELS, type LoreEntryKind, type Proposal } from '@shared/types/index.js';
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -35,8 +37,17 @@ export function describeProposal(kind: Proposal['kind'], payload: Record<string,
       return { title: '摘要修改', detail: text(payload.summary) };
     case 'outline_delete':
       return { title: `删除章节：${text(payload.title)}`, detail: '移入回收站，可以恢复' };
-    case 'outline_change':
-      return { title: '大纲改动', detail: text(payload.summary) || text((payload.node as Record<string, unknown> | undefined)?.title) };
+    case 'outline_change': {
+      const node = (payload.node as Record<string, unknown> | undefined) ?? {};
+      const chapters = Array.isArray(payload.chapters) ? (payload.chapters as Array<Record<string, unknown>>) : [];
+      const title =
+        payload.op === 'batch'
+          ? `新建 ${chapters.length} 章：${chapters.slice(0, 3).map((c) => text(c.title)).join('、')}${chapters.length > 3 ? '…' : ''}`
+          : payload.op === 'update'
+            ? `修改「${text(payload.currentTitle)}」${text(node.title) ? ` → ${text(node.title)}` : ''}`
+            : `新建：${text(node.title)}`;
+      return { title: `大纲改动 · ${title}`, detail: text(payload.summary) || text(node.synopsis) };
+    }
     default:
       return { title: '提议', detail: '' };
   }
@@ -55,6 +66,10 @@ export const ProposalRow: React.FC<RowProps> = ({ proposal, onDone }) => {
     try {
       if (accept) await window.api.proposals.accept(proposal.id);
       else await window.api.proposals.reject(proposal.id);
+      if (accept && (proposal.kind === 'outline_change' || proposal.kind === 'outline_delete')) {
+        const projectId = useProjectStore.getState().currentProject?.id;
+        if (projectId) await useOutlineStore.getState().loadOutline(projectId);
+      }
       onDone(proposal.id, accept);
     } catch (error: unknown) {
       showToast(`${accept ? '采纳' : '放弃'}失败：${String(error)}`, 'error');

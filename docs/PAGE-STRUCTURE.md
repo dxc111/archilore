@@ -48,7 +48,7 @@ Store 缓存作品、档案和会话，真实数据通过 `window.api` 加载或
 
 `src/renderer/types/desktop.d.ts` 定义 `WindowApi`。adapter 使用 `TAURI_COMMANDS` 调用具名命令，使用 `DESKTOP_EVENTS` 监听事件；原生文件拖入单独监听 WebView 拖放事件。请求命令与事件不能混用。
 
-伴写流式状态、工具、提议、暂停和错误由 `agent.store` 分发到面板。人物/地点/伏笔确认独立执行；模型草稿停在面板，点击插入才更新编辑器。详见 [AGENT_SYSTEM.md](specs/AGENT_SYSTEM.md)。
+伴写流式状态、工具、提议、暂停和错误由 `agent.store` 分发到面板。人物/地点/伏笔确认独立执行；模型草稿停在面板，点击插入才更新编辑器。详见 [AI_DESIGN.md](specs/AI_DESIGN.md)。
 
 ## 验证入口
 

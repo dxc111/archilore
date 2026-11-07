@@ -53,6 +53,7 @@ export const LocationModal: React.FC = () => {
   const [name, setName] = useState('');
   const [type, setType] = useState<LocationType>('landmark');
   const [scope, setScope] = useState<LoreScope>('project');
+  const [contextMode, setContextMode] = useState<'always' | 'auto' | 'never'>('auto');
   const [summary, setSummary] = useState('');
   const [description, setDescription] = useState('');
   const [visualAnchorPrompt, setVisualAnchorPrompt] = useState('');
@@ -75,6 +76,7 @@ export const LocationModal: React.FC = () => {
       setName(editingLocation.name || '');
       setType(editingLocation.type || 'landmark');
       setScope(editingLocation.scope || 'project');
+      setContextMode(editingLocation.contextMode ?? 'auto');
       setSummary(editingLocation.summary || '');
       setDescription(editingLocation.description || '');
       setVisualAnchorPrompt(editingLocation.visualAnchorPrompt || '');
@@ -173,6 +175,7 @@ export const LocationModal: React.FC = () => {
         type,
         // 单本书没有共享范围可选
         scope: currentProject.seriesId ? scope : 'project',
+        contextMode,
         summary: summary.trim(),
         description: description.trim(),
         visualAnchorPrompt: visualAnchorPrompt.trim(),
@@ -291,6 +294,14 @@ export const LocationModal: React.FC = () => {
                   <label htmlFor="location-type" className="block text-xs font-medium mb-1.5">地点类型</label>
                   <select id="location-type" value={type} onChange={(e) => setType(e.target.value as LocationType)} className="studio-input w-full">
                     {TYPE_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                  </select>
+                </div>
+                  <div>
+                  <label htmlFor="location-context" className="block text-xs font-medium mb-1.5">AI 带入</label>
+                  <select id="location-context" value={contextMode} onChange={(e) => setContextMode(e.target.value as 'always' | 'auto' | 'never')} className="studio-input w-full">
+                    <option value="auto">提到时带上</option>
+                    <option value="always">总是带上</option>
+                    <option value="never">从不带上</option>
                   </select>
                 </div>
                 {currentProject?.seriesId && (

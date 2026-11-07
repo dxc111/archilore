@@ -129,6 +129,10 @@
     "allow-proposal-reject",
     "allow-memory-backfill-estimate",
     "allow-memory-backfill-start",
-    "allow-memory-backfill-cancel"
+    "allow-memory-backfill-cancel",
+    "allow-skill-list",
+    "allow-skill-import",
+    "allow-skill-remove",
+    "allow-skill-set-mode"
   ]
 }

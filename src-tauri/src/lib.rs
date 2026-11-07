@@ -5,6 +5,7 @@ mod author;
 mod commands;
 mod host;
 mod memory;
+mod skills;
 
 use tauri::Emitter;
 static EXIT_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -87,6 +88,10 @@ pub fn run() {
             author::axiom_update,
             author::axiom_delete,
             author::axiom_toggle_scope,
+            skills::skill_list,
+            skills::skill_import,
+            skills::skill_remove,
+            skills::skill_set_mode,
             memory::entry_list,
             memory::entry_create,
             memory::entry_update,

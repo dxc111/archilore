@@ -26,17 +26,20 @@ import type { LocationProposalPayload, LocationType } from '@shared/types/index.
 
 interface LocationProposalCardProps {
   proposal: LocationProposalPayload;
+  /** 提议所在的伴写回复；丢弃只作用于这一条，不按名字全局屏蔽 */
+  messageId: string;
   onAccepted?: (locationId: string) => void;
 }
 
 export const LocationProposalCard: React.FC<LocationProposalCardProps> = ({
   proposal,
+  messageId,
   onAccepted,
 }) => {
   const { currentProject } = useProjectStore();
   const { activeNode, updateNode } = useOutlineStore();
   const { fetchLocations, openCreateLocationModal } = useLocationStore();
-  const dismissKey = `location:${proposal.name}`;
+  const dismissKey = `${messageId}:location:${proposal.name}`;
   const dismissed = useAgentStore((state) => state.dismissedProposalKeys.includes(dismissKey));
   const dismissProposal = useAgentStore((state) => state.dismissProposal);
 
