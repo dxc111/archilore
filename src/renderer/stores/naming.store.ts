@@ -121,11 +121,11 @@ export const useNamingStore = create<NamingState>((set, get) => ({
       });
 
       if (result.existingCollisionCount > 0) {
-        showToast(`已为您自动避让 ${result.existingCollisionCount} 个在册重名`, 'info');
+        showToast(`已避开 ${result.existingCollisionCount} 个和档案重名的名字`, 'info');
       }
     } catch (err) {
       console.error('Failed to generate names:', err);
-      showToast('没有连上模型，先给出按本地规则生成的名字', 'warning');
+      showToast('没有连上模型，先给出按规则拼出的名字', 'warning');
     } finally {
       set({ isLoading: false });
     }

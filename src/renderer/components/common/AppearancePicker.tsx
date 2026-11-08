@@ -31,7 +31,7 @@ export function AppearancePicker(): React.JSX.Element {
             <button key={theme.id} type="button" aria-label={theme.name} aria-pressed={paperTheme === theme.id}
               onClick={() => setPaperTheme(theme.id)} className="paper-option"
               style={{ background: theme.background, color: theme.foreground }}>
-              <span className="paper-sample" aria-hidden="true">Aa</span>
+              <span className="paper-sample" aria-hidden="true">文</span>
               <span>{theme.name}</span>
               {paperTheme === theme.id && <Check size={12} className="paper-check" aria-hidden="true" />}
             </button>
@@ -58,11 +58,11 @@ export function AppearanceMenu(): React.JSX.Element {
           style={{ ...style, visibility: typeof style.top === 'number' ? 'visible' : 'hidden' }}
           className="popover-panel appearance-popover p-5 outline-none">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-sm font-semibold">让书桌更合心意</h2>
+            <h2 className="text-sm font-semibold">外观</h2>
             <button className="toolbar-btn" type="button" aria-label="关闭外观" onClick={() => setOpen(false)}><X size={16} /></button>
           </div>
           <AppearancePicker />
-          <p className="mt-4 text-xs text-[var(--label-secondary)]">立即生效，自动记住你的选择。</p>
+          <p className="mt-4 text-xs text-[var(--label-secondary)]">改动立即生效。</p>
         </div>
       </>, document.body)}
     </div>

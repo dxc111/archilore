@@ -127,13 +127,13 @@ pub fn evaluate_chapter(chapter_id: &str, chapter_title: &str, order: i64, text:
         events.push("有收获");
     }
     if hook > 70 {
-        events.push("章末留了钩子");
+        events.push("章末留了悬念");
     }
     if events.is_empty() {
         events.push("过渡和铺垫");
     }
     let feedback = if hook < 40 {
-        "章末钩子偏弱，读者不一定会翻下一章。"
+        "章末悬念偏弱，读者不一定会翻下一章。"
     } else if payoff < 30 && tension < 40 {
         "这一章比较平，冲突和回报都少。"
     } else {

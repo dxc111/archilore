@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useProjectStore } from '../../stores/project.store';
 import { useEditorStore } from '../../stores/editor.store';
-import { showToast } from '../../stores/toast.store';
+import { showError, showToast } from '../../stores/toast.store';
+import { Button, Tag } from '../ui';
 
 interface MentionRow {
   id: string;
@@ -55,7 +56,7 @@ export const ChapterPendingStrip: React.FC = () => {
     });
     setSavingId(null);
     if (!saved) {
-      showToast('还没有写入人物档案', 'error');
+      showError('加入人物');
       return;
     }
     await window.api.mention.dismiss(row.id);
@@ -63,48 +64,48 @@ export const ChapterPendingStrip: React.FC = () => {
       setIdentityId(null);
       setIdentity('');
     }
-    showToast(`「${row.name}」已进入人物档案`, 'success');
+    showToast(`已把「${row.name}」加入人物`, 'success');
     await reload();
   };
 
   return (
-    <div className="border-b border-zinc-200/80 dark:border-zinc-800 px-4 py-2 space-y-2 bg-zinc-50/80 dark:bg-zinc-900/40">
+    <div className="px-4 py-2 space-y-2 bg-[var(--fill-quaternary)]">
       {visible.map((row) => (
         <div key={row.id} className="text-xs">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <span className="text-zinc-400 mr-2">待确认</span>
-              <span className="text-zinc-800 dark:text-zinc-100">{row.name}</span>
-              {row.note && <span className="ml-2 text-[11px] text-zinc-400">{row.note}</span>}
+              <Tag className="mr-2">待确认</Tag>
+              <span className="text-[13px] text-[var(--label)]">{row.name}</span>
+              {row.note && <span className="ml-2 text-[11px] text-[var(--label-tertiary)]">{row.note}</span>}
             </div>
-            <div className="flex items-center gap-3 shrink-0">
-              <button
-                type="button"
-                disabled={savingId === row.id}
-                className="text-accent cursor-pointer disabled:opacity-50"
-                onClick={() => void saveUpgrade(row)}
-              >
-                {savingId === row.id ? '写入中…' : '加入人物'}
-              </button>
-              <button
-                type="button"
-                className="text-zinc-400 cursor-pointer"
+            <div className="flex items-center gap-1 shrink-0">
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => {
                   setIdentityId(row.id);
                   setIdentity('');
                 }}
               >
                 补一句身份
-              </button>
-              <button
-                type="button"
-                className="text-zinc-400 cursor-pointer"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => {
                   void window.api.mention.dismiss(row.id).then(reload);
                 }}
               >
                 丢弃
-              </button>
+              </Button>
+              <Button
+                variant="tinted"
+                size="sm"
+                disabled={savingId === row.id}
+                onClick={() => void saveUpgrade(row)}
+              >
+                {savingId === row.id ? '正在加入…' : '加入人物'}
+              </Button>
             </div>
           </div>
           {identityId === row.id && (
@@ -112,19 +113,19 @@ export const ChapterPendingStrip: React.FC = () => {
               <input
                 value={identity}
                 onChange={(event) => setIdentity(event.target.value)}
-                placeholder="身份…"
-                className="flex-1 px-2 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700"
+                placeholder="如：药铺掌柜"
+                className="ui-input ui-input--sm flex-1"
               />
-              <button
-                type="button"
-                className="text-zinc-400 cursor-pointer"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => {
                   setIdentityId(null);
                   setIdentity('');
                 }}
               >
                 取消
-              </button>
+              </Button>
             </div>
           )}
         </div>

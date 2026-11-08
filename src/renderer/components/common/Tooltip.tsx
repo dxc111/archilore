@@ -88,15 +88,15 @@ export const Tooltip: React.FC<TooltipProps> = ({
               {...getFloatingProps()}
             >
               <motion.div
-                initial={{ opacity: 0, scale: 0.95, y: side === 'top' ? 2 : side === 'bottom' ? -2 : 0 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95 }}
+                initial={{ opacity: 0, y: side === 'top' ? 2 : side === 'bottom' ? -2 : 0 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
                 transition={{ duration: 0.12, ease: 'easeOut' }}
-                className={`flex items-center gap-1.5 px-2 py-1 bg-gray-900/95 dark:bg-gray-800/95 text-white border border-gray-700/80 shadow-xl rounded-md text-[11px] leading-none pointer-events-none select-none backdrop-blur-sm ${className}`}
+                className={`ui-ink flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[11px] leading-none pointer-events-none select-none ${className}`}
               >
                 <span>{content}</span>
                 {shortcut && (
-                  <kbd className="px-1 py-0.5 bg-gray-800 dark:bg-gray-700 text-gray-300 rounded font-mono text-[9px] border border-gray-600/60 shadow-2xs">
+                  <kbd>
                     {shortcut}
                   </kbd>
                 )}

@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Check, Copy, X, Loader2, FolderOpen } from 'lucide-react';
+import { Download, Check, Copy, Loader2, FolderOpen } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { useEditorStore } from '../../stores/editor.store';
 import { showToast } from '../../stores/toast.store';
-import { useDialog } from '../common/useDialog';
+import { Button, Dialog, Field, Notice } from '../ui';
 import type { OutlineNode } from '@shared/types/index.js';
 
 interface ExportModalProps {
@@ -22,7 +22,6 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
   const [isRevealing, setIsRevealing] = useState(false);
   const [error, setError] = useState('');
   const [exportResult, setExportResult] = useState<{ path: string; words: number } | null>(null);
-  const dialogRef = useDialog(isOpen, onClose);
   const revealRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -70,66 +69,67 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
     }
   };
 
-  if (!isOpen || !currentProject) return null;
+  if (!currentProject) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="export-title" tabIndex={-1} className="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-xl bg-[var(--content)] text-[var(--label)] shadow-xl outline-none">
-        <header className="flex items-center justify-between px-5 pt-5 pb-3">
-          <h2 id="export-title" className="text-base font-semibold">{exportResult ? '书稿已导出' : '导出书稿'}</h2>
-          <button type="button" aria-label="关闭导出" onClick={onClose} className="toolbar-btn"><X className="h-4 w-4" /></button>
-        </header>
-        <div className="overflow-y-auto px-5 pb-5 space-y-4 text-xs">
-          {exportResult ? (
-            <>
-              <div className="flex items-start gap-3 py-2">
-                <Check className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-                <div className="min-w-0">
-                  <p className="break-words text-sm font-medium">{exportResult.path.split(/[\\/]/).pop()}</p>
-                  <p className="mt-1 text-zinc-500">{exportResult.words.toLocaleString()} 字，已保存到所选位置。</p>
-                </div>
+    <Dialog
+      open={isOpen}
+      onClose={onClose}
+      size="sm"
+      title={exportResult ? '书稿已导出' : '导出书稿'}
+      closeLabel="关闭导出"
+      footer={<>
+        <Button variant="ghost" onClick={onClose}>{exportResult ? '完成' : '取消'}</Button>
+        {exportResult ? (
+          <Button ref={revealRef} variant="primary" onClick={handleReveal} disabled={isRevealing}><FolderOpen />在文件夹中显示</Button>
+        ) : (
+          <Button variant="primary" onClick={handleExport} disabled={isExporting || exportableCount === 0}>
+            {isExporting ? <Loader2 className="animate-spin" /> : <Download />}{isExporting ? '正在导出…' : '导出'}
+          </Button>
+        )}
+      </>}
+    >
+      <div className="space-y-5 text-[13px]">
+        {exportResult ? (
+          <>
+            <div className="flex items-start gap-3">
+              <Check className="mt-0.5 h-5 w-5 shrink-0 text-[var(--success)]" />
+              <div className="min-w-0">
+                <p className="break-words text-sm font-medium text-[var(--label)]">{exportResult.path.split(/[\\/]/).pop()}</p>
+                <p className="mt-1 text-xs text-[var(--label-tertiary)] tabular-nums">{exportResult.words.toLocaleString('zh-CN')} 字，已保存到所选位置。</p>
               </div>
-              <details className="text-zinc-500">
-                <summary className="cursor-pointer">保存位置</summary>
-                <p className="mt-2 break-all select-text">{exportResult.path}</p>
-                <button type="button" className="mt-2 inline-flex items-center gap-1" onClick={async () => {
-                  try { await navigator.clipboard.writeText(exportResult.path); showToast('路径已复制', 'info'); }
-                  catch (cause: unknown) { setError(`无法复制路径：${String(cause)}`); }
-                }}><Copy className="h-3 w-3" />复制路径</button>
-              </details>
-              <button type="button" onClick={() => { setExportResult(null); setError(''); }} className="text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">重新导出</button>
-            </>
-          ) : (
-            <>
-              <p className="text-zinc-500 leading-relaxed">将导出 {exportableCount} 章正文，不含尚未插入的伴写草稿。</p>
-              <fieldset className="space-y-2">
-                <legend className="mb-2 font-medium">文件格式</legend>
+            </div>
+            <details className="text-xs text-[var(--label-tertiary)]">
+              <summary className="cursor-pointer">保存位置</summary>
+              <p className="mt-2 break-all select-text text-[var(--label-secondary)]">{exportResult.path}</p>
+              <Button variant="link" size="sm" className="mt-2" onClick={async () => {
+                try { await navigator.clipboard.writeText(exportResult.path); showToast('已复制路径', 'info'); }
+                catch (cause: unknown) { setError(`无法复制路径：${String(cause)}`); }
+              }}><Copy />复制路径</Button>
+            </details>
+            <Button variant="ghost" size="sm" className="-ml-2.5" onClick={() => { setExportResult(null); setError(''); }}>重新导出</Button>
+          </>
+        ) : (
+          <>
+            <p className="text-[var(--label-secondary)] leading-relaxed">将导出 {exportableCount.toLocaleString('zh-CN')} 章正文，不含尚未插入的伴写草稿。</p>
+            <fieldset className="ui-field">
+              <legend className="ui-label mb-2">文件格式</legend>
+              <div className="space-y-2">
                 {(['epub', 'txt'] as const).map((value) => (
-                  <label key={value} className="flex items-center gap-2 rounded-md bg-[var(--fill-quaternary)] px-3 py-3 cursor-pointer">
-                    <input type="radio" name="export-format" value={value} checked={format === value} onChange={() => setFormat(value)} disabled={isExporting} />
+                  <label key={value} className="ui-check w-full items-center rounded-md bg-[var(--fill-quaternary)] px-3 py-3 hover:bg-[var(--fill-tertiary)] transition-colors">
+                    <input type="radio" name="export-format" value={value} checked={format === value} onChange={() => setFormat(value)} disabled={isExporting} className="!mt-0" />
                     <span>{value === 'epub' ? 'EPUB 电子书' : 'TXT 纯文本'}</span>
                   </label>
                 ))}
-              </fieldset>
-              <div className="space-y-1.5">
-                <label htmlFor="export-author" className="block font-medium">署名作者</label>
-                <input id="export-author" data-autofocus value={author} disabled={isExporting} onChange={(event) => setAuthor(event.target.value)} className="w-full rounded-md border border-[var(--separator)] bg-transparent px-3 py-2" />
               </div>
-            </>
-          )}
-          {error && <p role="alert" className="text-amber-700 dark:text-amber-400 leading-relaxed">{error}</p>}
-        </div>
-        <footer className="flex justify-end gap-2 border-t border-[var(--separator)] px-5 py-3 text-xs">
-          <button type="button" onClick={onClose} className="btn-secondary px-4 py-2">{exportResult ? '完成' : '取消'}</button>
-          {exportResult ? (
-            <button ref={revealRef} type="button" onClick={handleReveal} disabled={isRevealing} className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 disabled:opacity-50"><FolderOpen className="h-3.5 w-3.5" />在文件夹中显示</button>
-          ) : (
-            <button type="button" onClick={handleExport} disabled={isExporting || exportableCount === 0} className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 disabled:opacity-50">
-              {isExporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}{isExporting ? '正在导出…' : '导出'}
-            </button>
-          )}
-        </footer>
+            </fieldset>
+            <Field label="署名作者" htmlFor="export-author">
+              <input id="export-author" data-autofocus value={author} disabled={isExporting} onChange={(event) => setAuthor(event.target.value)} className="ui-input" />
+            </Field>
+          </>
+        )}
+        {error && <Notice tone="danger" role="alert">{error}</Notice>}
       </div>
-    </div>
+    </Dialog>
   );
 };
 

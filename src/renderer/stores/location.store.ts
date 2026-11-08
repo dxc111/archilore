@@ -4,7 +4,7 @@
 
 import { create } from 'zustand';
 import type { Location, LocationProposalPayload } from '@shared/types/index.js';
-import { showToast } from './toast.store.js';
+import { showError, showToast } from './toast.store.js';
 
 interface LocationState {
   locations: Location[];
@@ -49,7 +49,7 @@ export const useLocationStore = create<LocationState>((set, get) => ({
         set((state) => ({
           locations: [created, ...state.locations.filter((l) => l.id !== created.id)],
         }));
-        showToast(`场景【${created.name}】已成功登记`, 'success');
+        showToast(`已保存地点「${created.name}」`, 'success');
         return created;
       }
       return null;
@@ -67,13 +67,13 @@ export const useLocationStore = create<LocationState>((set, get) => ({
         set((state) => ({
           locations: state.locations.map((l) => (l.id === id ? updated : l)),
         }));
-        showToast(`场景【${updated.name}】设定已更新`, 'success');
+        showToast(`已更新地点「${updated.name}」`, 'success');
         return updated;
       }
       return null;
     } catch (err) {
       console.error(`Failed to update location ${id}:`, err);
-      showToast('更新场景地点失败', 'error');
+      showError('保存地点', err);
       return null;
     }
   },
@@ -85,10 +85,10 @@ export const useLocationStore = create<LocationState>((set, get) => ({
         locations: state.locations.filter((l) => l.id !== id),
         activeLocationId: state.activeLocationId === id ? null : state.activeLocationId,
       }));
-      showToast('场景地点已删除', 'success');
+      showToast('已删除地点', 'success');
     } catch (err) {
       console.error(`Failed to delete location ${id}:`, err);
-      showToast('删除场景地点失败', 'error');
+      showError('删除地点', err);
     }
   },
 
@@ -104,7 +104,7 @@ export const useLocationStore = create<LocationState>((set, get) => ({
       }
     } catch (err) {
       console.error(`Failed to toggle location scope ${id}:`, err);
-      showToast(err instanceof Error ? err.message : '没有改成功，请重试', 'error');
+      showError('修改共享范围', err);
     }
   },
 

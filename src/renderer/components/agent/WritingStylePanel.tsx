@@ -2,7 +2,7 @@
 // Archilore — 文风与人称浮层 (WritingStylePanel)
 // 严格遵循 Steve Schoger & Adam Wathan《Refactoring UI》交互与视觉原则：
 // 1. 告别边框超载 (Avoid Border Overload)：剔除多重嵌套线框，用微色差与自然留白划分层级
-// 2. 渐进式呈现 (Progressive Disclosure)：核心流派与 POV 一键即时切换；深层禁忌词平滑折叠
+// 2. 渐进式呈现 (Progressive Disclosure)：流派与人称点选即生效；基调与禁用套话折叠
 // 3. 告别色彩噪音：平息大红警告色，使用温和中性灰阶，主色聚焦 Iris 理智蓝 (#5671CB)
 // 4. 浮层绝不破坏布局：悬浮于伴写面板胶囊下方，点击外部或 Esc 即刻自闭，不遮挡正文与对话流
 // ============================================================================
@@ -25,8 +25,9 @@ import {
 import { useSeriesStore } from '../../stores/series.store';
 import { useProjectStore } from '../../stores/project.store';
 import { bookPov, bookWritingStyle } from '@shared/manuscript-rules';
-import { showToast } from '../../stores/toast.store';
+import { showError, showToast } from '../../stores/toast.store';
 import { STYLE_PRESETS } from '@shared/style-presets';
+import { Button, IconButton, Tag } from '../ui';
 import type { WritingStyleProfile } from '@shared/types/index.js';
 
 interface WritingStylePanelProps {
@@ -36,10 +37,10 @@ interface WritingStylePanelProps {
   className?: string;
 }
 
-// 推荐的默认自洽白描文风档案
+// 默认文风：自洽白描。基调第一段「自洽白描」也是伴写面板胶囊上的名字
 export const DEFAULT_BOOK_STYLE: WritingStyleProfile = {
   pov: 'third_limited',
-  tone: '自洽白描，冷峻写实，剔除套话与AI腔',
+  tone: '自洽白描，写实，不用套话和空泛的形容',
   cadence: 'balanced',
   deAiRigor: 'strict',
   bannedClichés: [
@@ -64,9 +65,9 @@ interface DisplayPreset {
 const ALL_PRESETS: DisplayPreset[] = [
   {
     id: 'default-realistic',
-    name: '自洽白描 (推荐)',
-    badge: '冷峻写实 · 沉浸自洽',
-    description: '重事实细节与动作白描，彻底消除 AI 味与机械套话，适合严肃文学与深度长篇。',
+    name: '自洽白描（默认）',
+    badge: '写实 · 少套话',
+    description: '重动作和细节的白描，少用套话，适合多数长篇。',
     profile: { ...DEFAULT_BOOK_STYLE },
   },
   ...STYLE_PRESETS.map((p) => ({
@@ -151,7 +152,7 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
         showToast(toastMsg, 'info');
       }
     } catch (err: unknown) {
-      showToast(`文风没有保存：${err instanceof Error ? err.message : String(err)}`, 'error');
+      showError('保存文风', err);
     }
   };
 
@@ -188,8 +189,8 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
     setCurrentStyle({ ...currentStyle, pov });
     showToast(
       owningSeries
-        ? `这本书的人称已改为${povLabels[pov]}。同一系列的其他书不会跟着变。`
-        : `这本书的人称已改为${povLabels[pov]}。`,
+        ? `人称已改为${povLabels[pov]}，只影响这本书`
+        : `人称已改为${povLabels[pov]}`,
       'info'
     );
   };
@@ -197,11 +198,11 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
   // 3. 切换去 AI 味白描强度
   const handleSelectDeAi = (deAiRigor: 'strict' | 'standard' | 'off') => {
     const rigorLabels = {
-      strict: '严苛白描 (强力去AI套话)',
-      standard: '标准均衡',
-      off: '常规保留',
+      strict: '严格',
+      standard: '标准',
+      off: '宽松',
     };
-    persistStyle({ ...currentStyle, deAiRigor }, `去AI强度: ${rigorLabels[deAiRigor]}`);
+    persistStyle({ ...currentStyle, deAiRigor }, `去 AI 味已设为「${rigorLabels[deAiRigor]}」`);
   };
 
   // 4. 添加禁忌词
@@ -237,7 +238,7 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
           tone: currentStyle.tone.trim(),
           customStylePrompt: (currentStyle.customStylePrompt || '').trim(),
         },
-        '自定义文风已更新'
+        '已保存文风'
       );
     } finally {
       setIsSaving(false);
@@ -258,58 +259,52 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
         <motion.div
           ref={containerRef}
           role="dialog"
-          aria-label="文风与叙事视角"
+          aria-label="文风与人称"
           style={panelStyle}
-          initial={{ opacity: 0, y: -6, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -6, scale: 0.98 }}
+          initial={{ opacity: 0, y: -4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
           transition={{ duration: 0.15, ease: 'easeOut' }}
-          className={`bg-white dark:bg-[#16171b] border border-zinc-200/90 dark:border-zinc-800 rounded-xl shadow-xl select-none overflow-hidden ${className}`}
+          className={`ui-popover p-0 select-none overflow-hidden ${className}`}
         >
-          {/* A. 顶栏：微标题与重置/关闭 (极度克制，建立层级) */}
-          <div className="px-3 py-2 bg-zinc-50/70 dark:bg-zinc-900/60 border-b border-zinc-100 dark:border-zinc-800/60 flex items-center justify-between text-xs">
-            <div className="flex items-center gap-1.5 truncate">
+          {/* A. 顶栏：标题与重置/关闭 */}
+          <div className="flex items-center justify-between gap-2 pl-4 pr-2 pt-2.5 pb-1">
+            <div className="flex min-w-0 items-center gap-2">
               <span
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ backgroundColor: owningSeries?.color || 'var(--accent)' }}
               />
-              <span className="font-semibold text-zinc-800 dark:text-zinc-200 truncate text-[11px]">
+              <span className="ui-popover-title truncate">
                 {owningSeries ? `系列《${owningSeries.name}》· 文风` : '这本书的文风'}
               </span>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
+            <div className="flex items-center gap-0.5 shrink-0">
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() =>
-                  persistStyle({ ...DEFAULT_BOOK_STYLE }, '已恢复推荐自洽白描')
+                  persistStyle({ ...DEFAULT_BOOK_STYLE }, '已恢复默认文风')
                 }
-                className="text-[10px] text-zinc-400 hover:text-accent dark:hover:text-accent-ink flex items-center gap-0.5 cursor-pointer transition"
-                title="恢复推荐自洽白描"
+                className="px-2"
+                title="恢复默认文风"
               >
-                <RotateCcw className="w-2.5 h-2.5" />
+                <RotateCcw />
                 <span>重置</span>
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded p-0.5 cursor-pointer transition"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+              </Button>
+              <IconButton label="关闭" size="sm" onClick={onClose}>
+                <X />
+              </IconButton>
             </div>
           </div>
 
-          <div className="p-3 space-y-3 text-xs max-h-[72vh] overflow-y-auto">
-            {/* B. 核心区 1：流派预设列表 (无多重嵌套边框，依靠轻浅背景区分) */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[10.5px] text-zinc-400 font-medium px-0.5">
-                <span className="flex items-center gap-1">
-                  <BookOpen className="w-3 h-3" />
-                  <span>创作流派预设</span>
-                </span>
-                <span>单选即时生效</span>
+          <div className="px-4 pt-2 pb-4 space-y-5 text-xs max-h-[72vh] overflow-y-auto">
+            {/* B. 流派预设：浅底区分选中项，不加框 */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <SectionLabel icon={<BookOpen />}>流派</SectionLabel>
+                <span className="text-[11px] text-[var(--label-tertiary)]">点选即生效</span>
               </div>
-              <div className="space-y-0.5 pt-0.5">
+              <div className="space-y-0.5 -mx-1.5">
                 {ALL_PRESETS.map((preset) => {
                   const isSelected = activePresetId === preset.id;
                   return (
@@ -317,23 +312,23 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
                       key={preset.id}
                       type="button"
                       onClick={() => handleSelectPreset(preset)}
-                      className={`w-full text-left px-2.5 py-1.5 rounded-lg transition flex items-center justify-between cursor-pointer group ${
+                      className={`w-full text-left px-2.5 py-1.5 rounded-md transition-colors flex items-center justify-between cursor-pointer group ${
                         isSelected
-                          ? 'bg-accent/10 text-accent dark:text-accent-ink font-medium'
-                          : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/60'
+                          ? 'bg-[var(--accent-soft)] text-accent-ink font-medium'
+                          : 'text-[var(--label)] hover:bg-[var(--fill-tertiary)]'
                       }`}
                       title={preset.description}
                     >
                       <div className="truncate pr-2">
-                        <div className="flex items-center gap-1.5 text-[11.5px] leading-tight">
+                        <div className="flex items-center gap-1.5 text-[12.5px] leading-tight">
                           <span>{preset.name}</span>
                         </div>
-                        <div className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate mt-0.5">
+                        <div className="text-[11px] text-[var(--label-tertiary)] truncate mt-0.5">
                           {preset.badge}
                         </div>
                       </div>
                       {isSelected ? (
-                        <Check className="w-3.5 h-3.5 text-accent dark:text-accent-ink shrink-0" />
+                        <Check className="w-3.5 h-3.5 text-accent-ink shrink-0" />
                       ) : (
                         <span className="w-3.5 h-3.5 shrink-0 opacity-0 group-hover:opacity-30">
                           ✓
@@ -345,82 +340,48 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
               </div>
             </div>
 
-            {/* C. 核心区 2：叙事视角 (POV) 分段控制 */}
-            <div className="space-y-1 pt-1 border-t border-zinc-100 dark:border-zinc-800/60">
-              <div className="flex items-center gap-1 text-[10.5px] text-zinc-400 font-medium px-0.5">
-                <Eye className="w-3 h-3" />
-                <span>叙事视角 (POV 锁定)</span>
-              </div>
-              <div className="grid grid-cols-3 gap-0.5 bg-zinc-100/80 dark:bg-zinc-800/70 p-0.5 rounded-lg text-[10.5px]">
-                {[
+            {/* C. 叙事视角 (POV) 分段控制 */}
+            <div className="space-y-1.5">
+              <SectionLabel icon={<Eye />}>人称</SectionLabel>
+              <SegmentGroup
+                items={[
                   { id: 'third_limited' as const, label: '限知视角' },
                   { id: 'third_omniscient' as const, label: '全知视角' },
                   { id: 'first_person' as const, label: '第一人称' },
-                ].map((item) => {
-                  const isActive = currentStyle.pov === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handleSelectPov(item.id)}
-                      className={`py-1 px-1 rounded-md transition text-center truncate cursor-pointer ${
-                        isActive
-                          ? 'bg-white dark:bg-zinc-700 text-accent dark:text-accent-ink shadow-xs font-semibold'
-                          : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
+                ]}
+                value={currentStyle.pov}
+                onSelect={(id) => handleSelectPov(id)}
+              />
             </div>
 
-            {/* D. 核心区 3：去 AI 味白描强度 */}
-            <div className="space-y-1 pt-1 border-t border-zinc-100 dark:border-zinc-800/60">
-              <div className="flex items-center gap-1 text-[10.5px] text-zinc-400 font-medium px-0.5">
-                <ShieldCheck className="w-3 h-3" />
-                <span>去 AI 味白描强度</span>
-              </div>
-              <div className="grid grid-cols-3 gap-0.5 bg-zinc-100/80 dark:bg-zinc-800/70 p-0.5 rounded-lg text-[10.5px]">
-                {[
-                  { id: 'strict' as const, label: '极严苛' },
+            {/* D. 去 AI 味白描强度 */}
+            <div className="space-y-1.5">
+              <SectionLabel icon={<ShieldCheck />}>去 AI 味</SectionLabel>
+              <SegmentGroup
+                items={[
+                  { id: 'strict' as const, label: '严格' },
                   { id: 'standard' as const, label: '标准' },
-                  { id: 'off' as const, label: '常规' },
-                ].map((item) => {
-                  const isActive = currentStyle.deAiRigor === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handleSelectDeAi(item.id)}
-                      className={`py-1 px-1 rounded-md transition text-center truncate cursor-pointer ${
-                        isActive
-                          ? 'bg-white dark:bg-zinc-700 text-accent dark:text-accent-ink shadow-xs font-semibold'
-                          : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
+                  { id: 'off' as const, label: '宽松' },
+                ]}
+                value={currentStyle.deAiRigor}
+                onSelect={(id) => handleSelectDeAi(id)}
+              />
             </div>
 
-            {/* E. 渐进式折叠：深层自定义与禁忌词 (Progressive Disclosure) */}
-            <div className="pt-1 border-t border-zinc-100 dark:border-zinc-800/60">
+            {/* E. 渐进式折叠：深层自定义与禁忌词 */}
+            <div>
               <button
                 type="button"
                 onClick={() => setShowAdvanced(!showAdvanced)}
-                className="w-full flex items-center justify-between py-1 text-[10.5px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 transition cursor-pointer"
+                className="w-full flex items-center justify-between py-1 text-xs text-[var(--label-secondary)] hover:text-[var(--label)] transition-colors cursor-pointer"
               >
-                <span className="flex items-center gap-1 font-medium">
-                  <Sliders className="w-3 h-3 text-zinc-400" />
-                  <span>自定义禁忌词与基调</span>
+                <span className="flex items-center gap-1.5 font-medium">
+                  <Sliders className="w-3.5 h-3.5 text-[var(--label-tertiary)]" />
+                  <span>基调与禁用套话</span>
                 </span>
                 <ChevronDown
-                  className={`w-3 h-3 text-zinc-400 transition-transform ${
-                    showAdvanced ? 'rotate-180 text-accent' : ''
+                  className={`w-3.5 h-3.5 text-[var(--label-tertiary)] transition-transform ${
+                    showAdvanced ? 'rotate-180 text-accent-ink' : ''
                   }`}
                 />
               </button>
@@ -432,46 +393,44 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
                     animate={{ opacity: 1, height: 'auto' }}
                     exit={{ opacity: 0, height: 0 }}
                     transition={{ duration: 0.15 }}
-                    className="space-y-2.5 pt-2 overflow-hidden text-[11px]"
+                    className="space-y-4 pt-3 overflow-hidden"
                   >
                     {/* 自定义基调描述 */}
-                    <div className="space-y-1">
-                      <label className="text-[10px] text-zinc-400">专属行文基调</label>
+                    <div className="space-y-1.5">
+                      <label className="block text-xs text-[var(--label-secondary)]">行文基调</label>
                       <input
                         type="text"
                         value={currentStyle.tone}
                         onChange={(e) =>
                           setCurrentStyle((prev) => ({ ...prev, tone: e.target.value }))
                         }
-                        placeholder="如：爽快果断，强冲突，情节张力充沛"
-                        className="w-full px-2 py-1 bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-700/80 rounded-md text-[11px] text-zinc-800 dark:text-zinc-200 outline-none focus:border-accent"
+                        placeholder="如：克制、冷静，少抒情"
+                        className="ui-input ui-input--sm"
                       />
                     </div>
 
-                    {/* 禁忌套话黑名单 (温和灰阶标签，杜绝大红警报色) */}
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10px] text-zinc-400">
-                        <span>禁忌套话黑名单 ({currentStyle.bannedClichés.length})</span>
+                    {/* 禁忌套话黑名单（中性标签，不用警告色） */}
+                    <div className="space-y-1.5">
+                      <div className="text-xs text-[var(--label-secondary)]">
+                        <span>禁用套话（{currentStyle.bannedClichés.length}）</span>
                       </div>
-                      <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto p-1.5 rounded-md bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200/70 dark:border-zinc-800">
+                      <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto p-2 rounded-md bg-[var(--fill-quaternary)]">
                         {currentStyle.bannedClichés.map((cliche) => (
-                          <span
-                            key={cliche}
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-zinc-200/80 dark:border-zinc-700 text-[10px]"
-                          >
+                          <Tag key={cliche} className="pr-1">
                             <span className="truncate max-w-[120px]">{cliche}</span>
                             <button
                               type="button"
                               onClick={() => handleRemoveBanned(cliche)}
-                              className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-100 cursor-pointer font-bold"
+                              aria-label={`移除「${cliche}」`}
+                              className="px-0.5 rounded-sm text-[var(--label-tertiary)] hover:text-[var(--label)] cursor-pointer font-bold"
                             >
                               ×
                             </button>
-                          </span>
+                          </Tag>
                         ))}
                       </div>
 
-                      <div className="flex items-center gap-1 pt-0.5">
+                      <div className="flex items-center gap-2">
                         <input
                           type="text"
                           value={newBannedCliché}
@@ -482,22 +441,18 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
                               handleAddBanned();
                             }
                           }}
-                          placeholder="输入套话，回车添加..."
-                          className="flex-1 px-2 py-0.5 bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-700/80 rounded text-[10.5px] outline-none focus:border-accent"
+                          placeholder="输入一句套话，回车添加"
+                          className="ui-input ui-input--sm flex-1"
                         />
-                        <button
-                          type="button"
-                          onClick={handleAddBanned}
-                          className="px-2 py-0.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 rounded text-[10.5px] text-zinc-600 dark:text-zinc-300 font-medium transition cursor-pointer"
-                        >
+                        <Button size="sm" onClick={handleAddBanned}>
                           添加
-                        </button>
+                        </Button>
                       </div>
                     </div>
 
                     {/* 专属提示词附注 */}
-                    <div className="space-y-1">
-                      <label className="text-[10px] text-zinc-400">专属文风 Prompt 附注 (可选)</label>
+                    <div className="space-y-1.5">
+                      <label className="block text-xs text-[var(--label-secondary)]">补充要求（可选）</label>
                       <input
                         type="text"
                         value={currentStyle.customStylePrompt || ''}
@@ -507,20 +462,15 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
                             customStylePrompt: e.target.value,
                           }))
                         }
-                        placeholder="如：段落紧凑，章末多设悬念钩子"
-                        className="w-full px-2 py-1 bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-700/80 rounded-md text-[11px] text-zinc-800 dark:text-zinc-200 outline-none focus:border-accent"
+                        placeholder="如：段落短，章末留一个悬念"
+                        className="ui-input ui-input--sm"
                       />
                     </div>
 
-                    <div className="pt-1 flex justify-end">
-                      <button
-                        type="button"
-                        onClick={handleSaveCustom}
-                        disabled={isSaving}
-                        className="px-3 py-1 bg-accent text-white hover:bg-[#485fb0] rounded-md text-[11px] font-medium transition cursor-pointer shadow-2xs"
-                      >
-                        {isSaving ? '保存中...' : '保存自定义'}
-                      </button>
+                    <div className="flex justify-end">
+                      <Button variant="primary" size="sm" onClick={handleSaveCustom} disabled={isSaving}>
+                        {isSaving ? '正在保存…' : '保存'}
+                      </Button>
                     </div>
                   </motion.div>
                 )}
@@ -533,3 +483,42 @@ export const WritingStylePanel: React.FC<WritingStylePanelProps> = ({
     document.body,
   );
 };
+
+/** 浮层内的小节名：图标 + 黑体小字，不用全大写宽字距。 */
+const SectionLabel: React.FC<{ icon: React.ReactNode; children: React.ReactNode }> = ({ icon, children }) => (
+  <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--label-secondary)] [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-[var(--label-tertiary)]">
+    {icon}
+    <span>{children}</span>
+  </div>
+);
+
+interface SegmentGroupProps<T extends string> {
+  items: Array<{ id: T; label: string }>;
+  value: string;
+  onSelect: (id: T) => void;
+}
+
+/** 三选一的分段按钮：浅底托住，选中项抬起。 */
+function SegmentGroup<T extends string>({ items, value, onSelect }: SegmentGroupProps<T>): React.JSX.Element {
+  return (
+    <div className="grid grid-cols-3 gap-0.5 bg-[var(--fill-tertiary)] p-0.5 rounded-md text-xs">
+      {items.map((item) => {
+        const isActive = value === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => onSelect(item.id)}
+            className={`h-7 px-1 rounded-sm transition-colors text-center truncate cursor-pointer ${
+              isActive
+                ? 'bg-[var(--surface)] text-accent-ink shadow-raised font-semibold'
+                : 'text-[var(--label-secondary)] hover:text-[var(--label)]'
+            }`}
+          >
+            {item.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

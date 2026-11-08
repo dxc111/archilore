@@ -1,20 +1,12 @@
 // ============================================================================
-// Archilore — 内置网文专属工具箱：「去 AI 味道」与白描动作化润色视窗 (DeAiModal.tsx)
-// 治理 AI 机械套话、段末作文式升华、抽象形容词堆叠与均称长难句
+// Archilore — 润色正文 (DeAiModal.tsx)
+// 检出套话、段末升华与过于整齐的长句，给出修订稿对照
 // ============================================================================
 
 import React, { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import {
-  Sparkles,
-  Eraser,
-  Wand2,
-  AlertTriangle,
+  Loader2,
   CheckCircle2,
-  X,
-  ArrowRight,
-  ShieldAlert,
-  Zap,
   RefreshCw,
   Copy,
   Check,
@@ -25,31 +17,27 @@ import { useProjectStore } from '../../stores/project.store';
 import { useSeriesStore } from '../../stores/series.store';
 import type { DeAiPolishStyle } from '@shared/types/index.js';
 import { bookPov, bookWritingStyle, povMismatchNote } from '@shared/manuscript-rules';
-import { useDialog } from '../common/useDialog';
+import { Button, Dialog, IconButton, Notice, Tag } from '../ui';
 
 const STYLE_OPTIONS: Array<{
   id: DeAiPolishStyle;
   label: string;
-  badge: string;
   desc: string;
 }> = [
   {
     id: 'show_dont_tell',
-    label: '白描动作化',
-    badge: 'Show, Don\'t Tell',
-    desc: '将抽象情绪转化为冷汗、瞳孔收缩、后槽牙咬紧与刀剑微颤等生理微动作',
+    label: '写成动作',
+    desc: '把直接说出的情绪，改成人物的动作和细节。',
   },
   {
     id: 'pacing_speedup',
-    label: '网文短句提速',
-    badge: '短促有力',
-    desc: '打破匀称排比长句，按手机端阅读心流重构为 10~18 字冲击力短句',
+    label: '改成短句',
+    desc: '拆开过长、过于整齐的句子，读起来更快。',
   },
   {
     id: 'pure_de_ai',
-    label: '纯净剔除套话',
-    badge: '彻底除味',
-    desc: '斩断段末作文式升华结语，剔除“嘴角勾起弧度”等机械表达并保留原意',
+    label: '只删套话',
+    desc: '删掉段末的升华和常见套话，意思不变。',
   },
 ];
 
@@ -75,7 +63,6 @@ export const DeAiModal: React.FC = () => {
   const pov = bookPov(bookWritingStyle(currentProject, series).pov, undefined);
   const povNote = rewriteResult ? povMismatchNote(rewriteResult.polishedText, pov) : null;
   const [copied, setCopied] = useState(false);
-  const dialogRef = useDialog(isModalOpen, closeModal);
 
   // 打开弹窗后自动触发一次快速润色
   useEffect(() => {
@@ -90,237 +77,178 @@ export const DeAiModal: React.FC = () => {
     if (!rewriteResult) return;
     navigator.clipboard.writeText(rewriteResult.polishedText);
     setCopied(true);
-    showToast('已复制润色后文本到剪贴板', 'success');
+    showToast('已复制修订稿', 'success');
     setTimeout(() => setCopied(false), 2000);
   };
 
   return (
-    <div
-      onClick={closeModal}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 select-none"
-    >
-      <motion.div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="deai-dialog-title"
-        tabIndex={-1}
-        initial={{ opacity: 0, scale: 0.96, y: 15 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.96, y: 15 }}
-        transition={{ duration: 0.2 }}
-        onClick={(event) => event.stopPropagation()}
-        className="bg-white dark:bg-[#141517] border border-zinc-200 dark:border-[#3F3F3F] rounded-3xl shadow-2xl w-full max-w-4xl h-[86vh] flex flex-col overflow-hidden overscroll-contain outline-none"
-      >
-        {/* 顶部标题栏 */}
-        <div className="px-6 py-4 border-b border-zinc-200/80 dark:border-[#3F3F3F] flex items-center justify-between bg-zinc-50/50 dark:bg-[#0A0B0B]/60">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-accent text-white">
-              <Eraser className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 id="deai-dialog-title" className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                  文字润色 · 去除套话与动作白描
-                </h2>
-                <span className="text-[11px] px-2 py-0.5 rounded-full badge-subtle font-medium">
-                  去套话
-                </span>
-              </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                优化机械套话与段末升华，重构为画面感强烈的生理微动作与短句节奏
-              </p>
-            </div>
-          </div>
+    <Dialog
+      open={isModalOpen}
+      onClose={closeModal}
+      size="xl"
+      padded={false}
+      className="h-[86vh] select-none overscroll-contain"
+      title="润色正文"
+      description="找出套话，按所选方式改写。插入前可以对照原文。"
+      footerAlign="between"
+      footer={<>
+        <p className="ui-hint">
+          放弃后原段落不变。插入后才会进入正文。
+        </p>
 
-          <button
-            type="button"
-            aria-label="关闭"
-            onClick={closeModal}
-            className="p-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-xl hover:bg-zinc-100 dark:hover:bg-[#1c1d21] transition-colors cursor-pointer"
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" onClick={closeModal}>放弃</Button>
+          <Button
+            variant="primary"
+            onClick={applyAndClose}
+            disabled={!rewriteResult || isRewriting}
           >
-            <X className="w-5 h-5" />
-          </button>
+            <CheckCircle2 />
+            <span>插入修订</span>
+          </Button>
         </div>
-
-        {/* 规则检视横幅 */}
-        <div className="px-6 py-2.5 bg-zinc-50 dark:bg-[#0A0B0B]/90 border-b border-zinc-200/80 dark:border-[#3F3F3F] flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="w-4 h-4 text-accent shrink-0" />
-            <span className="text-zinc-700 dark:text-zinc-300 font-medium">
-              {lintResult ? lintResult.summary : '正在分析段落用词与句式结构...'}
-            </span>
-          </div>
+      </>}
+    >
+      {/* 检查结果与润色方式 */}
+      <div className="shrink-0 space-y-4 px-8 pt-5">
+        <div className="flex items-center justify-between gap-3 rounded-md bg-[var(--fill-quaternary)] px-3.5 py-2.5 text-[12.5px]">
+          <span className="min-w-0 font-medium text-[var(--label-secondary)]">
+            {lintResult ? lintResult.summary : '正在检查用词和句式…'}
+          </span>
           {lintResult && (
-            <span className="text-[11px] px-2 py-0.5 rounded-lg badge-subtle font-mono shrink-0">
-              套话指数: {lintResult.aiTasteScore}%
-            </span>
+            <Tag className="shrink-0 tabular-nums">套话程度 {lintResult.aiTasteScore}%</Tag>
           )}
         </div>
 
-        {/* 风格切换栏 */}
-        <div className="px-6 py-3 border-b border-zinc-200/80 dark:border-[#3F3F3F] bg-white dark:bg-[#141517]">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-            {STYLE_OPTIONS.map((opt) => (
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+          {STYLE_OPTIONS.map((opt) => {
+            const isSelected = selectedStyle === opt.id;
+            return (
               <button
                 key={opt.id}
+                type="button"
+                aria-pressed={isSelected}
                 onClick={() => {
                   setSelectedStyle(opt.id);
                   runRewrite(opt.id);
                 }}
-                className={`p-2.5 rounded-2xl border text-left transition cursor-pointer ${
-                  selectedStyle === opt.id
-                    ? 'border-accent bg-accent/8 dark:border-accent dark:bg-accent/15 ring-1 ring-accent'
-                    : 'border-zinc-200 dark:border-[#3F3F3F] hover:border-accent/60 dark:hover:border-accent/60'
-                }`}
+                className={`ui-choice flex-col gap-1 p-3${isSelected ? ' is-selected' : ''}`}
               >
-                <div className="flex items-center justify-between mb-0.5">
-                  <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                    {opt.label}
-                  </span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-[#0A0B0B] text-zinc-600 dark:text-[#BBBEC8] font-medium font-mono">
-                    {opt.badge}
-                  </span>
-                </div>
-                <p className="text-[11px] text-zinc-500 dark:text-[#BBBEC8]/70 line-clamp-2">
+                <span className={`text-[13px] font-semibold ${isSelected ? 'text-accent-ink' : 'text-[var(--label)]'}`}>
+                  {opt.label}
+                </span>
+                <span className="line-clamp-2 block text-[12px] leading-relaxed text-[var(--label-secondary)]">
                   {opt.desc}
-                </p>
+                </span>
               </button>
-            ))}
-          </div>
-
-          {/* 自定义微调指令输入 */}
-          <div className="mt-3 flex items-center gap-2">
-            <input
-              type="text"
-              value={customInstruction}
-              onChange={(e) => setCustomInstruction(e.target.value)}
-              placeholder="可选额外润色指令，如：角色性格更冷峻、强化夜雨打在斗笠上的声音..."
-              className="flex-1 px-3 py-1.5 text-xs bg-zinc-50 dark:bg-[#0A0B0B] border border-zinc-200 dark:border-[#3F3F3F] rounded-xl outline-none focus:ring-1 focus:ring-accent focus:border-accent text-zinc-800 dark:text-zinc-100"
-              onKeyDown={(e) => e.key === 'Enter' && runRewrite()}
-            />
-            <button
-              onClick={() => runRewrite()}
-              disabled={isRewriting}
-              className="px-3.5 py-1.5 rounded-lg btn-primary text-xs font-medium flex items-center gap-1.5 shadow-xs transition disabled:opacity-50 cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isRewriting ? 'animate-spin' : ''}`} />
-              <span>{isRewriting ? '润色中...' : '重新生成'}</span>
-            </button>
-          </div>
+            );
+          })}
         </div>
 
-        {/* 左右分栏 Diff 对比区 */}
-        <div className="flex-1 min-h-0 grid grid-cols-2 divide-x divide-gray-100 dark:divide-gray-800 bg-gray-50/30 dark:bg-gray-950/20">
-          {/* 左侧：待清洗原文 (包含检出的 AI 套话高亮) */}
-          <div className="flex flex-col h-full overflow-hidden p-5">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-bold text-gray-600 dark:text-gray-400">
-                待润色片段原文
-              </span>
-              <span className="text-[11px] text-gray-400">
-                {sourceText.length} 字
-              </span>
-            </div>
+        {/* 补充要求 */}
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            aria-label="补充要求"
+            value={customInstruction}
+            onChange={(e) => setCustomInstruction(e.target.value)}
+            placeholder="补充要求，可不填。如：她的语气再冷一些"
+            className="ui-input flex-1"
+            onKeyDown={(e) => e.key === 'Enter' && runRewrite()}
+          />
+          <Button
+            onClick={() => runRewrite()}
+            disabled={isRewriting}
+          >
+            <RefreshCw className={isRewriting ? 'animate-spin' : ''} />
+            <span>{isRewriting ? '正在润色…' : '重新生成'}</span>
+          </Button>
+        </div>
+      </div>
 
-            <div className="flex-1 overflow-y-auto p-4 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 text-xs text-gray-700 dark:text-gray-300 leading-relaxed font-serif whitespace-pre-wrap">
-              {sourceText}
-            </div>
-
-            {/* 检出的具体套话列表 */}
-            {lintResult && lintResult.issues.length > 0 && (
-              <div className="mt-3 p-2.5 rounded-xl bg-gray-100/70 dark:bg-gray-800/40 border border-gray-200/60 dark:border-gray-800 max-h-28 overflow-y-auto text-[11px] space-y-1">
-                {lintResult.issues.map((issue) => (
-                  <div key={issue.id} className="flex items-start gap-1.5 text-gray-600 dark:text-gray-300">
-                    <span className="text-rose-500 font-bold shrink-0">⚠️ 【{issue.matchedText}】</span>
-                    <span className="text-gray-500 dark:text-gray-400">{issue.explanation}</span>
-                  </div>
-                ))}
-              </div>
-            )}
+      {/* 左右对照 */}
+      <div className="grid min-h-0 flex-1 grid-cols-2 gap-6 px-8 py-6">
+        {/* 左侧：原文与检出的套话 */}
+        <div className="flex h-full min-h-0 flex-col overflow-hidden">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-[12px] font-semibold text-[var(--label-secondary)]">
+              原文
+            </span>
+            <span className="text-[11px] tabular-nums text-[var(--label-tertiary)]">
+              {sourceText.length} 字
+            </span>
           </div>
 
-          {/* 右侧：去 AI 味白描版结果 */}
-          <div className="flex flex-col h-full overflow-hidden p-5">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>白描润色结果</span>
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={handleCopyPolished}
-                  disabled={!rewriteResult}
-                  className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition p-1"
-                  title="复制结果"
-                >
-                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                </button>
-                <span className="text-[11px] text-gray-400">
-                  {rewriteResult ? `${rewriteResult.polishedText.length} 字` : ''}
-                </span>
-              </div>
-            </div>
+          <div className="flex-1 overflow-y-auto whitespace-pre-wrap rounded-lg bg-[var(--fill-quaternary)] p-4 font-display text-[13px] leading-relaxed text-[var(--label-secondary)]">
+            {sourceText}
+          </div>
 
-            <div className="flex-1 overflow-y-auto p-4 bg-white dark:bg-gray-900 rounded-2xl border border-rose-200 dark:border-rose-950 text-xs text-gray-800 dark:text-gray-100 leading-relaxed font-serif whitespace-pre-wrap shadow-xs relative">
-              {isRewriting ? (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/70 dark:bg-gray-900/70 backdrop-blur-2xs text-rose-600">
-                  <Wand2 className="w-6 h-6 animate-spin text-rose-500" />
-                  <span className="text-xs font-semibold">正在重构动作生理白描与节奏...</span>
+          {lintResult && lintResult.issues.length > 0 && (
+            <div className="mt-3 max-h-28 space-y-1 overflow-y-auto rounded-md bg-[var(--fill-quaternary)] p-3 text-[12px]">
+              {lintResult.issues.map((issue) => (
+                <div key={issue.id} className="flex items-start gap-1.5">
+                  <span className="shrink-0 font-semibold text-[var(--label)]">「{issue.matchedText}」</span>
+                  <span className="text-[var(--label-secondary)]">{issue.explanation}</span>
                 </div>
-              ) : rewriteResult ? (
-                rewriteResult.polishedText
-              ) : (
-                <span className="text-gray-400">点击下方按钮启动重构...</span>
-              )}
+              ))}
             </div>
-
-            {povNote && (
-              <div className="mt-3 text-[11px] text-amber-700 dark:text-amber-300">
-                {povNote}
-              </div>
-            )}
-            {/* 修改要点总结 */}
-            {rewriteResult && rewriteResult.changesSummary.length > 0 && (
-              <div className="mt-3 p-2.5 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-900/40 text-[11px] space-y-1">
-                <span className="font-bold text-emerald-700 dark:text-emerald-300 block mb-0.5">
-                  ✨ 润色重构要点：
-                </span>
-                {rewriteResult.changesSummary.map((c, i) => (
-                  <div key={i} className="text-gray-600 dark:text-gray-300 flex items-start gap-1">
-                    <span className="text-emerald-500 font-bold">•</span>
-                    <span>{c}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          )}
         </div>
 
-        {/* 底部操作工具栏 */}
-        <div className="px-6 py-3.5 border-t border-zinc-200/80 dark:border-[#3F3F3F] bg-white dark:bg-[#141517] flex items-center justify-between">
-          <div className="text-xs text-zinc-400 dark:text-zinc-500">
-            放弃后原段落不变。插入后才会进入正文。
+        {/* 右侧：润色结果 */}
+        <div className="flex h-full min-h-0 flex-col overflow-hidden">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-[12px] font-semibold text-[var(--label-secondary)]">
+              修订稿
+            </span>
+            <div className="flex items-center gap-1">
+              <IconButton
+                label="复制结果"
+                size="sm"
+                onClick={handleCopyPolished}
+                disabled={!rewriteResult}
+              >
+                {copied ? <Check className="text-[var(--success)]" /> : <Copy />}
+              </IconButton>
+              <span className="text-[11px] tabular-nums text-[var(--label-tertiary)]">
+                {rewriteResult ? `${rewriteResult.polishedText.length} 字` : ''}
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={closeModal}
-              className="px-4 py-2 text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-[#1c1d21] rounded-xl transition font-medium cursor-pointer"
-            >
-              放弃
-            </button>
-            <button
-              onClick={applyAndClose}
-              disabled={!rewriteResult || isRewriting}
-              className="px-5 py-2 btn-primary text-xs rounded-xl font-bold flex items-center gap-1.5 shadow-xs transition disabled:opacity-50 cursor-pointer"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>插入修订</span>
-            </button>
+          <div className="relative flex-1 overflow-y-auto whitespace-pre-wrap rounded-lg bg-[var(--content)] p-4 font-display text-[13px] leading-relaxed text-[var(--label)] shadow-raised">
+            {isRewriting ? (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[color-mix(in_srgb,var(--content)_75%,transparent)] font-ui text-[var(--label-tertiary)]">
+                <Loader2 className="h-5 w-5 animate-spin" />
+                <span className="text-[12px] font-medium">正在润色…</span>
+              </div>
+            ) : rewriteResult ? (
+              rewriteResult.polishedText
+            ) : (
+              <span className="font-ui text-[var(--label-tertiary)]">点「重新生成」开始润色。</span>
+            )}
           </div>
+
+          {povNote && (
+            <p className="mt-3 text-[12px] text-[var(--warning-ink)]">
+              {povNote}
+            </p>
+          )}
+          {rewriteResult && rewriteResult.changesSummary.length > 0 && (
+            <Notice tone="success" className="mt-3">
+              <span className="mb-0.5 block font-semibold">
+                改了这些地方
+              </span>
+              {rewriteResult.changesSummary.map((c, i) => (
+                <div key={i} className="flex items-start gap-1.5 text-[var(--label-secondary)]">
+                  <span aria-hidden="true">•</span>
+                  <span>{c}</span>
+                </div>
+              ))}
+            </Notice>
+          )}
         </div>
-      </motion.div>
-    </div>
+      </div>
+    </Dialog>
   );
 };

@@ -10,6 +10,14 @@ export type LocationType =
   | 'exterior'  // 旷野 / 战场 / 险境
   | 'realm';    // 秘境 / 位面 / 异度空间
 
+/** 地点类型在界面上的名称，各处统一引用。 */
+export const LOCATION_TYPE_LABELS: Record<LocationType, string> = {
+  landmark: '城镇地标',
+  interior: '室内',
+  exterior: '野外',
+  realm: '秘境',
+};
+
 /**
  * 场景与地点卡片 — 作为 L1 知识图谱的核心空间节点与 L3 工作记忆的环境载体。
  */

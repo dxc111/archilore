@@ -6,6 +6,7 @@ import { useOutlineStore } from '../../stores/outline.store';
 import { useAgentStore } from '../../stores/agent.store';
 import { showToast } from '../../stores/toast.store';
 import type { PlotHook } from '@shared/types/index.js';
+import { Button, Notice, SectionTitle } from '../ui';
 
 export const ChapterReviewList: React.FC = () => {
   const { currentProject, characters } = useProjectStore();
@@ -66,7 +67,7 @@ export const ChapterReviewList: React.FC = () => {
     void window.api.mention
       .note({ projectId: currentProject.id, nodeId: activeNode?.id, name })
       .then((res) => {
-        showToast(res.success ? `「${name}」记入待确认` : '这个称呼已经在档案里', 'info');
+        showToast(res.success ? `已把「${name}」记入待确认` : '这个称呼已经在档案里', 'info');
       });
   };
 
@@ -82,30 +83,30 @@ export const ChapterReviewList: React.FC = () => {
 
   return (
     <div className="space-y-2">
-      <div>
-        <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-100">本章核对</div>
-        <p className="text-[11px] text-zinc-400 mt-1">清单只供你自己改。打开它不会替换正文。</p>
+      <div className="mb-3">
+        <SectionTitle as="h3">本章核对</SectionTitle>
+        <p className="text-xs text-[var(--label-tertiary)] mt-1.5">这里只列出疑点，不会改动正文。</p>
       </div>
       {findings.length === 0 && violations.length === 0 && !isAuditing ? (
-        <p className="text-xs text-zinc-500">
+        <p className="text-[12.5px] text-[var(--label-secondary)]">
           {checkedHere ? '模型看过了，没有发现和设定冲突的地方。' : '这一章暂时没有列出疑点。'}
         </p>
       ) : (
         findings.map((finding) => (
-          <div key={finding.id} className="px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-900">
+          <div key={finding.id} className="ui-card ui-card--flat px-3 py-2.5">
             <button
               type="button"
               onClick={() => requestFocusSnippet(finding.snippet)}
               className="w-full text-left cursor-pointer"
             >
-              <div className="text-xs font-medium text-zinc-800 dark:text-zinc-100">{finding.title}</div>
-              <div className="text-[11px] text-zinc-500 mt-0.5">{finding.detail}</div>
+              <div className="text-[12.5px] font-medium text-[var(--label)]">{finding.title}</div>
+              <div className="text-xs leading-relaxed text-[var(--label-tertiary)] mt-0.5">{finding.detail}</div>
             </button>
             {finding.kind === 'name' && finding.snippet && (
-              <div className="mt-1.5 text-[11px]">
-                <button type="button" className="text-accent cursor-pointer" onClick={() => noteName(finding.snippet)}>
+              <div className="mt-2 flex justify-end">
+                <Button variant="tinted" size="sm" onClick={() => noteName(finding.snippet)}>
                   记入待确认
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -113,33 +114,31 @@ export const ChapterReviewList: React.FC = () => {
       )}
 
       {violations.map((violation, index) => (
-        <div key={`${violation.type}-${index}`} className="px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-900">
+        <div key={`${violation.type}-${index}`} className="ui-card ui-card--flat px-3 py-2.5">
           <button
             type="button"
             disabled={!violation.quote}
             onClick={() => violation.quote && requestFocusSnippet(violation.quote)}
             className="w-full text-left cursor-pointer disabled:cursor-default"
           >
-            <div className="text-xs font-medium text-zinc-800 dark:text-zinc-100">{violation.message}</div>
-            {violation.rule && <div className="text-[11px] text-zinc-500 mt-0.5">对照：{violation.rule}</div>}
-            {violation.quote && <div className="text-[11px] text-zinc-400 mt-0.5">原句：{violation.quote}</div>}
-            {violation.suggestion && <div className="text-[11px] text-zinc-500 mt-0.5">可以：{violation.suggestion}</div>}
+            <div className="text-[12.5px] font-medium text-[var(--label)]">{violation.message}</div>
+            {violation.rule && <div className="text-xs leading-relaxed text-[var(--label-secondary)] mt-0.5">对照：{violation.rule}</div>}
+            {violation.quote && <div className="text-xs leading-relaxed text-[var(--label-tertiary)] mt-0.5">原句：{violation.quote}</div>}
+            {violation.suggestion && <div className="text-xs leading-relaxed text-[var(--label-secondary)] mt-0.5">可以：{violation.suggestion}</div>}
           </button>
-          <button
-            type="button"
-            className="mt-1.5 text-[11px] text-zinc-400 cursor-pointer"
-            onClick={() => dismissViolation(index)}
-          >
-            忽略
-          </button>
+          <div className="mt-2 flex justify-end">
+            <Button variant="ghost" size="sm" onClick={() => dismissViolation(index)}>
+              忽略
+            </Button>
+          </div>
         </div>
       ))}
 
-      {isAuditing && <p className="text-[11px] text-zinc-500">正在看这一章…</p>}
-      {auditError && <p className="text-[11px] text-amber-700 dark:text-amber-300">{auditError}</p>}
-      <button type="button" onClick={askModel} className="text-[11px] text-zinc-400 hover:text-zinc-700 cursor-pointer">
+      {isAuditing && <p className="text-xs text-[var(--label-tertiary)]">正在看这一章…</p>}
+      {auditError && <Notice tone="warning">{auditError}</Notice>}
+      <Button variant="ghost" size="sm" onClick={askModel} className="-ml-2.5">
         让模型再看一遍这一章
-      </button>
+      </Button>
     </div>
   );
 };

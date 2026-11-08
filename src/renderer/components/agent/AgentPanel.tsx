@@ -52,6 +52,10 @@ import {
   ExternalLink,
   Filter,
   Loader2,
+  BookOpen,
+  PenLine,
+  ListPlus,
+  Type,
 } from 'lucide-react';
 import { useAgentStore, type AgentChatMessage } from '../../stores/agent.store';
 import { useProjectStore } from '../../stores/project.store';
@@ -64,10 +68,11 @@ import { useOutlineStore } from '../../stores/outline.store';
 import { useEditorStore } from '../../stores/editor.store';
 import { useUIStore } from '../../stores/ui.store';
 import { useNamingStore } from '../../stores/naming.store';
-import { showToast } from '../../stores/toast.store';
+import { showError, showToast } from '../../stores/toast.store';
 import { useAnchoredPopup } from '../common/useAnchoredPopup';
 import { useDialog } from '../common/useDialog';
 import { Tooltip } from '../common/Tooltip';
+import { Button, IconButton, Tabs, Notice, Tag, EmptyState, type TagProps } from '../ui';
 import {
   getModelsForProvider,
   findModelMeta,
@@ -85,6 +90,7 @@ import { MemoryBackfillCard } from './MemoryBackfillCard';
 import { BranchSwitcher, ClicheNote, TurnProvenance } from './TurnProvenance';
 import { replyIsProse } from '@shared/cowrite-provenance';
 import type { Axiom, AxiomCategory, CowriteMessageMetadata, LoreScope } from '@shared/types/index.js';
+import { LOCATION_TYPE_LABELS } from '@shared/types/location';
 
 function draftPaused(metadata: CowriteMessageMetadata | undefined): boolean {
   if (!metadata) return false;
@@ -100,42 +106,44 @@ function turnError(message: AgentChatMessage): string {
   return 'error' in turn && typeof turn.error === 'string' ? turn.error : '这次生成未完成';
 }
 
-const CATEGORY_MAP: Record<string, { label: string; color: string }> = {
-  power: { label: '力量体系', color: 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400' },
-  physics: { label: '物理法则', color: 'bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400' },
-  geography: { label: '地理空间', color: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400' },
-  society: { label: '社会阶层', color: 'bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-400' },
-  constraint: { label: '行为红线', color: 'bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-400' },
-  custom: { label: '世界设定', color: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' },
+type LoreTone = NonNullable<TagProps['tone']>;
+
+const CATEGORY_MAP: Record<string, { label: string; tone: LoreTone }> = {
+  power: { label: '力量体系', tone: 'warning' },
+  physics: { label: '物理法则', tone: 'accent' },
+  geography: { label: '地理空间', tone: 'world' },
+  society: { label: '社会阶层', tone: 'story' },
+  constraint: { label: '行为红线', tone: 'danger' },
+  custom: { label: '世界设定', tone: 'neutral' },
 };
 
-const LOCATION_TYPE_MAP: Record<string, { label: string; color: string; icon: typeof Castle }> = {
-  landmark: { label: '地标据点', color: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400 border-amber-200 dark:border-amber-800', icon: Castle },
-  interior: { label: '室内空间', color: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400 border-blue-200 dark:border-blue-800', icon: Building },
-  exterior: { label: '旷野险境', color: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800', icon: TreePine },
-  realm: { label: '秘境位面', color: 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-400 border-purple-200 dark:border-purple-800', icon: Layers },
+const LOCATION_TYPE_MAP: Record<string, { label: string; tone: LoreTone; icon: typeof Castle }> = {
+  landmark: { label: LOCATION_TYPE_LABELS.landmark, tone: 'warning', icon: Castle },
+  interior: { label: LOCATION_TYPE_LABELS.interior, tone: 'accent', icon: Building },
+  exterior: { label: LOCATION_TYPE_LABELS.exterior, tone: 'world', icon: TreePine },
+  realm: { label: LOCATION_TYPE_LABELS.realm, tone: 'story', icon: Layers },
 };
 
-const ROLE_MAP: Record<string, { label: string; color: string }> = {
-  protagonist: { label: '主角', color: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800' },
-  antagonist: { label: '反派', color: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border-rose-200 dark:border-rose-800' },
-  supporting: { label: '配角', color: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400 border-blue-200 dark:border-blue-800' },
-  minor: { label: '龙套', color: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700' },
+const ROLE_MAP: Record<string, { label: string; tone: LoreTone }> = {
+  protagonist: { label: '主角', tone: 'accent' },
+  antagonist: { label: '反派', tone: 'danger' },
+  supporting: { label: '配角', tone: 'character' },
+  minor: { label: '龙套', tone: 'neutral' },
 };
 
 const PROSE_INSPIRATION_CHIPS = [
-  { label: '激化冲突', icon: Swords, prompt: '加快当前叙事节奏，引入突发危机或理念交锋' },
-  { label: '环境渲染', icon: CloudRain, prompt: '丰富当前场景的光影细节、气味声效与压抑/神秘氛围' },
-  { label: '心理独白', icon: MessageSquareQuote, prompt: '深入挖掘主角当前的潜意识动机与复杂心理活动' },
-  { label: '生动交锋', icon: Theater, prompt: '展开一段性格鲜明、带有言外之意的交锋对白' },
-  { label: '伏笔线索', icon: Puzzle, prompt: '在此处巧妙埋下一处不易察觉但至关重要的线索' },
+  { label: '激化冲突', icon: Swords, prompt: '加快节奏，让冲突来得更急一些' },
+  { label: '写环境', icon: CloudRain, prompt: '补一点这个场景的光线、声音和气味' },
+  { label: '写心理', icon: MessageSquareQuote, prompt: '写写主角此刻心里在想什么' },
+  { label: '写对话', icon: Theater, prompt: '写一段有潜台词的对话' },
+  { label: '埋线索', icon: Puzzle, prompt: '在这里埋一条不显眼的线索' },
 ];
 
 const OUTLINE_INSPIRATION_CHIPS = [
   { label: '规划后续大纲', icon: ListTree, prompt: '请写出接下来 3 章的标题和梗概。这只是待确认的草案，不要直接改大纲。' },
   { label: '批量增加章节', icon: Plus, prompt: '请拟后续 3 章的标题和冲突。这只是待确认的草案，不要直接改大纲。' },
   { label: '创建新分卷', icon: Layers, prompt: '请拟下一个分卷的标题和开篇。这只是待确认的草案，不要直接改大纲。' },
-  { label: '梳理主线节奏', icon: BrainCircuit, prompt: '请全面梳理当前大纲的主线冲突与节奏发展，分析高潮曲线与伏笔回收的合理性。' },
+  { label: '梳理主线节奏', icon: BrainCircuit, prompt: '看看大纲的主线和节奏：哪里松了，哪些线索还没收。' },
   { label: '设定核对', icon: ShieldCheck, prompt: '核对当前大纲是否和已有规则或主要人物的设定矛盾。' },
 ];
 
@@ -433,7 +441,7 @@ export const AgentPanel: React.FC = () => {
       showToast('规则已删除', 'success');
     } catch (err) {
       console.error('Delete axiom failed:', err);
-      showToast('没有删掉这条规则，请重试', 'error');
+      showError('删除规则', err);
     }
   };
 
@@ -468,7 +476,7 @@ export const AgentPanel: React.FC = () => {
       showToast(`已起草「${proposal.title}」，核对后再保存`, 'success');
     } catch (err) {
       console.error('Generate axiom failed:', err);
-      showToast('AI 构想设定失败', 'error');
+      showError('起草规则', err);
     } finally {
       setIsGeneratingAxiom(false);
     }
@@ -478,7 +486,7 @@ export const AgentPanel: React.FC = () => {
     if (!currentProject) return;
     setIsGeneratingAxiom(true);
     try {
-      showToast('AI 正在扩写与完善设定机制与代价细节...', 'info');
+      showToast('正在补全…', 'info');
       const seedPrompt = [
         newAxiomTitle.trim() ? `【设定名称】：${newAxiomTitle.trim()}` : '',
         newAxiomContent.trim() ? `【初步构思/草案】：${newAxiomContent.trim()}` : '',
@@ -502,10 +510,10 @@ export const AgentPanel: React.FC = () => {
       }
       setNewAxiomContent(proposal.content);
       if (proposal.category) setNewAxiomCategory(proposal.category);
-      showToast('AI 已完善设定机制与代价细节', 'success');
+      showToast('已补全，核对后再保存', 'success');
     } catch (err) {
       console.error('Polish axiom failed:', err);
-      showToast('AI 完善设定失败', 'error');
+      showError('补全规则', err);
     } finally {
       setIsGeneratingAxiom(false);
     }
@@ -519,9 +527,9 @@ export const AgentPanel: React.FC = () => {
         projectId: currentProject.id,
         location: locName,
       });
-      showToast(`已将当前章节【${activeNode.title}】的地点设为【${locName}】`, 'success');
-    } catch {
-      showToast('设置章节地点失败', 'error');
+      showToast(`本章地点：${locName}`, 'success');
+    } catch (err) {
+      showError('设置本章地点', err);
     }
   };
 
@@ -546,7 +554,7 @@ export const AgentPanel: React.FC = () => {
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard.writeText(text);
     setCopiedId(id);
-    showToast('已复制到剪贴板', 'info');
+    showToast('已复制', 'info');
     setTimeout(() => setCopiedId(null), 2000);
   };
 
@@ -557,37 +565,13 @@ export const AgentPanel: React.FC = () => {
 
   return (
     <aside aria-label="伴写面板" className="agent-panel inspector w-full h-full min-w-0 flex flex-col select-none text-[13px]">
-      <div className="h-11 flex items-center px-2 gap-2 shrink-0 border-b border-[var(--separator)]">
-        <div className="segmented flex-1 min-w-0" role="tablist" aria-label="伴写">
-          {TABS.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setActiveTab(tab.id)}
-                className={`segmented-item flex-1 min-w-0 text-[12px] ${isActive ? 'is-on' : ''}`}
-              >
-                <Icon className="agent-tab-icon w-3.5 h-3.5 shrink-0" />
-                <span className="whitespace-nowrap">{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+      <div className="h-12 flex items-center px-2.5 gap-2 shrink-0 border-b border-[var(--separator)]">
+        <Tabs fill label="伴写" items={TABS} value={activeTab} onChange={setActiveTab} className="flex-1" />
 
-        <div className="w-px h-4 bg-[var(--separator)] shrink-0" aria-hidden="true" />
         <Tooltip content="收起伴写面板" shortcut="⌘+Shift+R" side="left">
-          <button
-            type="button"
-            onClick={toggleRightSidebar}
-            aria-label="收起伴写面板"
-            className="toolbar-btn shrink-0"
-          >
-            <PanelRightClose className="w-3.5 h-3.5" />
-          </button>
+          <IconButton label="收起伴写面板" title="" size="sm" onClick={toggleRightSidebar}>
+            <PanelRightClose />
+          </IconButton>
         </Tooltip>
       </div>
 
@@ -596,7 +580,7 @@ export const AgentPanel: React.FC = () => {
         <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden relative">
           {currentProject && <ProposalInbox projectId={currentProject.id} />}
           {/* 顶部单行会话与历史管理条 (Refactoring UI 紧凑单行无遮挡设计) */}
-          <div className="px-2.5 py-1.5 border-b border-[var(--separator)] flex items-center justify-between gap-1.5 relative select-none">
+          <div className="px-3 pt-2.5 pb-1 flex items-center justify-between gap-1.5 relative select-none">
             {/* 左侧：当前会话与历史列表切换 */}
             <div className="flex flex-1 items-center gap-1.5 min-w-0">
               <button
@@ -609,16 +593,16 @@ export const AgentPanel: React.FC = () => {
                   setIsModelMenuOpen(false);
                   setIsWritingStylePanelOpen(false);
                 }}
-                className="flex min-w-0 items-center gap-1 px-1.5 py-0.5 rounded text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition cursor-pointer"
-                title="查看与切换历史对话存档"
+                className="flex min-w-0 h-7 items-center gap-1.5 px-2 rounded-sm text-[var(--label-secondary)] hover:text-[var(--label)] hover:bg-[var(--fill-tertiary)] transition-colors cursor-pointer"
+                title="对话记录"
               >
-                <History className="w-3.5 h-3.5 shrink-0" />
-                <span className="font-medium text-[11px] truncate">
+                <History className="w-3.5 h-3.5 shrink-0 text-[var(--label-tertiary)]" />
+                <span className="font-medium text-[12px] truncate">
                   {currentSession?.title || '新对话'}
                 </span>
                 <ChevronDown
-                  className={`w-3 h-3 shrink-0 text-zinc-400 transition-transform ${
-                    isHistoryOpen ? 'rotate-180 text-accent' : ''
+                  className={`w-3 h-3 shrink-0 text-[var(--label-tertiary)] transition-transform ${
+                    isHistoryOpen ? 'rotate-180 text-accent-ink' : ''
                   }`}
                 />
               </button>
@@ -636,32 +620,32 @@ export const AgentPanel: React.FC = () => {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -4, scale: 0.98 }}
                     transition={{ duration: 0.15, ease: 'easeOut' }}
-                    className="bg-white dark:bg-[#16171b] border border-zinc-200/90 dark:border-zinc-800 rounded-xl p-2.5 space-y-2 text-xs shadow-xl overflow-hidden"
+                    className="ui-popover p-2 space-y-1.5 text-xs overflow-hidden"
                   >
-                    <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 pb-1 border-b border-zinc-100 dark:border-zinc-800">
-                      <span className="flex items-center gap-1">
-                        <MessageSquare className="w-3.5 h-3.5 text-accent" />
+                    <div className="flex items-center justify-between gap-2 px-1.5 pt-0.5">
+                      <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--label)]">
+                        <MessageSquare className="w-3.5 h-3.5 text-[var(--label-tertiary)]" />
                         <span>对话历史记录 ({sessions.length})</span>
                       </span>
-                      <button
-                        type="button"
+                      <Button
+                        variant="link"
+                        size="sm"
                         onClick={() => {
                           if (currentProject) {
                             createSession(currentProject.id, activeNode?.id || null);
-                            showToast('已开启新会话', 'info');
+                            showToast('已新建对话', 'info');
                           }
                         }}
-                        className="text-accent dark:text-accent-ink text-[10px] hover:underline flex items-center gap-0.5 cursor-pointer"
                       >
-                        <Plus className="w-2.5 h-2.5" />
+                        <Plus />
                         <span>新建</span>
-                      </button>
+                      </Button>
                     </div>
 
-                    <div className="max-h-[220px] overflow-y-auto space-y-1">
+                    <div className="max-h-[220px] overflow-y-auto space-y-0.5">
                       {sessions.length === 0 ? (
-                        <div className="text-center py-5 text-[11px] text-zinc-400">
-                          暂无历史对话，点击「新建」开启
+                        <div className="text-center py-6 text-[12px] text-[var(--label-tertiary)]">
+                          还没有对话记录
                         </div>
                       ) : (
                         sessions.map((s) => {
@@ -669,22 +653,22 @@ export const AgentPanel: React.FC = () => {
                           return (
                             <div
                               key={s.id}
-                              className={`flex items-center justify-between p-2 rounded-lg text-xs transition cursor-pointer group ${
+                              className={`flex items-center justify-between px-2 py-1.5 rounded-md text-xs transition-colors cursor-pointer group ${
                                 isActive
-                                  ? 'bg-accent/10 text-accent dark:text-accent-ink font-semibold border border-accent/20'
-                                  : 'hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                                  ? 'bg-[var(--accent-soft)] text-accent-ink font-semibold'
+                                  : 'hover:bg-[var(--fill-tertiary)] text-[var(--label-secondary)]'
                               }`}
                             >
                               <button
                                 type="button"
                                 onClick={() => selectSession(s.id)}
                                 aria-current={isActive ? 'true' : undefined}
-                                className="min-w-0 flex-1 rounded text-left pr-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+                                className="min-w-0 flex-1 rounded-sm text-left pr-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
                               >
-                                <span className="block truncate text-[11px] font-medium">
-                                  {s.title || '灵感会话'}
+                                <span className="block truncate text-[12.5px] font-medium">
+                                  {s.title || '未命名对话'}
                                 </span>
-                                <span className="block text-[9.5px] text-zinc-400 mt-0.5">
+                                <span className="block text-[11px] font-normal text-[var(--label-tertiary)] mt-0.5 tabular-nums">
                                   {s.updatedAt?.slice(0, 16).replace('T', ' ')}
                                 </span>
                               </button>
@@ -694,13 +678,13 @@ export const AgentPanel: React.FC = () => {
                                   e.stopPropagation();
                                   if (currentProject) {
                                     deleteSession(s.id, currentProject.id);
-                                    showToast('已删除会话记录', 'info');
+                                    showToast('已删除对话', 'info');
                                   }
                                 }}
-                                className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 p-1 text-zinc-400 hover:text-rose-500 rounded transition cursor-pointer"
-                                title="删除此会话"
+                                className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 p-1 text-[var(--label-tertiary)] hover:text-[var(--danger-ink)] hover:bg-[var(--danger-soft)] rounded-sm transition cursor-pointer"
+                                title="删除这段对话"
                               >
-                                <Trash2 className="w-3 h-3" />
+                                <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
                           );
@@ -718,39 +702,38 @@ export const AgentPanel: React.FC = () => {
             <div className="flex max-w-[45%] min-w-0 items-center gap-1.5">
               {activeNode ? (
                 <span
-                  className="px-1.5 py-0.5 rounded bg-zinc-200/60 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 text-[10px] font-medium truncate"
-                  title={`当前关联章节: ${activeNode.title}`}
+                  className="ui-tag block min-w-0 truncate leading-5"
+                  title={`关联章节：${activeNode.title}`}
                 >
                   📖 {activeNode.title}
                 </span>
               ) : (
                 <span
-                  className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-[10px] font-medium whitespace-nowrap flex items-center gap-1"
-                  title="未绑定特定章节，处于全书故事架构与大纲设计模式"
+                  className="ui-tag ui-tag--accent"
+                  title="没有关联章节，适合规划全书"
                 >
-                  <Compass className="w-2.5 h-2.5" />
+                  <Compass />
                   <span>大纲构思</span>
                 </span>
               )}
 
-              <button
-                type="button"
+              <IconButton
+                label="新对话"
+                size="sm"
                 onClick={() => {
                   if (currentProject) {
                     createSession(currentProject.id, activeNode?.id || null);
-                    showToast('已开启新创作会话', 'info');
+                    showToast('已新建对话', 'info');
                   }
                 }}
-                className="shrink-0 p-1 rounded text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition cursor-pointer"
-                title="开启新对话会话"
               >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
+                <Plus />
+              </IconButton>
             </div>
           </div>
 
           {/* 顶部单行胶囊工具栏：左模型，右文风 (Refactoring UI 紧凑单行无遮挡设计) */}
-          <div className="px-2.5 py-1.5 bg-zinc-50/80 dark:bg-zinc-900/60 border-b border-zinc-200/70 dark:border-zinc-800/70 flex items-center justify-between gap-1.5 relative select-none">
+          <div className="px-3 pb-2.5 border-b border-[var(--separator)] flex items-center justify-between gap-1.5 relative select-none">
             {/* 左侧：伴写大模型胶囊 */}
             <div className="relative min-w-0 flex-1">
               <button
@@ -763,14 +746,14 @@ export const AgentPanel: React.FC = () => {
                   setIsModelMenuOpen(!isModelMenuOpen);
                   setIsWritingStylePanelOpen(false);
                 }}
-                className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100 transition min-w-0 max-w-full cursor-pointer"
-                title="点击切换伴写模型"
+                className="flex h-7 items-center gap-1.5 px-2 rounded-sm text-[12px] font-medium text-[var(--label-secondary)] hover:bg-[var(--fill-tertiary)] hover:text-[var(--label)] transition-colors min-w-0 max-w-full cursor-pointer"
+                title="切换模型"
               >
-                <Cpu className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                <Cpu className="w-3.5 h-3.5 text-[var(--label-tertiary)] shrink-0" />
                 <span className="truncate">{activeModelMeta?.name || activeModelId || '选择模型'}</span>
                 <ChevronDown
-                  className={`w-3 h-3 text-zinc-400 shrink-0 transition-transform ${
-                    isModelMenuOpen ? 'rotate-180 text-indigo-500' : ''
+                  className={`w-3 h-3 text-[var(--label-tertiary)] shrink-0 transition-transform ${
+                    isModelMenuOpen ? 'rotate-180 text-accent-ink' : ''
                   }`}
                 />
               </button>
@@ -788,24 +771,20 @@ export const AgentPanel: React.FC = () => {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -6, scale: 0.98 }}
                     transition={{ duration: 0.15, ease: 'easeOut' }}
-                    className="bg-white dark:bg-[#16171b] border border-zinc-200/90 dark:border-zinc-800 rounded-xl p-3 space-y-2.5 text-xs shadow-xl overflow-hidden"
+                    className="ui-popover p-3.5 space-y-3 text-xs overflow-hidden"
                   >
-                    <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
-                      <span className="flex items-center gap-1">
-                        <Sliders className="w-3 h-3 text-indigo-500" />
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--label)]">
+                        <Sliders className="w-3.5 h-3.5 text-[var(--label-tertiary)]" />
                         <span>伴写模型</span>
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setIsModelMenuOpen(false)}
-                        className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 text-[10px] cursor-pointer"
-                      >
+                      <Button variant="ghost" size="sm" className="-mr-1.5" onClick={() => setIsModelMenuOpen(false)}>
                         收起
-                      </button>
+                      </Button>
                     </div>
 
-                    <div>
-                      <label className="block text-[10px] text-zinc-400 mb-0.5">服务商</label>
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-medium text-[var(--label-tertiary)]">服务商</label>
                       <select
                         aria-label="服务商"
                         value={activeProvider}
@@ -815,34 +794,34 @@ export const AgentPanel: React.FC = () => {
                           setIsCustomModelInput(false);
                           setCustomModelInput('');
                         }}
-                        className="w-full px-2 py-1 text-[11px] bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:border-indigo-500 font-medium text-zinc-800 dark:text-zinc-200"
+                        className="ui-select ui-select--sm"
                       >
-                        <option value="zai-coding-cn">智谱 GLM Coding Plan (专享端点)</option>
-                        <option value="deepseek">DeepSeek (官方端点)</option>
-                        <option value="openai">OpenAI (官方端点)</option>
-                        <option value="google">Google Gemini (官方端点)</option>
-                        <option value="anthropic">Anthropic Claude (官方端点)</option>
-                        <option value="openrouter">OpenRouter (多模型网关)</option>
-                        <option value="zai">Z.AI Coding (国际端点)</option>
+                        <option value="zai-coding-cn">智谱 GLM Coding Plan</option>
+                        <option value="deepseek">DeepSeek</option>
+                        <option value="openai">OpenAI</option>
+                        <option value="google">Google Gemini</option>
+                        <option value="anthropic">Anthropic Claude</option>
+                        <option value="openrouter">OpenRouter</option>
+                        <option value="zai">Z.AI Coding Plan</option>
                         <option value="groq">Groq</option>
-                        <option value="ollama">Ollama (本地模型)</option>
-                        <option value="custom">自定义兼容端点</option>
+                        <option value="ollama">Ollama（本地）</option>
+                        <option value="custom">自定义端点</option>
                       </select>
                     </div>
 
-                    <div>
-                      <div className="flex items-center justify-between mb-0.5">
-                        <label className="text-[10px] text-zinc-400">模型</label>
-                        <button
-                          type="button"
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[11px] font-medium text-[var(--label-tertiary)]">模型</label>
+                        <Button
+                          variant="link"
                           onClick={handleSyncModels}
                           disabled={isSyncingModels}
-                          className="inline-flex items-center gap-0.5 text-[9px] text-indigo-600 dark:text-indigo-400 hover:underline disabled:opacity-50 cursor-pointer"
-                          title="从服务商端点同步最新模型"
+                          className="text-[11px] gap-1 [&>svg]:w-3 [&>svg]:h-3"
+                          title="从服务商拉取最新列表"
                         >
-                          <RefreshCw className={`w-2 h-2 ${isSyncingModels ? 'animate-spin' : ''}`} />
+                          <RefreshCw className={isSyncingModels ? 'animate-spin' : ''} />
                           <span>{isSyncingModels ? '同步中' : '同步模型'}</span>
-                        </button>
+                        </Button>
                       </div>
                       <select
                         aria-label="模型"
@@ -855,12 +834,12 @@ export const AgentPanel: React.FC = () => {
                             setActiveModel(activeProvider, e.target.value);
                           }
                         }}
-                        className="w-full px-2 py-1 text-[11px] bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:border-indigo-500 font-medium text-zinc-800 dark:text-zinc-200"
+                        className="ui-select ui-select--sm"
                       >
                         <option value="" disabled>选择模型</option>
                         {models.map((m) => (
                           <option key={m.id} value={m.id}>
-                            {m.name} {m.tag ? `[${m.tag}]` : m.reasoning ? '[思维链]' : ''}
+                            {m.name} {m.tag ? `[${m.tag}]` : m.reasoning ? '（推理）' : ''}
                           </option>
                         ))}
                         {!isCustomModelInput && activeModelId && !models.some((m) => m.id === activeModelId) && (
@@ -873,41 +852,37 @@ export const AgentPanel: React.FC = () => {
                     </div>
 
                     {modelError && (
-                      <div role="alert" className="space-y-2 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-300">
+                      <Notice tone="danger" role="alert" details={<span className="select-text">{modelError}</span>} detailsLabel="错误详情" className="text-[12px] leading-relaxed">
                         <p>未能获取{activeProvider === 'ollama' ? ' Ollama ' : ''}模型列表。{activeProvider === 'ollama' ? '请确认 Ollama 已启动，再重试。' : '可以重试，或检查这个服务商的配置。'}</p>
-                        <div className="flex gap-3">
-                          <button type="button" disabled={isSyncingModels} onClick={handleSyncModels} className="text-accent disabled:opacity-50">重试</button>
-                          <button type="button" onClick={() => { setIsModelMenuOpen(false); setIsSettingsOpen(true, activeProvider); }} className="text-accent">检查配置</button>
+                        <div className="mt-1.5 flex gap-3">
+                          <Button variant="link" className="text-[12px]" disabled={isSyncingModels} onClick={handleSyncModels}>重试</Button>
+                          <Button variant="link" className="text-[12px]" onClick={() => { setIsModelMenuOpen(false); setIsSettingsOpen(true, activeProvider); }}>检查配置</Button>
                         </div>
-                        <details>
-                          <summary className="cursor-pointer text-zinc-500">错误详情</summary>
-                          <p className="mt-1 break-words select-text">{modelError}</p>
-                        </details>
-                      </div>
+                      </Notice>
                     )}
 
                     {isCustomModelInput && (
-                      <div className="flex gap-1.5 pt-1">
+                      <div className="flex gap-2">
                         <input
                           type="text"
                           value={customModelInput}
                           onChange={(e) => setCustomModelInput(e.target.value)}
-                          placeholder="输入自定义模型 ID"
-                          className="min-w-0 flex-1 px-2 py-1 text-xs border border-indigo-300 dark:border-indigo-700 rounded-lg bg-white dark:bg-zinc-900 font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500 text-zinc-800 dark:text-zinc-200"
+                          placeholder="模型名称"
+                          className="ui-input ui-input--sm ui-input--mono min-w-0 flex-1"
                         />
-                        <button
-                          type="button"
+                        <Button
+                          variant="primary"
+                          size="sm"
                           onClick={() => {
                             if (customModelInput.trim()) {
                               setActiveModel(activeProvider, customModelInput.trim());
                               setIsModelMenuOpen(false);
-                              showToast(`已切换至自定义模型: ${customModelInput.trim()}`, 'success');
+                              showToast(`已切换到 ${customModelInput.trim()}`, 'success');
                             }
                           }}
-                          className="btn-primary px-3 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
                         >
                           确认
-                        </button>
+                        </Button>
                       </div>
                     )}
                   </motion.div>
@@ -929,14 +904,14 @@ export const AgentPanel: React.FC = () => {
                   setIsWritingStylePanelOpen(!isWritingStylePanelOpen);
                   setIsModelMenuOpen(false);
                 }}
-                className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 hover:text-accent dark:hover:text-accent-ink transition min-w-0 max-w-full cursor-pointer"
+                className="flex h-7 items-center gap-1.5 px-2 rounded-sm text-[12px] font-medium text-[var(--label-secondary)] hover:bg-[var(--fill-tertiary)] hover:text-[var(--label)] transition-colors min-w-0 max-w-full cursor-pointer"
                 title={inSeries ? '调整系列文风和这本书的人称' : '调整这本书的文风和人称'}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" />
                 <span className="truncate">{activeStylePresetTitle} · {povShortLabel}</span>
                 <ChevronDown
-                  className={`w-3 h-3 text-zinc-400 shrink-0 transition-transform ${
-                    isWritingStylePanelOpen ? 'rotate-180 text-accent' : ''
+                  className={`w-3 h-3 text-[var(--label-tertiary)] shrink-0 transition-transform ${
+                    isWritingStylePanelOpen ? 'rotate-180 text-accent-ink' : ''
                   }`}
                 />
               </button>
@@ -950,31 +925,24 @@ export const AgentPanel: React.FC = () => {
             </div>
           </div>
 
-          <div aria-label="伴写消息" className="flex-1 min-h-0 min-w-0 overflow-y-auto p-3 space-y-5">
+          <div aria-label="伴写消息" className="flex-1 min-h-0 min-w-0 overflow-y-auto px-4 py-5 space-y-6">
             {/* 未打开作品时的灵感导引卡片 */}
             {!currentProject && (
-              <div className="p-3.5 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 rounded-xl space-y-2 mb-2 shadow-2xs">
-                <div className="flex items-center gap-1.5 text-zinc-900 dark:text-zinc-100 font-bold text-xs">
-                  <Sparkles className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300" />
-                  <span>还没有打开作品</span>
-                </div>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                  打开已有作品，或开始一部新作品。
-                </p>
-                <div className="flex items-center gap-1.5 pt-1">
-                  <button
-                    onClick={() => useProjectStore.getState().startNewProject()}
-                    className="px-3 py-1 rounded-md text-[10px] font-medium flex items-center gap-1 cursor-pointer text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800"
-                  >
-                    <Sparkles className="w-3 h-3" />
+              <EmptyState
+                icon={<BookOpen />}
+                title="还没有打开作品"
+                description="打开已有作品，或开始一部新作品。"
+                action={
+                  <Button size="sm" onClick={() => useProjectStore.getState().startNewProject()}>
+                    
                     <span>开始新作品</span>
-                  </button>
-                </div>
-              </div>
+                  </Button>
+                }
+              />
             )}
 
             {currentProject && !isGenerating && !messages.some((message) => message.role === 'user') && <div className="companion-start">
-              <Sparkles size={22} className="text-accent-ink" />
+              <span className="companion-start-mark" aria-hidden="true"><PenLine size={18} /></span>
               <h3>这一段，我们一起写</h3>
               <p>说说接下来发生什么，AI 会先给你一版草稿。</p>
               {['帮我构思这一章的开场', '根据当前情节续写下一段', '检查这一章与已有设定是否矛盾'].map((prompt) => <button type="button" key={prompt}
@@ -989,21 +957,21 @@ export const AgentPanel: React.FC = () => {
                 }`}
               >
                 <div
-                  className={`min-w-0 select-text leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-xs ${
+                  className={`min-w-0 select-text leading-[1.8] whitespace-pre-wrap [overflow-wrap:anywhere] text-[13px] ${
                     m.role === 'user'
-                      ? 'max-w-[95%] rounded-xl bg-[var(--fill-tertiary)] px-3 py-2 text-zinc-700 dark:text-zinc-200'
-                      : 'w-full text-zinc-900 dark:text-zinc-100'
+                      ? 'max-w-[92%] rounded-lg bg-[var(--fill-tertiary)] px-3.5 py-2.5 text-[var(--label)]'
+                      : 'w-full text-[var(--label)]'
                   }`}
                 >
                   {m.content ? (
                     plainReply(m.content)
                   ) : isGenerating && m === messages[messages.length - 1] ? (
-                    <div className="flex items-center gap-2 text-zinc-500 dark:text-zinc-400 py-0.5">
-                      <Sparkles className="w-3.5 h-3.5 animate-spin text-accent dark:text-accent-ink" />
+                    <div className="flex items-center gap-2 text-[var(--label-tertiary)] py-0.5">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--label-tertiary)]" />
                       <span>正在写…</span>
                     </div>
                   ) : (
-                    !turnError(m) && <span className="text-zinc-500">{draftPaused(m.metadata) ? '已暂停，尚未生成正文' : '本轮没有正文'}</span>
+                    !turnError(m) && <span className="text-[var(--label-tertiary)]">{draftPaused(m.metadata) ? '已暂停，尚未生成正文' : '本轮没有正文'}</span>
                   )}
                 </div>
                 {m.role === 'user' && (
@@ -1012,26 +980,28 @@ export const AgentPanel: React.FC = () => {
                 {m.role === 'assistant' && !isGenerating && <TurnProvenance packet={m.metadata?.turn?.packet} />}
                 {m.role === 'assistant' && !isGenerating && <ClicheNote cliches={m.metadata?.turn?.cliches} />}
                 {turnError(m) && (
-                  <div className="w-full mt-1 space-y-2 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-300" role="status">
+                  <Notice
+                    tone="danger"
+                    role="status"
+                    details={<span className="select-text">{turnError(m)}</span>}
+                    detailsLabel="错误详情"
+                    className="w-full mt-2 text-[12px] leading-relaxed"
+                  >
                     <p>{m.content ? '这次生成未完成，已有草稿已保留。' : '这次未能生成草稿。'}可以检查模型后重试。</p>
-                    <button type="button" onClick={() => setIsModelMenuOpen(true)} className="text-accent">检查模型</button>
-                    <details>
-                      <summary className="cursor-pointer text-zinc-500">错误详情</summary>
-                      <p className="mt-1 break-words select-text">{turnError(m)}</p>
-                    </details>
-                  </div>
+                    <Button variant="link" className="mt-1 text-[12px]" onClick={() => setIsModelMenuOpen(true)}>检查模型</Button>
+                  </Notice>
                 )}
                 {m.role === 'assistant' && Array.isArray((m.metadata as { omissions?: string[] } | undefined)?.omissions) &&
                   ((m.metadata as { omissions?: string[] }).omissions || []).length > 0 && (
-                    <p className="max-w-[95%] mt-1 text-[11px] text-zinc-500">
+                    <p className="max-w-[95%] mt-1.5 text-[11px] leading-relaxed text-[var(--label-tertiary)]">
                       {((m.metadata as { omissions: string[] }).omissions).join('。')}
                     </p>
                   )}
                 {m.role === 'assistant' && Boolean((m.metadata as { retriedAfterContextExceeded?: boolean } | undefined)?.retriedAfterContextExceeded) && (
-                  <p className="max-w-[95%] mt-1 text-[11px] text-zinc-500">这轮上下文过长，已自动压缩后重试</p>
+                  <p className="max-w-[95%] mt-1.5 text-[11px] leading-relaxed text-[var(--label-tertiary)]">材料太长，已精简后重试</p>
                 )}
                 {m.role === 'assistant' && isGenerating && (m.metadata as { toolLabel?: string } | undefined)?.toolLabel && (
-                  <p className="max-w-[95%] mt-1 text-[11px] text-zinc-500">{(m.metadata as { toolLabel: string }).toolLabel}</p>
+                  <p className="max-w-[95%] mt-1.5 text-[11px] leading-relaxed text-[var(--label-tertiary)]">{(m.metadata as { toolLabel: string }).toolLabel}</p>
                 )}
 
                 {/* 角色提议卡 (Character Proposals) */}
@@ -1090,33 +1060,33 @@ export const AgentPanel: React.FC = () => {
 
                 {m.role === 'assistant' && m.id !== 'init' && !isGenerating && draftPaused(m.metadata) && (
                   <div className="mt-2 flex w-full items-center justify-between gap-2 text-[11px]">
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap text-zinc-500">
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap text-[var(--label-tertiary)]">
                       <Pause className="h-3 w-3 shrink-0" />已暂停
                     </span>
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       onClick={() => resumeCowrite(m.id)}
-                      className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-zinc-700 hover:bg-zinc-200/60 dark:text-zinc-300 dark:hover:bg-zinc-800"
                       title="接着写刚才停下的草稿，已有内容保留"
                     >
-                      <Play className="h-3 w-3 shrink-0" />继续写草稿
-                    </button>
+                      <Play />继续写草稿
+                    </Button>
                   </div>
                 )}
                 {m.role === 'assistant' && m.id !== 'init' && !m.id.startsWith('welcome_') && Boolean(m.content?.trim()) && !isGenerating && (
-                  <div className="mt-1.5 flex w-full flex-wrap items-center justify-end gap-2 text-[11px] text-zinc-500">
+                  <div className="mt-1.5 flex w-full flex-wrap items-center justify-end gap-2 text-[11px] text-[var(--label-tertiary)]">
                     {(() => {
                       const prose = replyIsProse(m.metadata?.turn?.mode) ? insertableDraft(m.content) : null;
                       if (prose && currentProject && activeNode) {
                         return (
-                          <button
-                            type="button"
+                          <Button
+                            variant="tinted"
+                            size="sm"
                             onClick={() => handleInsertProse(prose)}
-                            className="btn-secondary inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2.5 font-medium"
-                            title="插入到当前光标所在正文位置"
+                            title="插入到光标处"
                           >
-                            <ArrowDownToLine className="h-3 w-3 shrink-0" />插入正文
-                          </button>
+                            <ArrowDownToLine />插入正文
+                          </Button>
                         );
                       }
                       return null;
@@ -1135,8 +1105,8 @@ export const AgentPanel: React.FC = () => {
             <div ref={messagesEndRef} />
           </div>
 
-          <div className="shrink-0 border-t border-[var(--separator)] p-2.5">
-            <div className="rounded-xl bg-[var(--content)] p-2 shadow-sm ring-1 ring-inset ring-[var(--separator)] focus-within:ring-accent">
+          <div className="shrink-0 px-3 pb-3 pt-1">
+            <div className="composer rounded-lg bg-[var(--content)] p-2.5">
               <textarea
                 ref={inputRef}
                 rows={2}
@@ -1151,16 +1121,16 @@ export const AgentPanel: React.FC = () => {
                 disabled={isGenerating}
                 aria-label="告诉助手这一段要写什么"
                 placeholder={isGenerating ? '正在写，可以随时停止…' : activeNode ? '说说这一段要发生什么…' : '说说要写的故事…'}
-                className="block w-full min-w-0 resize-none bg-transparent px-1 py-1 text-xs leading-relaxed outline-none focus-visible:outline-none placeholder:text-zinc-400"
+                className="block w-full min-w-0 resize-none bg-transparent px-1 py-0.5 text-[13px] leading-relaxed outline-none focus-visible:outline-none placeholder:text-[var(--label-tertiary)]"
               />
               <div className="mt-1 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0">
+                <div className="flex items-center gap-1 min-w-0">
                 <select
                   aria-label="这一轮做什么"
                   value={cowriteMode}
                   onChange={(e) => setCowriteMode(e.target.value as typeof cowriteMode)}
                   disabled={isGenerating}
-                  className="h-7 rounded-md bg-[var(--fill-tertiary)] px-1.5 text-[11px] text-zinc-600 dark:text-zinc-300"
+                  className="ui-select ui-select--sm w-auto min-h-[28px] py-1 pl-2.5 bg-[var(--fill-tertiary)] shadow-none text-[var(--label-secondary)]"
                   title="这一轮做什么：决定带上哪些材料、能用哪些工具"
                 >
                   <option value="chat">对话</option>
@@ -1171,7 +1141,7 @@ export const AgentPanel: React.FC = () => {
                   <option value="check">核对</option>
                 </select>
                 <AgentActionMenu
-                  label="写作灵感"
+                  label="常用要求"
                   items={(activeNode ? PROSE_INSPIRATION_CHIPS : OUTLINE_INSPIRATION_CHIPS).map((chip) => ({
                     label: chip.label,
                     icon: chip.icon,
@@ -1182,35 +1152,32 @@ export const AgentPanel: React.FC = () => {
                     disabled: isGenerating,
                   }))}
                 >
-                  <Sparkles className="h-3.5 w-3.5 shrink-0" />写作灵感<ChevronDown className="h-3 w-3 shrink-0" />
+                  <ListPlus className="h-3.5 w-3.5 shrink-0" />常用要求<ChevronDown className="h-3 w-3 shrink-0" />
                 </AgentActionMenu>
                 </div>
                 {isGenerating ? (
-                  <button
-                    type="button"
-                    onClick={abortCowrite}
-                    className="btn-secondary inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2.5 text-xs"
-                  >
-                    <Square className="h-3 w-3 shrink-0 fill-current" />停止
-                  </button>
+                  <Button size="sm" className="shrink-0 [&>svg]:w-3 [&>svg]:h-3" onClick={abortCowrite}>
+                    <Square className="fill-current" />停止
+                  </Button>
                 ) : !activeModelId ? (
-                  <button type="button" onClick={() => setIsModelMenuOpen(true)} className="btn-secondary h-7 shrink-0 rounded-md px-2.5 text-xs">
+                  <Button size="sm" className="shrink-0" onClick={() => setIsModelMenuOpen(true)}>
                     选择模型
-                  </button>
+                  </Button>
                 ) : (
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="shrink-0"
                     onClick={handleSendMessage}
                     disabled={!inputText.trim()}
                     title="Enter 发送 · Shift+Enter 换行"
-                    className="btn-primary inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2.5 text-xs font-medium disabled:opacity-50"
                   >
-                    <Send className="h-3.5 w-3.5 shrink-0" />发送
-                  </button>
+                    <Send />发送
+                  </Button>
                 )}
               </div>
             </div>
-            <details className="group mt-2 text-[10px] leading-relaxed text-zinc-500">
+            <details className="group mt-2 px-1 text-[11px] leading-relaxed text-[var(--label-tertiary)]">
               <summary className="flex cursor-pointer list-none items-start gap-1 [&::-webkit-details-marker]:hidden">
                 <ChevronDown className="mt-0.5 h-3 w-3 shrink-0 transition-transform group-open:rotate-180" />
                 <span>使用云端模型会发送正文与设定</span>
@@ -1223,32 +1190,32 @@ export const AgentPanel: React.FC = () => {
 
       {/* Tab 2: 世界观设定库 */}
       {activeTab === 'axioms' && (
-        <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+        <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {!currentProject ? (
-            <div className="p-8 text-center text-zinc-400 space-y-3">
-              <ScrollText className="w-10 h-10 text-zinc-400 mx-auto opacity-70" />
-              <p className="font-semibold text-zinc-700 dark:text-zinc-300 text-xs">未打开具体作品</p>
-              <p className="text-[11px] text-zinc-500 leading-relaxed">
-                规则记下这本书里不能写反的设定。先打开或新建一本书。
-              </p>
-              <button
-                onClick={() => useProjectStore.getState().createBlankProject('未命名小说', 'novel')}
-                className="btn-primary px-3 py-1.5 rounded-md text-xs font-semibold shadow-xs transition cursor-pointer"
-              >
-                新建空白作品
-              </button>
-            </div>
+            <EmptyState
+              icon={<ScrollText />}
+              title="还没有打开作品"
+              description="规则记下正文不能写反的设定。先打开或新建一本书。"
+              action={
+                <Button variant="primary" size="sm" onClick={() => useProjectStore.getState().createBlankProject('未命名小说', 'novel')}>
+                  新建空白作品
+                </Button>
+              }
+            />
           ) : (
             <>
               {/* 头部操作栏 */}
               <div className="flex justify-between items-center min-w-0">
-                <span className="text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold flex items-center gap-1.5 shrink-0 whitespace-nowrap">
-                  <span>核心世界设定</span>
-                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 font-mono">
+                <span className="text-[var(--label)] text-[13px] font-semibold flex items-center gap-2 shrink-0 whitespace-nowrap">
+                  <span>规则</span>
+                  <span className="text-[11px] font-normal text-[var(--label-tertiary)] tabular-nums">
                     {(currentProject?.axioms || []).length}
                   </span>
                 </span>
-                <button
+                <Button
+                  variant={isAddingAxiom && !editingAxiomId ? 'ghost' : 'primary'}
+                  size="sm"
+                  className="shrink-0"
                   onClick={() => {
                     if (isAddingAxiom) {
                       setIsAddingAxiom(false);
@@ -1261,45 +1228,44 @@ export const AgentPanel: React.FC = () => {
                       setIsAxiomPromptOpen(false);
                     }
                   }}
-                  className="text-zinc-800 dark:text-zinc-200 font-semibold hover:text-accent text-xs flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
                 >
-                  <Plus className="w-3.5 h-3.5 shrink-0" />
-                  <span>{isAddingAxiom && !editingAxiomId ? '收起录入' : '新增设定'}</span>
-                </button>
+                  <Plus />
+                  <span>{isAddingAxiom && !editingAxiomId ? '收起' : '新增规则'}</span>
+                </Button>
               </div>
 
               <div className="flex justify-end">
                 <AgentActionMenu label="设定工具" items={[
-                  { label: 'AI 构思设定', icon: Sparkles, active: isAxiomPromptOpen, onSelect: () => {
+                  { label: '起草规则', icon: Sparkles, active: isAxiomPromptOpen, onSelect: () => {
                     setIsAxiomPromptOpen(!isAxiomPromptOpen);
                     if (!isAxiomPromptOpen) { setIsAddingAxiom(false); setEditingAxiomId(null); }
                   } },
-                  { label: '帮忙起名', icon: Sparkles, onSelect: () => useNamingStore.getState().openNamingForge('technique') },
+                  { label: '帮忙起名', icon: Type, onSelect: () => useNamingStore.getState().openNamingForge('technique') },
                   { label: '核对设定', icon: ShieldAlert, onSelect: () => setActiveTab('audit') },
                 ]}>更多工具</AgentActionMenu>
               </div>
 
               {/* 设定搜索与分类过滤 */}
-              {currentProject.axioms.length > 0 && <div className="space-y-1.5 pb-1">
+              {currentProject.axioms.length > 0 && <div className="space-y-2 pb-1">
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-2" />
+                  <Search className="w-3.5 h-3.5 text-[var(--label-tertiary)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
-                    placeholder="搜索世界设定..."
+                    placeholder="搜索规则…"
                     value={axiomSearchQuery}
                     onChange={(e) => setAxiomSearchQuery(e.target.value)}
-                    className="w-full pl-8 pr-2.5 py-1 text-xs bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-md outline-none focus:ring-1 focus:ring-accent"
+                    className="ui-input ui-input--sm pl-8"
                   />
                 </div>
-                <div className="flex items-center gap-1 overflow-x-auto py-0.5 scrollbar-none text-[10px]">
+                <div className="flex items-center gap-1 overflow-x-auto py-0.5 scrollbar-none text-[12px]">
                   {['all', 'power', 'physics', 'geography', 'society', 'constraint'].map((cat) => (
                     <button
                       key={cat}
                       onClick={() => setSelectedAxiomCategory(cat)}
-                      className={`px-2 py-0.5 rounded-md transition shrink-0 cursor-pointer ${
+                      className={`h-6 px-2.5 rounded-sm transition-colors shrink-0 cursor-pointer ${
                         selectedAxiomCategory === cat
-                          ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 font-medium'
-                          : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
+                          ? 'bg-[var(--fill-secondary)] text-[var(--label)] font-medium'
+                          : 'text-[var(--label-tertiary)] hover:text-[var(--label)] hover:bg-[var(--fill-quaternary)]'
                       }`}
                     >
                       {cat === 'all' ? '全部' : CATEGORY_MAP[cat]?.label || cat}
@@ -1315,32 +1281,29 @@ export const AgentPanel: React.FC = () => {
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: 'auto' }}
                     exit={{ opacity: 0, height: 0 }}
-                    className="p-3 bg-zinc-50 dark:bg-zinc-800/80 rounded-xl border border-zinc-200/90 dark:border-zinc-700/80 space-y-2 overflow-hidden shadow-2xs"
+                    className="ui-card ui-card--flat p-3.5 space-y-2.5 overflow-hidden"
                   >
-                    <div className="flex items-center justify-between text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                    <div className="flex items-center justify-between text-[13px] font-semibold text-[var(--label)]">
                       <span className="flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-accent shrink-0" />
-                        <span>AI 智能构想世界设定</span>
+                        
+                        <span>让 AI 起草规则</span>
                       </span>
-                      <button
-                        onClick={() => setIsAxiomPromptOpen(false)}
-                        className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 text-[10px] cursor-pointer"
-                      >
+                      <Button variant="ghost" size="sm" className="-mr-1.5" onClick={() => setIsAxiomPromptOpen(false)}>
                         收起
-                      </button>
+                      </Button>
                     </div>
                     <input
                       type="text"
-                      placeholder="写下规则的想法（如：渡劫时的雷罚机制），也可以留空让 AI 起草"
+                      placeholder="写下想法，比如：渡劫时的雷罚。也可以留空，让 AI 起草"
                       value={axiomPromptSeed}
                       onChange={(e) => setAxiomPromptSeed(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs outline-none focus:ring-1 focus:ring-accent"
+                      className="ui-input ui-input--sm"
                     />
                     <div className="grid grid-cols-2 gap-2">
                       <select
                         value={axiomPromptCategory}
                         onChange={(e) => setAxiomPromptCategory(e.target.value as AxiomCategory)}
-                        className="w-full px-2 py-1 text-xs border border-zinc-200 dark:border-zinc-700 rounded-md bg-white dark:bg-zinc-900 font-medium text-zinc-800 dark:text-zinc-200"
+                        className="ui-select ui-select--sm"
                       >
                         <option value="power">力量体系</option>
                         <option value="physics">物理法则</option>
@@ -1353,32 +1316,30 @@ export const AgentPanel: React.FC = () => {
                           value={axiomPromptScope}
                           aria-label="共享范围"
                           onChange={(e) => setAxiomPromptScope(e.target.value === 'series' ? 'series' : 'project')}
-                          className="w-full px-2 py-1 text-xs border border-zinc-200 dark:border-zinc-700 rounded-md bg-white dark:bg-zinc-900 font-medium text-zinc-800 dark:text-zinc-200"
+                          className="ui-select ui-select--sm"
                         >
                           <option value="project">仅本书</option>
                           <option value="series">系列里的书都能用</option>
                         </select>
                       )}
                     </div>
-                    <div className="flex justify-end items-center gap-1.5 pt-1 border-t border-zinc-200/60 dark:border-zinc-700/60">
-                      <button
-                        onClick={() => setIsAxiomPromptOpen(false)}
-                        className="px-2.5 py-1 text-xs text-zinc-500 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 rounded-md cursor-pointer shrink-0 whitespace-nowrap"
-                      >
+                    <div className="flex justify-end items-center gap-2 pt-1">
+                      <Button variant="ghost" size="sm" onClick={() => setIsAxiomPromptOpen(false)}>
                         取消
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
                         disabled={isGeneratingAxiom}
                         onClick={handleAiGenerateAxiom}
-                        className="btn-primary px-3 py-1 rounded-md text-xs font-medium flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
                       >
                         {isGeneratingAxiom ? (
-                          <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                          <Loader2 className="animate-spin" />
                         ) : (
-                          <Sparkles className="w-3 h-3 shrink-0" />
+                          <Sparkles />
                         )}
-                        <span>{isGeneratingAxiom ? '构思中...' : '生成设定草案'}</span>
-                      </button>
+                        <span>{isGeneratingAxiom ? '正在起草…' : '生成草案'}</span>
+                      </Button>
                     </div>
                   </motion.div>
                 )}
@@ -1391,42 +1352,44 @@ export const AgentPanel: React.FC = () => {
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: 'auto' }}
                     exit={{ opacity: 0, height: 0 }}
-                    className="p-3 bg-zinc-50 dark:bg-zinc-800/80 rounded-xl border border-zinc-200/90 dark:border-zinc-700/80 space-y-2 overflow-hidden shadow-2xs"
+                    className="ui-card ui-card--flat p-3.5 space-y-2.5 overflow-hidden"
                   >
-                    <div className="flex items-center justify-between text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                    <div className="flex items-center justify-between text-[13px] font-semibold text-[var(--label)]">
                       <span className="flex items-center gap-1.5">
-                        <ScrollText className="w-3.5 h-3.5 text-accent shrink-0" />
-                        <span>{editingAxiomId ? '编辑世界设定' : '新增世界设定'}</span>
+                        <ScrollText className="w-3.5 h-3.5 text-[var(--label-tertiary)] shrink-0" />
+                        <span>{editingAxiomId ? '编辑规则' : '新增规则'}</span>
                       </span>
-                      <button
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-mr-1.5"
                         onClick={() => {
                           setIsAddingAxiom(false);
                           setEditingAxiomId(null);
                         }}
-                        className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 text-[10px] cursor-pointer"
                       >
                         收起
-                      </button>
+                      </Button>
                     </div>
                     <input
                       type="text"
-                      placeholder="设定名称 (如: 魔法能量守恒)"
+                      placeholder="规则名称，例如：灵力守恒"
                       value={newAxiomTitle}
                       onChange={(e) => setNewAxiomTitle(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs outline-none focus:ring-1 focus:ring-accent"
+                      className="ui-input ui-input--sm"
                     />
                     <textarea
                       rows={3}
                       placeholder="这条规则说什么：机制、限制、触发条件和代价"
                       value={newAxiomContent}
                       onChange={(e) => setNewAxiomContent(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-xs resize-none outline-none focus:ring-1 focus:ring-accent"
+                      className="ui-textarea min-h-0 text-[12px] resize-none"
                     />
                     <div className="grid grid-cols-2 gap-2">
                       <select
                         value={newAxiomCategory}
                         onChange={(e) => setNewAxiomCategory(e.target.value as AxiomCategory)}
-                        className="w-full px-2 py-1 text-xs border border-zinc-200 dark:border-zinc-700 rounded-md bg-white dark:bg-zinc-900 font-medium text-zinc-800 dark:text-zinc-200"
+                        className="ui-select ui-select--sm"
                       >
                         <option value="power">力量体系</option>
                         <option value="physics">物理法则</option>
@@ -1439,44 +1402,43 @@ export const AgentPanel: React.FC = () => {
                           value={newAxiomScope}
                           aria-label="共享范围"
                           onChange={(e) => setNewAxiomScope(e.target.value === 'series' ? 'series' : 'project')}
-                          className="w-full px-2 py-1 text-xs border border-zinc-200 dark:border-zinc-700 rounded-md bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 font-medium"
+                          className="ui-select ui-select--sm"
                         >
                           <option value="project">仅本书</option>
                           <option value="series">系列里的书都能用</option>
                         </select>
                       )}
                     </div>
-                    <div className="flex justify-between items-center pt-1.5 border-t border-zinc-200/60 dark:border-zinc-700/60 gap-2">
-                      <button
-                        type="button"
+                    <div className="flex justify-between items-center pt-1 gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-ml-1.5 text-accent-ink"
                         onClick={handleAiPolishAxiom}
                         disabled={isGeneratingAxiom}
-                        className="text-accent dark:text-accent-ink hover:bg-accent/10 px-2 py-1 rounded text-xs flex items-center gap-1 font-medium cursor-pointer transition shrink-0 whitespace-nowrap disabled:opacity-50"
                         title="根据标题或草稿，让 AI 补全机制、限制和代价"
                       >
                         {isGeneratingAxiom ? (
-                          <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                          <Loader2 className="animate-spin" />
                         ) : (
-                          <Sparkles className="w-3 h-3 shrink-0" />
+                          <Sparkles />
                         )}
-                        <span>{isGeneratingAxiom ? '完善中...' : 'AI 辅助扩写'}</span>
-                      </button>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
+                        <span>{isGeneratingAxiom ? '正在补全…' : '补全'}</span>
+                      </Button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           onClick={() => {
                             setIsAddingAxiom(false);
                             setEditingAxiomId(null);
                           }}
-                          className="px-2.5 py-1 text-xs text-zinc-500 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 rounded-md cursor-pointer shrink-0 whitespace-nowrap"
                         >
                           取消
-                        </button>
-                        <button
-                          onClick={handleCreateOrUpdateAxiom}
-                          className="btn-primary px-3 py-1 rounded-md text-xs font-medium cursor-pointer shrink-0 whitespace-nowrap"
-                        >
+                        </Button>
+                        <Button variant="primary" size="sm" onClick={handleCreateOrUpdateAxiom}>
                           {editingAxiomId ? '保存修改' : '保存'}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   </motion.div>
@@ -1500,39 +1462,38 @@ export const AgentPanel: React.FC = () => {
                     return (
                       <div
                         key={ax.id}
-                        className="p-3 bg-zinc-50 dark:bg-zinc-800/80 rounded-xl border border-zinc-200/90 dark:border-zinc-700/60 space-y-1.5 hover:shadow-xs transition"
+                        className="ui-card ui-card--flat p-3.5 space-y-2"
                       >
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-1.5 truncate">
-                            <span className="font-bold text-zinc-800 dark:text-zinc-200 truncate">
+                            <span className="font-semibold text-[13.5px] text-[var(--label)] truncate">
                               {idx + 1}. {ax.title}
                             </span>
                             {inSeries && ax.scope === 'series' && (
-                              <span className="text-[9px] px-1.5 py-0.2 rounded bg-accent/10 text-accent-ink font-medium shrink-0">
-                                系列共享
-                              </span>
+                              <Tag tone="accent" className="shrink-0">系列共享</Tag>
                             )}
                           </div>
-                          <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0 ${catInfo.color}`}>
+                          <Tag tone={catInfo.tone} className="shrink-0">
                             {catInfo.label}
-                          </span>
+                          </Tag>
                         </div>
-                        <p className="text-zinc-600 dark:text-zinc-400 leading-relaxed text-[11px]">
+                        <p className="text-[var(--label-secondary)] leading-[1.75] text-[12px]">
                           {ax.content}
                         </p>
-                        <div className="flex justify-between items-center pt-1 border-t border-zinc-100 dark:border-zinc-700/40 text-[10px]">
+                        <div className="flex justify-between items-center pt-1 text-[12px]">
                           <div className="flex items-center gap-2 shrink-0">
-                            <button
+                            <Button
+                              variant="link"
+                              className="text-[12px] gap-1"
                               onClick={() => handleStartEditAxiom(ax)}
-                              className="text-accent dark:text-accent-ink hover:underline font-medium flex items-center gap-0.5 cursor-pointer shrink-0 whitespace-nowrap"
                             >
-                              <Edit3 className="w-2.5 h-2.5 shrink-0" />
+                              <Edit3 className="w-3 h-3 shrink-0" />
                               <span>编辑</span>
-                            </button>
+                            </Button>
                             {inSeries && (
                               <button
                                 onClick={() => toggleAxiomScope(ax.id)}
-                                className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition cursor-pointer shrink-0 whitespace-nowrap"
+                                className="text-[var(--label-tertiary)] hover:text-[var(--label)] transition cursor-pointer shrink-0 whitespace-nowrap"
                                 title={ax.scope === 'series' ? '系列里的其他书将看不到它' : '系列里的其他书也能用它'}
                               >
                                 {ax.scope === 'series' ? '改为仅本书' : '与系列共享'}
@@ -1543,7 +1504,7 @@ export const AgentPanel: React.FC = () => {
                             aria-label={`${ax.title}：AI 带入`}
                             value={ax.contextMode ?? 'always'}
                             onChange={(e) => void updateAxiom(ax.id, { contextMode: e.target.value as 'always' | 'auto' | 'never' })}
-                            className="h-6 rounded bg-transparent text-[10px] text-zinc-500"
+                            className="h-6 rounded-sm bg-transparent px-1 text-[11px] text-[var(--label-tertiary)] hover:bg-[var(--fill-tertiary)] cursor-pointer"
                             title="伴写什么时候带上这条规则"
                           >
                             <option value="always">每轮带上</option>
@@ -1555,36 +1516,38 @@ export const AgentPanel: React.FC = () => {
                               onClick={() =>
                                 insertTextToEditor(`\n【规则：${ax.title}】${ax.content}\n`)
                               }
-                              className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 font-medium flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
-                              title="在当前光标处引用该设定"
+                              className="text-[var(--label-secondary)] hover:text-[var(--label)] font-medium flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                              title="插入到光标处"
                             >
                               <ArrowDownToLine className="w-3 h-3 shrink-0" />
-                              <span>引用</span>
+                              <span>插入</span>
                             </button>
                             {deletingAxiomId === ax.id ? (
                               <span className="flex items-center gap-1 shrink-0 whitespace-nowrap">
-                                <span className="text-rose-500 font-medium">确认删除?</span>
+                                <span className="text-[var(--danger-ink)] font-medium">删除？</span>
                                 <button
                                   onClick={() => handleDeleteAxiomWithConfirm(ax.id)}
-                                  className="text-rose-600 font-bold hover:underline cursor-pointer"
+                                  className="text-[var(--danger-ink)] font-semibold hover:underline cursor-pointer"
                                 >
-                                  是
+                                  删除
                                 </button>
                                 <button
                                   onClick={() => setDeletingAxiomId(null)}
-                                  className="text-zinc-400 hover:underline cursor-pointer"
+                                  className="text-[var(--label-tertiary)] hover:underline cursor-pointer"
                                 >
-                                  否
+                                  取消
                                 </button>
                               </span>
                             ) : (
-                              <button
-                                onClick={() => setDeletingAxiomId(ax.id)}
-                                className="text-zinc-400 hover:text-rose-500 p-0.5 transition cursor-pointer shrink-0"
-                                title="删除这条规则"
-                              >
-                                <Trash2 className="w-3 h-3 shrink-0" />
-                              </button>
+                              <IconButton
+                              label="删除这条规则"
+                              size="sm"
+                              tone="danger"
+                              className="w-6 h-6 [&>svg]:w-3.5 [&>svg]:h-3.5"
+                              onClick={() => setDeletingAxiomId(ax.id)}
+                            >
+                              <Trash2 />
+                            </IconButton>
                             )}
                           </div>
                         </div>
@@ -1592,7 +1555,7 @@ export const AgentPanel: React.FC = () => {
                     );
                   })
               ) : (
-                <div className="material-empty material-empty--story"><ScrollText aria-hidden="true" /><p>记下这个世界的特别之处</p><span>例如一条规则、一段历史。点击「新增设定」即可开始。</span></div>
+                <div className="material-empty material-empty--story"><ScrollText aria-hidden="true" /><p>还没有规则</p><span>写下正文不能写反的设定，比如修炼的代价。</span></div>
               )}
             </>
           )}
@@ -1601,54 +1564,54 @@ export const AgentPanel: React.FC = () => {
 
       {/* Tab 3: 角色卡片 */}
       {activeTab === 'characters' && (
-        <div className="flex-1 overflow-y-auto p-3 space-y-3">
+        <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {!currentProject ? (
-            <div className="p-8 text-center text-zinc-400 space-y-3">
-              <Users className="w-10 h-10 text-zinc-400 mx-auto opacity-70" />
-              <p className="font-semibold text-zinc-700 dark:text-zinc-300 text-xs">未打开具体作品</p>
-              <p className="text-[11px] text-zinc-500 leading-relaxed">
-                记录登场角色的性格、外貌特征与背景故事。进入作品后即可管理。
-              </p>
-            </div>
+            <EmptyState
+              icon={<Users />}
+              title="还没有打开作品"
+              description="打开一本书后，在这里管理人物。"
+            />
           ) : (
             <>
               {/* 头部操作栏 */}
               <div className="flex justify-between items-center min-w-0">
-                <span className="text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold flex items-center gap-1.5 shrink-0 whitespace-nowrap">
-                  <span>登场人物档案</span>
-                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 font-mono">
+                <span className="text-[var(--label)] text-[13px] font-semibold flex items-center gap-2 shrink-0 whitespace-nowrap">
+                  <span>人物</span>
+                  <span className="text-[11px] font-normal text-[var(--label-tertiary)] tabular-nums">
                     {characters.length}
                   </span>
                 </span>
-                <button
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="shrink-0"
                   onClick={(event) => { event.currentTarget.focus(); openCreateCharacterModal(); }}
-                  className="btn-primary h-8 px-3 text-xs flex items-center gap-1.5 shrink-0 whitespace-nowrap"
                 >
-                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <Plus />
                   <span>构思人物</span>
-                </button>
+                </Button>
               </div>
 
               <div className="flex justify-end">
                 <AgentActionMenu label="人物工具" items={[
                   { label: '从正文提取', icon: Search, onSelect: () => setIsEntityExtractorOpen(true) },
-                  { label: '帮忙起名', icon: Sparkles, onSelect: () => useNamingStore.getState().openNamingForge('character') },
+                  { label: '帮忙起名', icon: Type, onSelect: () => useNamingStore.getState().openNamingForge('character') },
                 ]}>更多工具</AgentActionMenu>
               </div>
 
               {/* 角色搜索与角色定位筛选 */}
-              {characters.length > 0 && <div className="space-y-1.5 pb-1">
+              {characters.length > 0 && <div className="space-y-2 pb-1">
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-2" />
+                  <Search className="w-3.5 h-3.5 text-[var(--label-tertiary)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
-                    placeholder="搜索人物姓名、特征或性格..."
+                    placeholder="搜索人物…"
                     value={characterSearchQuery}
                     onChange={(e) => setCharacterSearchQuery(e.target.value)}
-                    className="w-full pl-8 pr-2.5 py-1 text-xs bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-md outline-none focus:ring-1 focus:ring-accent"
+                    className="ui-input ui-input--sm pl-8"
                   />
                 </div>
-                <div className="flex items-center gap-1 overflow-x-auto py-0.5 scrollbar-none text-[10px]">
+                <div className="flex items-center gap-1 overflow-x-auto py-0.5 scrollbar-none text-[12px]">
                   {[
                     { id: 'all', label: '全部' },
                     { id: 'protagonist', label: '主角' },
@@ -1659,10 +1622,10 @@ export const AgentPanel: React.FC = () => {
                     <button
                       key={roleItem.id}
                       onClick={() => setSelectedRoleFilter(roleItem.id)}
-                      className={`px-2 py-0.5 rounded-md transition shrink-0 cursor-pointer ${
+                      className={`h-6 px-2.5 rounded-sm transition-colors shrink-0 cursor-pointer ${
                         selectedRoleFilter === roleItem.id
-                          ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 font-medium'
-                          : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
+                          ? 'bg-[var(--fill-secondary)] text-[var(--label)] font-medium'
+                          : 'text-[var(--label-tertiary)] hover:text-[var(--label)] hover:bg-[var(--fill-quaternary)]'
                       }`}
                     >
                       {roleItem.label}
@@ -1688,96 +1651,90 @@ export const AgentPanel: React.FC = () => {
                   return (
                     <div
                       key={char.id}
-                      className="p-3 bg-zinc-50 dark:bg-zinc-800/80 rounded-xl border border-zinc-200/90 dark:border-zinc-700/60 space-y-2 hover:shadow-xs transition"
+                      className="ui-card ui-card--flat p-3.5 space-y-2"
                     >
                       <div className="flex justify-between items-center">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <User className="w-4 h-4 text-zinc-700 dark:text-zinc-300 shrink-0" />
-                          <span className="font-bold text-sm text-zinc-900 dark:text-zinc-100 truncate">
+                          <User className="w-4 h-4 text-[var(--character-ink)] shrink-0" />
+                          <span className="font-semibold text-[14px] text-[var(--label)] truncate">
                             {char.name}
                           </span>
                           {char.aliases && char.aliases.length > 0 && (
-                            <span className="text-[10px] text-zinc-400 truncate max-w-[80px]">
+                            <span className="text-[11px] text-[var(--label-tertiary)] truncate max-w-[80px]">
                               ({char.aliases[0]})
                             </span>
                           )}
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
                           {inSeries && char.scope === 'series' && (
-                            <span className="text-[9px] px-1.5 py-0.2 rounded bg-accent/10 text-accent-ink font-medium shrink-0">
-                              系列共享
-                            </span>
+                            <Tag tone="accent" className="shrink-0">系列共享</Tag>
                           )}
-                          <span className={`text-[10px] px-2 py-0.2 rounded-full font-semibold border ${roleInfo.color}`}>
+                          <Tag tone={roleInfo.tone} className="shrink-0">
                             {roleInfo.label}
-                          </span>
+                          </Tag>
                         </div>
                       </div>
 
-                      <p className="text-zinc-600 dark:text-zinc-400 text-[11px] leading-relaxed">
-                        {char.summary || '暂无人物背景简介'}
+                      <p className="text-[var(--label-secondary)] text-[12px] leading-[1.75]">
+                        {char.summary || '还没有简介'}
                       </p>
 
                       {/* 性格特质标签 */}
                       {char.personality && char.personality.length > 0 && (
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap gap-1.5">
                           {char.personality.map((trait, tIdx) => (
-                            <span
-                              key={tIdx}
-                              className="text-[9.5px] px-1.5 py-0.2 rounded bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700"
-                            >
-                              {trait}
-                            </span>
+                            <Tag key={tIdx}>{trait}</Tag>
                           ))}
                         </div>
                       )}
 
                       {/* 生图锚点 Prompt */}
                       {char.visualAnchorPrompt && (
-                        <div className="p-2 bg-white dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-800 space-y-1">
+                        <div className="p-2.5 bg-[var(--surface)] rounded-md space-y-1.5">
                           <div className="flex justify-between items-center">
-                            <div className="text-[9.5px] text-zinc-400 font-semibold flex items-center gap-1 font-mono uppercase">
-                              <Sparkles className="w-3 h-3 text-accent" />
+                            <div className="ui-eyebrow flex items-center gap-1">
+                              
                               <span>外观描述</span>
                             </div>
                             <button
                               onClick={() => handleCopy(char.id, char.visualAnchorPrompt!)}
-                              className="text-[9.5px] text-zinc-500 hover:text-zinc-950 dark:hover:text-zinc-100 font-medium flex items-center gap-0.5 cursor-pointer"
+                              className="text-[11px] text-[var(--label-tertiary)] hover:text-[var(--label)] font-medium flex items-center gap-1 cursor-pointer"
                             >
                               {copiedId === char.id ? (
                                 <>
-                                  <Check className="w-2.5 h-2.5 text-emerald-500" />
-                                  <span className="text-emerald-500">已复制</span>
+                                  <Check className="w-3 h-3 text-[var(--success-ink)]" />
+                                  <span className="text-[var(--success-ink)]">已复制</span>
                                 </>
                               ) : (
                                 <>
-                                  <Copy className="w-2.5 h-2.5" />
+                                  <Copy className="w-3 h-3" />
                                   <span>复制</span>
                                 </>
                               )}
                             </button>
                           </div>
-                          <div className="font-mono text-[9.5px] text-zinc-700 dark:text-zinc-300 break-words bg-zinc-50 dark:bg-zinc-800/80 p-1.5 rounded border border-zinc-200/70 dark:border-zinc-700/60 leading-relaxed max-h-12 overflow-y-auto">
+                          <div className="font-mono text-[11px] text-[var(--label-secondary)] break-words leading-relaxed max-h-12 overflow-y-auto">
                             {char.visualAnchorPrompt}
                           </div>
                         </div>
                       )}
 
                       {/* 底部就近操作栏 (Proximity Actions) */}
-                      <div className="flex items-center justify-between pt-1 border-t border-zinc-100 dark:border-zinc-700/40 text-[10px]">
+                      <div className="flex items-center justify-between pt-1 text-[12px]">
                         <div className="flex items-center gap-2">
-                          <button
+                          <Button
+                            variant="link"
+                            className="text-[12px] gap-1"
                             onClick={() => openEditCharacterModal(char)}
-                            className="text-accent dark:text-accent-ink hover:underline font-medium flex items-center gap-0.5 cursor-pointer"
                           >
-                            <Edit3 className="w-2.5 h-2.5" />
+                            <Edit3 className="w-3 h-3" />
                             <span>编辑档案</span>
-                          </button>
+                          </Button>
                           {inSeries && (
                             <button
                               onClick={() => toggleCharacterScope(char.id)}
                               title={char.scope === 'series' ? '系列里的其他书将看不到它' : '系列里的其他书也能用它'}
-                              className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition cursor-pointer"
+                              className="text-[var(--label-tertiary)] hover:text-[var(--label)] transition cursor-pointer"
                             >
                               {char.scope === 'series' ? '改为仅本书' : '与系列共享'}
                             </button>
@@ -1787,36 +1744,38 @@ export const AgentPanel: React.FC = () => {
                         <div className="flex items-center gap-2">
                           <button
                             onClick={() => insertTextToEditor(` @${char.name} `)}
-                            title="在当前光标处提及该角色"
-                            className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 font-medium flex items-center gap-0.5 cursor-pointer"
+                            title="插入到光标处"
+                            className="text-[var(--label-secondary)] hover:text-[var(--label)] font-medium flex items-center gap-1 cursor-pointer"
                           >
-                            <Plus className="w-2.5 h-2.5" />
-                            <span>提及</span>
+                            <Plus className="w-3 h-3" />
+                            <span>插入</span>
                           </button>
                           {deletingCharacterId === char.id ? (
                             <span className="flex items-center gap-1">
-                              <span className="text-rose-500 font-medium">确认删除?</span>
+                              <span className="text-[var(--danger-ink)] font-medium">删除？</span>
                               <button
                                 onClick={() => handleDeleteCharacterWithConfirm(char.id)}
-                                className="text-rose-600 font-bold hover:underline cursor-pointer"
+                                className="text-[var(--danger-ink)] font-semibold hover:underline cursor-pointer"
                               >
-                                是
+                                删除
                               </button>
                               <button
                                 onClick={() => setDeletingCharacterId(null)}
-                                className="text-zinc-400 hover:underline cursor-pointer"
+                                className="text-[var(--label-tertiary)] hover:underline cursor-pointer"
                               >
-                                否
+                                取消
                               </button>
                             </span>
                           ) : (
-                            <button
+                            <IconButton
+                              label="删除这个人物"
+                              size="sm"
+                              tone="danger"
+                              className="w-6 h-6 [&>svg]:w-3.5 [&>svg]:h-3.5"
                               onClick={() => handleDeleteCharacterWithConfirm(char.id)}
-                              className="text-zinc-400 hover:text-rose-500 transition cursor-pointer"
-                              title="删除此角色"
                             >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
+                              <Trash2 />
+                            </IconButton>
                           )}
                         </div>
                       </div>
@@ -1825,7 +1784,7 @@ export const AgentPanel: React.FC = () => {
                 })}
 
               {characters.length === 0 && (
-                <div className="material-empty material-empty--character"><Users aria-hidden="true" /><p>让故事里的人物留下名字</p><span>描述人物想法，让 AI 帮你展开人设，确认后保存。</span></div>
+                <div className="material-empty material-empty--character"><Users aria-hidden="true" /><p>还没有人物</p><span>描述人物想法，让 AI 帮你展开人设，确认后保存。</span></div>
               )}
             </>
           )}
@@ -1834,68 +1793,68 @@ export const AgentPanel: React.FC = () => {
 
       {/* Tab: 地理空间与场景库 */}
       {activeTab === 'locations' && (
-        <div className="flex-1 overflow-y-auto p-3 space-y-3">
+        <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {!currentProject ? (
-            <div className="p-8 text-center text-zinc-400 space-y-3">
-              <MapPin className="w-10 h-10 text-zinc-400 mx-auto opacity-70" />
-              <p className="font-semibold text-zinc-700 dark:text-zinc-300 text-xs">未打开具体作品</p>
-              <p className="text-[11px] text-zinc-500 leading-relaxed">
-                记录故事中出现的地理地标、险境位面与室内场景。进入作品后即可管理。
-              </p>
-            </div>
+            <EmptyState
+              icon={<MapPin />}
+              title="还没有打开作品"
+              description="打开一本书后，在这里管理地点。"
+            />
           ) : (
             <>
               {/* 头部操作栏 */}
               <div className="flex justify-between items-center min-w-0">
-                <span className="text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold flex items-center gap-1.5 shrink-0 whitespace-nowrap">
-                  <span>故事地点</span>
-                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 font-mono">
+                <span className="text-[var(--label)] text-[13px] font-semibold flex items-center gap-2 shrink-0 whitespace-nowrap">
+                  <span>地点</span>
+                  <span className="text-[11px] font-normal text-[var(--label-tertiary)] tabular-nums">
                     {locations.length}
                   </span>
                 </span>
-                <button
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="shrink-0"
                   onClick={(event) => { event.currentTarget.focus(); openCreateLocationModal(); }}
-                  className="btn-primary h-8 px-3 text-xs flex items-center gap-1.5 shrink-0 whitespace-nowrap"
                 >
-                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <Plus />
                   <span>构思地点</span>
-                </button>
+                </Button>
               </div>
 
               <div className="flex justify-end">
                 <AgentActionMenu label="地点工具" items={[
                   { label: '从正文提取', icon: Search, onSelect: () => setIsEntityExtractorOpen(true) },
-                  { label: '帮忙起名', icon: Sparkles, onSelect: () => useNamingStore.getState().openNamingForge('location') },
+                  { label: '帮忙起名', icon: Type, onSelect: () => useNamingStore.getState().openNamingForge('location') },
                 ]}>更多工具</AgentActionMenu>
               </div>
 
               {/* 场景搜索与类型筛选 */}
-              {locations.length > 0 && <div className="space-y-1.5 pb-1">
+              {locations.length > 0 && <div className="space-y-2 pb-1">
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-2" />
+                  <Search className="w-3.5 h-3.5 text-[var(--label-tertiary)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
-                    placeholder="搜索场景名称、地貌特征或禁忌规则..."
+                    placeholder="搜索地点…"
                     value={locationSearchQuery}
                     onChange={(e) => setLocationSearchQuery(e.target.value)}
-                    className="w-full pl-8 pr-2.5 py-1 text-xs bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-md outline-none focus:ring-1 focus:ring-accent"
+                    className="ui-input ui-input--sm pl-8"
                   />
                 </div>
-                <div className="flex items-center gap-1 overflow-x-auto py-0.5 scrollbar-none text-[10px]">
+                <div className="flex items-center gap-1 overflow-x-auto py-0.5 scrollbar-none text-[12px]">
                   {[
                     { id: 'all', label: '全部' },
-                    { id: 'landmark', label: '地标据点' },
-                    { id: 'interior', label: '室内空间' },
-                    { id: 'exterior', label: '旷野险境' },
-                    { id: 'realm', label: '秘境位面' },
+                    { id: 'landmark', label: LOCATION_TYPE_LABELS.landmark },
+                    { id: 'interior', label: LOCATION_TYPE_LABELS.interior },
+                    { id: 'exterior', label: LOCATION_TYPE_LABELS.exterior },
+                    { id: 'realm', label: LOCATION_TYPE_LABELS.realm },
                   ].map((typeItem) => (
                     <button
                       key={typeItem.id}
                       onClick={() => setSelectedLocationType(typeItem.id)}
-                      className={`px-2 py-0.5 rounded-md transition shrink-0 cursor-pointer ${
+                      className={`h-6 px-2.5 rounded-sm transition-colors shrink-0 cursor-pointer ${
                         selectedLocationType === typeItem.id
-                          ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 font-medium'
-                          : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
+                          ? 'bg-[var(--fill-secondary)] text-[var(--label)] font-medium'
+                          : 'text-[var(--label-tertiary)] hover:text-[var(--label)] hover:bg-[var(--fill-quaternary)]'
                       }`}
                     >
                       {typeItem.label}
@@ -1924,47 +1883,41 @@ export const AgentPanel: React.FC = () => {
                   return (
                     <div
                       key={loc.id}
-                      className={`p-3 rounded-xl border space-y-2 hover:shadow-xs transition ${
-                        isCurrentChapterLocation
-                          ? 'bg-accent/5 dark:bg-accent/10 border-accent/40'
-                          : 'bg-zinc-50 dark:bg-zinc-800/80 border-zinc-200/90 dark:border-zinc-700/60'
+                      className={`ui-card ui-card--flat p-3.5 space-y-2 ${
+                        isCurrentChapterLocation ? 'bg-[var(--accent-soft)]' : ''
                       }`}
                     >
                       <div className="flex justify-between items-center">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <TypeIcon className="w-4 h-4 text-zinc-700 dark:text-zinc-300 shrink-0" />
-                          <span className="font-bold text-sm text-zinc-900 dark:text-zinc-100 truncate">
+                          <TypeIcon className="w-4 h-4 text-[var(--world-ink)] shrink-0" />
+                          <span className="font-semibold text-[14px] text-[var(--label)] truncate">
                             {loc.name}
                           </span>
                           {isCurrentChapterLocation && (
-                            <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-accent/10 text-accent dark:text-accent-ink font-semibold border border-accent/30 shrink-0">
-                              📍 本章地点
-                            </span>
+                            <Tag tone="accent" className="shrink-0">本章地点</Tag>
                           )}
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
                           {inSeries && loc.scope === 'series' && (
-                            <span className="text-[9px] px-1.5 py-0.2 rounded bg-accent/10 text-accent-ink font-medium shrink-0">
-                              系列共享
-                            </span>
+                            <Tag tone="accent" className="shrink-0">系列共享</Tag>
                           )}
-                          <span className={`text-[10px] px-2 py-0.2 rounded-full font-semibold border ${typeInfo.color}`}>
+                          <Tag tone={typeInfo.tone} className="shrink-0">
                             {typeInfo.label}
-                          </span>
+                          </Tag>
                         </div>
                       </div>
 
-                      <p className="text-zinc-600 dark:text-zinc-400 text-[11px] leading-relaxed">
-                        {loc.summary || loc.description || '暂无环境风貌简介'}
+                      <p className="text-[var(--label-secondary)] text-[12px] leading-[1.75]">
+                        {loc.summary || loc.description || '还没有简介'}
                       </p>
 
                       {/* 势力与规则标签 */}
                       {((loc.factions && loc.factions.length > 0) || (loc.rules && loc.rules.length > 0)) && (
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap gap-1.5">
                           {loc.factions?.map((fac, fIdx) => (
                             <span
                               key={`fac_${fIdx}`}
-                              className="text-[9.5px] px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800"
+                              className="ui-tag h-auto min-h-5 py-0.5 whitespace-normal leading-snug"
                             >
                               势力: {fac}
                             </span>
@@ -1972,7 +1925,7 @@ export const AgentPanel: React.FC = () => {
                           {loc.rules?.map((rule, rIdx) => (
                             <span
                               key={`rule_${rIdx}`}
-                              className="text-[9.5px] px-1.5 py-0.2 rounded bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800"
+                              className="ui-tag ui-tag--warning h-auto min-h-5 py-0.5 whitespace-normal leading-snug"
                             >
                               规则：{rule}
                             </span>
@@ -1982,50 +1935,51 @@ export const AgentPanel: React.FC = () => {
 
                       {/* 生图锚点 Prompt */}
                       {loc.visualAnchorPrompt && (
-                        <div className="p-2 bg-white dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-800 space-y-1">
+                        <div className="p-2.5 bg-[var(--surface)] rounded-md space-y-1.5">
                           <div className="flex justify-between items-center">
-                            <div className="text-[9.5px] text-zinc-400 font-semibold flex items-center gap-1 font-mono uppercase">
-                              <Sparkles className="w-3 h-3 text-accent" />
+                            <div className="ui-eyebrow flex items-center gap-1">
+                              
                               <span>外观描述</span>
                             </div>
                             <button
                               onClick={() => handleCopy(loc.id, loc.visualAnchorPrompt!)}
-                              className="text-[9.5px] text-zinc-500 hover:text-zinc-950 dark:hover:text-zinc-100 font-medium flex items-center gap-0.5 cursor-pointer"
+                              className="text-[11px] text-[var(--label-tertiary)] hover:text-[var(--label)] font-medium flex items-center gap-1 cursor-pointer"
                             >
                               {copiedId === loc.id ? (
                                 <>
-                                  <Check className="w-2.5 h-2.5 text-emerald-500" />
-                                  <span className="text-emerald-500">已复制</span>
+                                  <Check className="w-3 h-3 text-[var(--success-ink)]" />
+                                  <span className="text-[var(--success-ink)]">已复制</span>
                                 </>
                               ) : (
                                 <>
-                                  <Copy className="w-2.5 h-2.5" />
+                                  <Copy className="w-3 h-3" />
                                   <span>复制</span>
                                 </>
                               )}
                             </button>
                           </div>
-                          <div className="font-mono text-[9.5px] text-zinc-700 dark:text-zinc-300 break-words bg-zinc-50 dark:bg-zinc-800/80 p-1.5 rounded border border-zinc-200/70 dark:border-zinc-700/60 leading-relaxed max-h-12 overflow-y-auto">
+                          <div className="font-mono text-[11px] text-[var(--label-secondary)] break-words leading-relaxed max-h-12 overflow-y-auto">
                             {loc.visualAnchorPrompt}
                           </div>
                         </div>
                       )}
 
                       {/* 底部就近操作栏 (Proximity Actions) */}
-                      <div className="flex items-center justify-between pt-1 border-t border-zinc-100 dark:border-zinc-700/40 text-[10px]">
+                      <div className="flex items-center justify-between pt-1 text-[12px]">
                         <div className="flex items-center gap-2">
-                          <button
+                          <Button
+                            variant="link"
+                            className="text-[12px] gap-1"
                             onClick={() => openEditLocationModal(loc)}
-                            className="text-accent dark:text-accent-ink hover:underline font-medium flex items-center gap-0.5 cursor-pointer"
                           >
-                            <Edit3 className="w-2.5 h-2.5" />
+                            <Edit3 className="w-3 h-3" />
                             <span>编辑地点</span>
-                          </button>
+                          </Button>
                           {inSeries && (
                             <button
                               onClick={() => toggleLocationScope(loc.id)}
                               title={loc.scope === 'series' ? '系列里的其他书将看不到它' : '系列里的其他书也能用它'}
-                              className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition cursor-pointer"
+                              className="text-[var(--label-tertiary)] hover:text-[var(--label)] transition cursor-pointer"
                             >
                               {loc.scope === 'series' ? '改为仅本书' : '与系列共享'}
                             </button>
@@ -2034,47 +1988,50 @@ export const AgentPanel: React.FC = () => {
 
                         <div className="flex items-center gap-2">
                           {activeNode && !isCurrentChapterLocation && (
-                            <button
+                            <Button
+                              variant="link"
+                              className="text-[12px] gap-1"
                               onClick={() => handleSetLocationToChapter(loc.name)}
-                              title="将此场景绑定为当前激活章节的发生地点"
-                              className="text-indigo-600 dark:text-indigo-400 hover:underline font-medium flex items-center gap-0.5 cursor-pointer"
+                              title="设为这一章的场景地点"
                             >
-                              <MapPin className="w-2.5 h-2.5" />
+                              <MapPin className="w-3 h-3" />
                               <span>设为本章</span>
-                            </button>
+                            </Button>
                           )}
                           <button
                             onClick={() => insertTextToEditor(`【场景：${loc.name}】`)}
-                            title="在当前光标处引用该场景"
-                            className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 font-medium flex items-center gap-0.5 cursor-pointer"
+                            title="插入到光标处"
+                            className="text-[var(--label-secondary)] hover:text-[var(--label)] font-medium flex items-center gap-1 cursor-pointer"
                           >
-                            <ArrowDownToLine className="w-2.5 h-2.5" />
-                            <span>引用</span>
+                            <ArrowDownToLine className="w-3 h-3" />
+                            <span>插入</span>
                           </button>
                           {deletingLocationId === loc.id ? (
                             <span className="flex items-center gap-1">
-                              <span className="text-rose-500 font-medium">确认删除?</span>
+                              <span className="text-[var(--danger-ink)] font-medium">删除？</span>
                               <button
                                 onClick={() => handleDeleteLocationWithConfirm(loc.id)}
-                                className="text-rose-600 font-bold hover:underline cursor-pointer"
+                                className="text-[var(--danger-ink)] font-semibold hover:underline cursor-pointer"
                               >
-                                是
+                                删除
                               </button>
                               <button
                                 onClick={() => setDeletingLocationId(null)}
-                                className="text-zinc-400 hover:underline cursor-pointer"
+                                className="text-[var(--label-tertiary)] hover:underline cursor-pointer"
                               >
-                                否
+                                取消
                               </button>
                             </span>
                           ) : (
-                            <button
+                            <IconButton
+                              label="删除这个地点"
+                              size="sm"
+                              tone="danger"
+                              className="w-6 h-6 [&>svg]:w-3.5 [&>svg]:h-3.5"
                               onClick={() => handleDeleteLocationWithConfirm(loc.id)}
-                              className="text-zinc-400 hover:text-rose-500 transition cursor-pointer"
-                              title="删除此场景"
                             >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
+                              <Trash2 />
+                            </IconButton>
                           )}
                         </div>
                       </div>
@@ -2083,7 +2040,7 @@ export const AgentPanel: React.FC = () => {
                 })}
 
               {locations.length === 0 && (
-                <div className="material-empty"><MapPin aria-hidden="true" /><p>故事会在哪里发生？</p><span>描述一座城、一间屋子，让 AI 帮你补充场景细节。</span></div>
+                <div className="material-empty"><MapPin aria-hidden="true" /><p>还没有地点</p><span>写一句想法，比如一座城、一间屋子，AI 帮你起草。</span></div>
               )}
             </>
           )}
@@ -2094,17 +2051,17 @@ export const AgentPanel: React.FC = () => {
         currentProject ? (
           <LoreEntriesTab projectId={currentProject.id} />
         ) : (
-          <p className="text-xs text-zinc-500 p-6 text-center">先打开一本书，再记势力、物品和术语。</p>
+          <p className="text-[12px] leading-relaxed text-[var(--label-tertiary)] px-6 py-10 text-center">先打开一本书，再记势力、物品和术语。</p>
         )
       )}
 
       {activeTab === 'audit' && (
-        <div className="flex-1 overflow-y-auto p-3">
+        <div className="flex-1 overflow-y-auto p-4">
           {currentProject && <MemoryBackfillCard projectId={currentProject.id} />}
           {currentProject ? (
             <ChapterReviewList />
           ) : (
-            <p className="text-xs text-zinc-500 p-6 text-center">先打开一本书，再看这一章的核对清单。</p>
+            <p className="text-[12px] leading-relaxed text-[var(--label-tertiary)] px-6 py-10 text-center">先打开一本书，再看这一章的核对清单。</p>
           )}
         </div>
       )}

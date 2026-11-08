@@ -1,27 +1,15 @@
 // ============================================================================
-// Archilore — 伏笔暗线与埋坑填坑全生命周期看板 (PlotHooksKanban.tsx)
-// 剧情叙事债务治理：埋设 -> 投喂递进 -> 填坑收束 -> 滞留超期预警
+// Archilore — 线索看板 (PlotHooksKanban.tsx)
+// 埋下 -> 记推进 -> 回收；隔多少章都不判为失败
 // ============================================================================
 
 import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import {
-  Anchor,
   CheckCircle2,
-  AlertTriangle,
   Plus,
   Search,
-  Filter,
-  X,
-  BookOpen,
-  Sparkles,
   Trash2,
-  Edit3,
-  Link,
   ChevronRight,
-  Flame,
-  ShieldAlert,
-  RotateCcw,
   TrendingUp,
 } from 'lucide-react';
 import { useHookStore } from '../../stores/hook.store';
@@ -29,27 +17,29 @@ import { usePacingStore } from '../../stores/pacing.store';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { ConfirmPopover } from '../common/ConfirmPopover';
-import { useDialog } from '../common/useDialog';
+import { Button, Dialog, Field, IconButton, Tag } from '../ui';
+import type { TagProps } from '../ui';
 import type {
   PlotHook,
   HookCategory,
   HookImportance,
-  HookStatus,
   OutlineNode,
 } from '@shared/types/index.js';
 
-const CATEGORY_MAP: Record<HookCategory, { label: string; color: string }> = {
-  main_mystery: { label: '主线秘辛', color: 'text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800' },
-  character_secret: { label: '角色隐秘', color: 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800' },
-  chekhov_gun: { label: '契诃夫之枪', color: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800' },
-  countdown: { label: '约定倒计时', color: 'text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800' },
-  world_lore: { label: '神话残卷', color: 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800' },
+type TagTone = NonNullable<TagProps['tone']>;
+
+const CATEGORY_MAP: Record<HookCategory, { label: string; tone: TagTone }> = {
+  main_mystery: { label: '主线谜团', tone: 'story' },
+  character_secret: { label: '人物秘密', tone: 'character' },
+  chekhov_gun: { label: '关键道具', tone: 'warning' },
+  countdown: { label: '约定与期限', tone: 'danger' },
+  world_lore: { label: '设定来历', tone: 'world' },
 };
 
-const IMPORTANCE_MAP: Record<HookImportance, { label: string; badge: string }> = {
-  vital: { label: '核心主线', badge: 'bg-rose-500 text-white' },
-  major: { label: '重要支线', badge: 'bg-accent text-white' },
-  minor: { label: '趣味伏笔', badge: 'bg-zinc-400 text-white' },
+const IMPORTANCE_MAP: Record<HookImportance, { label: string; tone: TagTone }> = {
+  vital: { label: '主线', tone: 'danger' },
+  major: { label: '支线', tone: 'accent' },
+  minor: { label: '小呼应', tone: 'neutral' },
 };
 
 export const PlotHooksKanban: React.FC = () => {
@@ -64,7 +54,6 @@ export const PlotHooksKanban: React.FC = () => {
     searchQuery,
     setSearchQuery,
     createHook,
-    updateHook,
     deleteHook,
     addBreadcrumb,
     resolveHook,
@@ -106,23 +95,6 @@ export const PlotHooksKanban: React.FC = () => {
 
   const [resolveNotes, setResolveNotes] = useState('');
   const [resolveNodeId, setResolveNodeId] = useState('');
-
-  const closeTopLayer = () => {
-    if (isCreateModalOpen) {
-      setIsCreateModalOpen(false);
-      return;
-    }
-    if (isBreadcrumbModalOpen) {
-      setIsBreadcrumbModalOpen(false);
-      return;
-    }
-    if (isResolveModalOpen) {
-      setIsResolveModalOpen(false);
-      return;
-    }
-    setIsKanbanOpen(false);
-  };
-  const dialogRef = useDialog(isKanbanOpen, closeTopLayer);
 
   if (!isKanbanOpen) return null;
 
@@ -182,7 +154,7 @@ export const PlotHooksKanban: React.FC = () => {
     }
   };
 
-  // 提交填坑收束
+  // 提交回收
   const handleResolveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentProject || !activeHookForAction) return;
@@ -199,514 +171,373 @@ export const PlotHooksKanban: React.FC = () => {
     }
   };
 
+  const openBreadcrumb = (h: PlotHook) => {
+    setActiveHookForAction(h);
+    setBreadcrumbNodeId(activeNodeId || '');
+    setIsBreadcrumbModalOpen(true);
+  };
+  const openResolve = (h: PlotHook) => {
+    setActiveHookForAction(h);
+    setResolveNodeId(activeNodeId || '');
+    setIsResolveModalOpen(true);
+  };
+  const removeHook = (h: PlotHook) => currentProject && deleteHook(h.id, currentProject.id);
+  const jumpToNode = (nid: string) => {
+    setActiveNodeId(nid);
+    setIsKanbanOpen(false);
+  };
+
   return (
-    <AnimatePresence>
-      <motion.div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="hooks-dialog-title"
-        tabIndex={-1}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) setIsKanbanOpen(false);
-        }}
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 text-xs overscroll-contain outline-none"
+    <>
+      <Dialog
+        open
+        onClose={() => setIsKanbanOpen(false)}
+        size="full"
+        padded={false}
+        className="overscroll-contain"
+        title="线索"
+        description="记下每条线索埋在哪章、推进到哪里、在哪章回收。"
+        headerExtra={
+          <div className="mr-2 flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setIsKanbanOpen(false);
+                if (currentProject) {
+                  usePacingStore.getState().analyzeProject(currentProject.id);
+                }
+                usePacingStore.getState().setIsPacingModalOpen(true);
+              }}
+            >
+              <TrendingUp />
+              <span>节奏分析</span>
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setNewPlantedNodeId(activeNodeId || '');
+                setIsCreateModalOpen(true);
+              }}
+            >
+              <Plus />
+              <span>埋下线索</span>
+            </Button>
+          </div>
+        }
       >
-        <motion.div
-          initial={{ opacity: 0, scale: 0.96, y: 12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: 12 }}
-          transition={{ type: 'spring', duration: 0.24, bounce: 0.12 }}
-          onClick={(event) => event.stopPropagation()}
-          className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl w-full max-w-6xl h-[90vh] flex flex-col overflow-hidden"
-        >
-          {/* 顶栏控制条 */}
-          <div className="p-4 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center shrink-0 bg-gray-50/50 dark:bg-gray-800/30">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center border border-amber-500/20">
-                <Anchor className="w-4 h-4" />
-              </div>
-              <div>
-                <h2 id="hooks-dialog-title" className="text-sm font-semibold flex items-center gap-2">
-                  <span>伏笔</span>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 font-medium">
-                    伏笔暗线跟踪
+        {/* 筛选与搜索工具条 */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-8 pb-5 pt-6">
+          <div className="flex items-center gap-2">
+            <div className="relative w-56">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--label-tertiary)]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="搜索名称或内容…"
+                className="ui-input ui-input--sm pl-8"
+              />
+            </div>
+
+            {/* 分类筛选 */}
+            <select
+              value={activeCategoryFilter}
+              onChange={(e) => setActiveCategoryFilter(e.target.value as HookCategory | 'all')}
+              className="ui-select ui-select--sm w-auto"
+            >
+              <option value="all">全部类型</option>
+              <option value="main_mystery">主线谜团</option>
+              <option value="character_secret">人物秘密</option>
+              <option value="chekhov_gun">关键道具</option>
+              <option value="countdown">约定与期限</option>
+              <option value="world_lore">设定来历</option>
+            </select>
+
+            {/* 重要度筛选 */}
+            <select
+              value={activeImportanceFilter}
+              onChange={(e) => setActiveImportanceFilter(e.target.value as HookImportance | 'all')}
+              className="ui-select ui-select--sm w-auto"
+            >
+              <option value="all">全部轻重</option>
+              <option value="vital">主线</option>
+              <option value="major">支线</option>
+              <option value="minor">小呼应</option>
+            </select>
+          </div>
+
+          {/* 状态统计 */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] tabular-nums text-[var(--label-tertiary)]">
+            <span className="flex items-center gap-1.5">
+              <span>共 <b className="font-semibold text-[var(--label-secondary)]">{hooks.length}</b> 条</span>
+              <span aria-hidden="true">·</span>
+              <span>已埋下 <b className="font-medium text-[var(--label-secondary)]">{plantedCol.length}</b></span>
+              <span aria-hidden="true">·</span>
+              <span>推进中 <b className="font-medium text-[var(--label-secondary)]">{hintedCol.length}</b></span>
+              <span aria-hidden="true">·</span>
+              <span>已回收 <b className="font-medium text-[var(--label-secondary)]">{resolvedCol.length}</b></span>
+              {overdueCol.length > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-medium text-[var(--warning-ink)]">
+                    尚未回收 {overdueCol.length}
                   </span>
-                </h2>
-                <p className="text-[11px] text-gray-500 mt-0.5">
-                  全生命周期跟踪主线秘辛、契诃夫之枪与约定倒计时，彻底告别烂尾与断档遗忘
-                </p>
-              </div>
-            </div>
-
-            {/* 状态统计指示胶囊 */}
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1.5 px-3 py-1 bg-gray-100 dark:bg-gray-800 rounded-xl text-[11px] text-gray-600 dark:text-gray-300">
-                <span>总计: <b>{hooks.length}</b></span>
-                <span className="text-gray-300 dark:text-gray-600">|</span>
-                <span className="text-purple-600 dark:text-purple-400">待解: <b>{plantedCol.length}</b></span>
-                <span className="text-gray-300 dark:text-gray-600">|</span>
-                <span className="text-blue-600 dark:text-blue-400">推进: <b>{hintedCol.length}</b></span>
-                <span className="text-gray-300 dark:text-gray-600">|</span>
-                <span className="text-emerald-600 dark:text-emerald-400">已填: <b>{resolvedCol.length}</b></span>
-                {overdueCol.length > 0 && (
-                  <>
-                    <span className="text-gray-300 dark:text-gray-600">|</span>
-                    <span className="text-rose-600 dark:text-rose-400 font-bold flex items-center gap-0.5">
-                      <AlertTriangle className="w-3 h-3" />
-                      超期: {overdueCol.length}
-                    </span>
-                  </>
-                )}
-              </div>
-
-              <button
-                onClick={() => {
-                  setNewPlantedNodeId(activeNodeId || '');
-                  setIsCreateModalOpen(true);
-                }}
-                className="px-3.5 py-1.5 btn-primary rounded-xl font-medium shadow-xs transition flex items-center gap-1.5 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>埋下新伏笔</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setIsKanbanOpen(false);
-                  if (currentProject) {
-                    usePacingStore.getState().analyzeProject(currentProject.id);
-                  }
-                  usePacingStore.getState().setIsPacingModalOpen(true);
-                }}
-                className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 rounded-xl font-medium shadow-xs transition flex items-center gap-1.5 text-xs"
-              >
-                <TrendingUp className="w-3.5 h-3.5" />
-                <span>爽点心流评估</span>
-              </button>
-
-              <button
-                type="button"
-                aria-label="关闭"
-                onClick={() => setIsKanbanOpen(false)}
-                className="p-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+                </>
+              )}
+            </span>
+            <span>当前章节：<b className="font-medium text-[var(--label-secondary)]">{allNodes.find((n) => n.id === activeNodeId)?.title || '未选择'}</b></span>
           </div>
+        </div>
 
-          {/* 筛选与搜索工具条 */}
-          <div className="px-4 py-2.5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between gap-3 shrink-0 bg-white dark:bg-gray-900">
-            <div className="flex items-center gap-2">
-              <div className="relative w-56">
-                <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="搜索伏笔名称或线索内容..."
-                  className="w-full pl-8 pr-3 py-1 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:ring-1 focus:ring-amber-500 text-[11px]"
-                />
-              </div>
+        {/* 四列看板主体 */}
+        <div className="grid min-h-0 flex-1 grid-cols-4 gap-4 overflow-x-auto px-8 pb-8">
+          {/* 第 1 列：已埋下 */}
+          <KanbanColumn
+            title="已埋下"
+            count={plantedCol.length}
+            dotClass="bg-[var(--story-ink)]"
+            emptyHint="还没有线索。点右上角「埋下线索」记下一条。"
+            hooks={plantedCol}
+            onAddBreadcrumb={openBreadcrumb}
+            onResolve={openResolve}
+            onDelete={removeHook}
+            onJumpNode={jumpToNode}
+          />
 
-              {/* 分类筛选 */}
+          {/* 第 2 列：推进中 */}
+          <KanbanColumn
+            title="推进中"
+            count={hintedCol.length}
+            dotClass="bg-accent"
+            emptyHint="记过推进的线索会移到这里。"
+            hooks={hintedCol}
+            onAddBreadcrumb={openBreadcrumb}
+            onResolve={openResolve}
+            onDelete={removeHook}
+            onJumpNode={jumpToNode}
+          />
+
+          {/* 第 3 列：尚未回收 */}
+          <KanbanColumn
+            title="尚未回收"
+            count={overdueCol.length}
+            dotClass="bg-[var(--warning)]"
+            emptyHint="隔多少章都不会把线索判为失败，没回收的留在前两列。"
+            isWarningCol
+            hooks={overdueCol}
+            onAddBreadcrumb={openBreadcrumb}
+            onResolve={openResolve}
+            onDelete={removeHook}
+            onJumpNode={jumpToNode}
+          />
+
+          {/* 第 4 列：已回收 */}
+          <KanbanColumn
+            title="已回收"
+            count={resolvedCol.length}
+            dotClass="bg-[var(--success)]"
+            emptyHint="回收过的线索会移到这里。"
+            isResolvedCol
+            hooks={resolvedCol}
+            onAddBreadcrumb={() => {}}
+            onResolve={() => {}}
+            onDelete={removeHook}
+            onJumpNode={jumpToNode}
+          />
+        </div>
+      </Dialog>
+
+      {/* 弹窗 1：埋下线索 */}
+      <Dialog
+        open={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+        layer="top"
+        size="md"
+        title="埋下线索"
+        ariaLabel="埋下线索"
+        footer={<>
+          <Button variant="ghost" onClick={() => setIsCreateModalOpen(false)}>取消</Button>
+          <Button type="submit" form="hook-create-form" variant="primary">保存</Button>
+        </>}
+      >
+        <form id="hook-create-form" onSubmit={handleCreateSubmit} className="space-y-5">
+          <Field label="名称" htmlFor="hook-create-title">
+            <input
+              id="hook-create-title"
+              type="text"
+              required
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              placeholder="如：拍卖会上那只缺了一耳的铜鼎"
+              className="ui-input"
+            />
+          </Field>
+
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="类型" htmlFor="hook-create-category">
               <select
-                value={activeCategoryFilter}
-                onChange={(e) => setActiveCategoryFilter(e.target.value as any)}
-                className="px-2.5 py-1 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none text-[11px]"
+                id="hook-create-category"
+                value={newCategory}
+                onChange={(e) => setNewCategory(e.target.value as HookCategory)}
+                className="ui-select"
               >
-                <option value="all">全部分类</option>
-                <option value="main_mystery">主线秘辛</option>
-                <option value="character_secret">角色隐秘</option>
-                <option value="chekhov_gun">契诃夫之枪</option>
-                <option value="countdown">约定倒计时</option>
-                <option value="world_lore">神话残卷</option>
+                <option value="main_mystery">主线谜团</option>
+                <option value="character_secret">人物秘密</option>
+                <option value="chekhov_gun">关键道具</option>
+                <option value="countdown">约定与期限</option>
+                <option value="world_lore">设定来历</option>
               </select>
+            </Field>
 
-              {/* 重要度筛选 */}
+            <Field label="轻重" htmlFor="hook-create-importance">
               <select
-                value={activeImportanceFilter}
-                onChange={(e) => setActiveImportanceFilter(e.target.value as any)}
-                className="px-2.5 py-1 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none text-[11px]"
+                id="hook-create-importance"
+                value={newImportance}
+                onChange={(e) => setNewImportance(e.target.value as HookImportance)}
+                className="ui-select"
               >
-                <option value="all">全部重要度</option>
-                <option value="vital">核心主线</option>
-                <option value="major">重要支线</option>
-                <option value="minor">趣味伏笔</option>
+                <option value="vital">主线：必须回收</option>
+                <option value="major">支线：影响一卷</option>
+                <option value="minor">小呼应</option>
               </select>
-            </div>
-
-            <div className="text-[11px] text-gray-400 flex items-center gap-2">
-              <span>当前章节: <b>{allNodes.find((n) => n.id === activeNodeId)?.title || '未选定'}</b></span>
-            </div>
+            </Field>
           </div>
 
-          {/* 四列看板主体 */}
-          <div className="flex-1 p-4 overflow-x-auto grid grid-cols-4 gap-3.5 bg-gray-100/60 dark:bg-gray-950/40 min-h-0">
-            {/* 第 1 列：待解悬念 */}
-            <KanbanColumn
-              title="待解悬念 (Planted)"
-              count={plantedCol.length}
-              colorBorder="border-t-purple-500"
-              bgColor="bg-purple-50/30 dark:bg-purple-950/10"
-              emptyHint="暂无待解伏笔，可在创作新剧情时埋下悬念"
-              hooks={plantedCol}
-              onAddBreadcrumb={(h) => {
-                setActiveHookForAction(h);
-                setBreadcrumbNodeId(activeNodeId || '');
-                setIsBreadcrumbModalOpen(true);
-              }}
-              onResolve={(h) => {
-                setActiveHookForAction(h);
-                setResolveNodeId(activeNodeId || '');
-                setIsResolveModalOpen(true);
-              }}
-              onDelete={(h) => currentProject && deleteHook(h.id, currentProject.id)}
-              onJumpNode={(nid) => {
-                setActiveNodeId(nid);
-                setIsKanbanOpen(false);
-              }}
-            />
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="埋在哪一章" htmlFor="hook-create-planted">
+              <select
+                id="hook-create-planted"
+                value={newPlantedNodeId}
+                onChange={(e) => setNewPlantedNodeId(e.target.value)}
+                className="ui-select truncate"
+              >
+                <option value="">当前章节</option>
+                {allNodes.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.title}
+                  </option>
+                ))}
+              </select>
+            </Field>
 
-            {/* 第 2 列：线索推进中 */}
-            <KanbanColumn
-              title="线索推进中 (Hinted)"
-              count={hintedCol.length}
-              colorBorder="border-t-blue-500"
-              bgColor="bg-blue-50/30 dark:bg-blue-950/10"
-              emptyHint="暂无正在递进的暗线，投喂新线索可激活"
-              hooks={hintedCol}
-              onAddBreadcrumb={(h) => {
-                setActiveHookForAction(h);
-                setBreadcrumbNodeId(activeNodeId || '');
-                setIsBreadcrumbModalOpen(true);
-              }}
-              onResolve={(h) => {
-                setActiveHookForAction(h);
-                setResolveNodeId(activeNodeId || '');
-                setIsResolveModalOpen(true);
-              }}
-              onDelete={(h) => currentProject && deleteHook(h.id, currentProject.id)}
-              onJumpNode={(nid) => {
-                setActiveNodeId(nid);
-                setIsKanbanOpen(false);
-              }}
-            />
-
-            {/* 第 3 列：🚨 滞留超期预警 */}
-            <KanbanColumn
-              title="尚未回收"
-              count={overdueCol.length}
-              colorBorder="border-t-zinc-300"
-              bgColor="bg-zinc-50/40 dark:bg-zinc-900/20"
-              emptyHint="隔了多少章都不会把伏笔判成失败。未回收的留在前面，只显示尚未回收。"
-              isWarningCol
-              hooks={overdueCol}
-              onAddBreadcrumb={(h) => {
-                setActiveHookForAction(h);
-                setBreadcrumbNodeId(activeNodeId || '');
-                setIsBreadcrumbModalOpen(true);
-              }}
-              onResolve={(h) => {
-                setActiveHookForAction(h);
-                setResolveNodeId(activeNodeId || '');
-                setIsResolveModalOpen(true);
-              }}
-              onDelete={(h) => currentProject && deleteHook(h.id, currentProject.id)}
-              onJumpNode={(nid) => {
-                setActiveNodeId(nid);
-                setIsKanbanOpen(false);
-              }}
-            />
-
-            {/* 第 4 列：已圆满填坑 */}
-            <KanbanColumn
-              title="已圆满填坑 (Resolved)"
-              count={resolvedCol.length}
-              colorBorder="border-t-emerald-500"
-              bgColor="bg-emerald-50/30 dark:bg-emerald-950/10"
-              emptyHint="已回收并揭示真相的伏笔将汇聚于此"
-              isResolvedCol
-              hooks={resolvedCol}
-              onAddBreadcrumb={() => {}}
-              onResolve={() => {}}
-              onDelete={(h) => currentProject && deleteHook(h.id, currentProject.id)}
-              onJumpNode={(nid) => {
-                setActiveNodeId(nid);
-                setIsKanbanOpen(false);
-              }}
-            />
+            <Field label="计划回收的章节" htmlFor="hook-create-expected">
+              <select
+                id="hook-create-expected"
+                value={newExpectedNodeId}
+                onChange={(e) => setNewExpectedNodeId(e.target.value)}
+                className="ui-select truncate"
+              >
+                <option value="">暂不确定</option>
+                {allNodes.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.title}
+                  </option>
+                ))}
+              </select>
+            </Field>
           </div>
-        </motion.div>
 
-        {/* 弹窗 1：埋下新伏笔 */}
-        {isCreateModalOpen && (
-          <div
-            className="fixed inset-0 z-60 flex items-center justify-center bg-black/50 p-4"
-            onClick={() => setIsCreateModalOpen(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="埋下伏笔"
-              onClick={(event) => event.stopPropagation()}
-              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 w-full max-w-md shadow-2xl"
+          <Field label="内容" htmlFor="hook-create-content" optional="可选">
+            <textarea
+              id="hook-create-content"
+              rows={3}
+              value={newContent}
+              onChange={(e) => setNewContent(e.target.value)}
+              placeholder="如：鼎内刻着旧雷纹，打算在第三卷渡劫时用上。"
+              className="ui-textarea"
+            />
+          </Field>
+        </form>
+      </Dialog>
+
+      {/* 弹窗 2：记一次推进 */}
+      <Dialog
+        open={isBreadcrumbModalOpen && activeHookForAction !== null}
+        onClose={() => setIsBreadcrumbModalOpen(false)}
+        layer="top"
+        size="md"
+        title="记一次推进"
+        description={`记下「${activeHookForAction?.title ?? ''}」在哪一章有了新进展。`}
+        footer={<>
+          <Button variant="ghost" onClick={() => setIsBreadcrumbModalOpen(false)}>取消</Button>
+          <Button type="submit" form="hook-breadcrumb-form" variant="primary">保存</Button>
+        </>}
+      >
+        <form id="hook-breadcrumb-form" onSubmit={handleAddBreadcrumbSubmit} className="space-y-5">
+          <Field label="章节" htmlFor="hook-breadcrumb-node">
+            <select
+              id="hook-breadcrumb-node"
+              value={breadcrumbNodeId}
+              onChange={(e) => setBreadcrumbNodeId(e.target.value)}
+              className="ui-select"
             >
-              <h3 className="text-sm font-semibold flex items-center gap-2 mb-3">
-                <Anchor className="w-4 h-4 text-amber-500" />
-                <span>埋下一处伏笔</span>
-              </h3>
+              {allNodes.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.title}
+                </option>
+              ))}
+            </select>
+          </Field>
 
-              <form onSubmit={handleCreateSubmit} className="space-y-3 text-xs">
-                <div>
-                  <label className="block font-semibold mb-1">伏笔标题 / 核心代号 *</label>
-                  <input
-                    type="text"
-                    required
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="如：黑市拍卖会上的残缺青铜小鼎"
-                    className="w-full px-3 py-1.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-1 focus:ring-amber-500"
-                  />
-                </div>
+          <Field label="进展" htmlFor="hook-breadcrumb-note">
+            <textarea
+              id="hook-breadcrumb-note"
+              rows={3}
+              required
+              value={breadcrumbNote}
+              onChange={(e) => setBreadcrumbNote(e.target.value)}
+              placeholder="如：药王宗的古籍里提到这种雷纹，二长老听后神色有异。"
+              className="ui-textarea"
+            />
+          </Field>
+        </form>
+      </Dialog>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block font-semibold mb-1">伏笔类型</label>
-                    <select
-                      value={newCategory}
-                      onChange={(e) => setNewCategory(e.target.value as any)}
-                      className="w-full px-2.5 py-1.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none"
-                    >
-                      <option value="main_mystery">主线核心秘辛</option>
-                      <option value="character_secret">角色隐秘动机</option>
-                      <option value="chekhov_gun">契诃夫之枪 (机缘道具)</option>
-                      <option value="countdown">约定/危机倒计时</option>
-                      <option value="world_lore">世界观失落神话</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold mb-1">重要度等级</label>
-                    <select
-                      value={newImportance}
-                      onChange={(e) => setNewImportance(e.target.value as any)}
-                      className="w-full px-2.5 py-1.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none"
-                    >
-                      <option value="vital">核心主线 (必填/严密监控)</option>
-                      <option value="major">重要支线 (卷级波澜)</option>
-                      <option value="minor">趣味彩蛋 (轻量呼应)</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block font-semibold mb-1">埋设所在章节</label>
-                    <select
-                      value={newPlantedNodeId}
-                      onChange={(e) => setNewPlantedNodeId(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none truncate"
-                    >
-                      <option value="">-- 当前章节或不限 --</option>
-                      {allNodes.map((n) => (
-                        <option key={n.id} value={n.id}>
-                          {n.title}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold mb-1">计划回收的章节</label>
-                    <select
-                      value={newExpectedNodeId}
-                      onChange={(e) => setNewExpectedNodeId(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none truncate"
-                    >
-                      <option value="">-- 暂未设定具体终点 --</option>
-                      {allNodes.map((n) => (
-                        <option key={n.id} value={n.id}>
-                          {n.title}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-semibold mb-1">详细线索描述与预期爽点</label>
-                  <textarea
-                    rows={3}
-                    value={newContent}
-                    onChange={(e) => setNewContent(e.target.value)}
-                    placeholder="简述埋下的线索细节，比如：小鼎内部刻有极古老的雷纹，待到第三卷渡劫时作为替劫底牌爆发打脸..."
-                    className="w-full p-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-1 focus:ring-amber-500"
-                  />
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsCreateModalOpen(false)}
-                    className="px-3.5 py-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-xl transition"
-                  >
-                    取消
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-1.5 btn-primary rounded-xl font-medium shadow-xs transition cursor-pointer"
-                  >
-                    确认埋设
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* 弹窗 2：投喂线索 (Add Breadcrumb) */}
-        {isBreadcrumbModalOpen && activeHookForAction && (
-          <div
-            className="fixed inset-0 z-60 flex items-center justify-center bg-black/50 p-4"
-            onClick={() => setIsBreadcrumbModalOpen(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="追加线索"
-              onClick={(event) => event.stopPropagation()}
-              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 w-full max-w-md shadow-2xl"
+      {/* 弹窗 3：回收线索 */}
+      <Dialog
+        open={isResolveModalOpen && activeHookForAction !== null}
+        onClose={() => setIsResolveModalOpen(false)}
+        layer="top"
+        size="md"
+        title="回收线索"
+        ariaLabel="回收线索"
+        description={`记下「${activeHookForAction?.title ?? ''}」在哪一章、怎样回收。`}
+        footer={<>
+          <Button variant="ghost" onClick={() => setIsResolveModalOpen(false)}>取消</Button>
+          <Button type="submit" form="hook-resolve-form" variant="primary">标为已回收</Button>
+        </>}
+      >
+        <form id="hook-resolve-form" onSubmit={handleResolveSubmit} className="space-y-5">
+          <Field label="在哪一章回收" htmlFor="hook-resolve-node">
+            <select
+              id="hook-resolve-node"
+              value={resolveNodeId}
+              onChange={(e) => setResolveNodeId(e.target.value)}
+              className="ui-select"
             >
-              <h3 className="text-sm font-semibold flex items-center gap-2 mb-2">
-                <Link className="w-4 h-4 text-blue-500" />
-                <span>追加线索</span>
-              </h3>
-              <p className="text-[11px] text-gray-500 mb-3">
-                为【{activeHookForAction.title}】登记一次情节推进，刷新沉睡计时，维持读者期待感。
-              </p>
+              {allNodes.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.title}
+                </option>
+              ))}
+            </select>
+          </Field>
 
-              <form onSubmit={handleAddBreadcrumbSubmit} className="space-y-3 text-xs">
-                <div>
-                  <label className="block font-semibold mb-1">发生章节</label>
-                  <select
-                    value={breadcrumbNodeId}
-                    onChange={(e) => setBreadcrumbNodeId(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none"
-                  >
-                    {allNodes.map((n) => (
-                      <option key={n.id} value={n.id}>
-                        {n.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-semibold mb-1">新情报 / 线索笔记 *</label>
-                  <textarea
-                    rows={3}
-                    required
-                    value={breadcrumbNote}
-                    onChange={(e) => setBreadcrumbNote(e.target.value)}
-                    placeholder="如：在药王宗古籍中查到了关于小鼎雷纹的侧面印证，反派二长老的神色有异..."
-                    className="w-full p-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-1 focus:ring-blue-500"
-                  />
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsBreadcrumbModalOpen(false)}
-                    className="px-3.5 py-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-xl transition"
-                  >
-                    取消
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-1.5 btn-primary rounded-xl font-medium shadow-xs transition cursor-pointer"
-                  >
-                    追加推进
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* 弹窗 3：填坑收束 (Resolve Hook) */}
-        {isResolveModalOpen && activeHookForAction && (
-          <div
-            className="fixed inset-0 z-60 flex items-center justify-center bg-black/50 p-4"
-            onClick={() => setIsResolveModalOpen(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="收束伏笔"
-              onClick={(event) => event.stopPropagation()}
-              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 w-full max-w-md shadow-2xl"
-            >
-              <h3 className="text-sm font-semibold flex items-center gap-2 mb-2 text-emerald-600 dark:text-emerald-400">
-                <CheckCircle2 className="w-4 h-4" />
-                <span>收束这处伏笔</span>
-              </h3>
-              <p className="text-[11px] text-gray-500 mb-3">
-                兑现【{activeHookForAction.title}】的伏笔契约，给读者以超预期的认知或战力爽感爆发。
-              </p>
-
-              <form onSubmit={handleResolveSubmit} className="space-y-3 text-xs">
-                <div>
-                  <label className="block font-semibold mb-1">回收所在章节</label>
-                  <select
-                    value={resolveNodeId}
-                    onChange={(e) => setResolveNodeId(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none"
-                  >
-                    {allNodes.map((n) => (
-                      <option key={n.id} value={n.id}>
-                        {n.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-semibold mb-1">填坑收束说明与高潮爽点反馈</label>
-                  <textarea
-                    rows={3}
-                    value={resolveNotes}
-                    onChange={(e) => setResolveNotes(e.target.value)}
-                    placeholder="说明本坑如何圆满填上，如：小鼎在雷劫中吸收九天神雷晋升本命灵宝，当场震慑全场宗门老祖..."
-                    className="w-full p-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-1 focus:ring-emerald-500"
-                  />
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsResolveModalOpen(false)}
-                    className="px-3.5 py-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-xl transition"
-                  >
-                    取消
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-medium shadow-sm transition"
-                  >
-                    完成填坑
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-      </motion.div>
-    </AnimatePresence>
+          <Field label="怎样回收" htmlFor="hook-resolve-notes" optional="可选">
+            <textarea
+              id="hook-resolve-notes"
+              rows={3}
+              value={resolveNotes}
+              onChange={(e) => setResolveNotes(e.target.value)}
+              placeholder="如：渡劫时铜鼎替主角挡下雷劫，众人这才认出它的来历。"
+              className="ui-textarea"
+            />
+          </Field>
+        </form>
+      </Dialog>
+    </>
   );
 };
 
@@ -717,8 +548,8 @@ export const PlotHooksKanban: React.FC = () => {
 interface KanbanColumnProps {
   title: string;
   count: number;
-  colorBorder: string;
-  bgColor: string;
+  /** 列标题前小圆点的颜色类 */
+  dotClass: string;
   emptyHint: string;
   hooks: PlotHook[];
   isWarningCol?: boolean;
@@ -732,8 +563,7 @@ interface KanbanColumnProps {
 const KanbanColumn: React.FC<KanbanColumnProps> = ({
   title,
   count,
-  colorBorder,
-  bgColor,
+  dotClass,
   emptyHint,
   hooks,
   isWarningCol,
@@ -746,123 +576,103 @@ const KanbanColumn: React.FC<KanbanColumnProps> = ({
   const [confirmDeleteHookId, setConfirmDeleteHookId] = useState<string | null>(null);
 
   return (
-    <div
-      className={`rounded-2xl border border-gray-200/80 dark:border-gray-800 border-t-4 ${colorBorder} ${bgColor} flex flex-col overflow-hidden shadow-xs`}
-    >
-      <div className="p-3 border-b border-gray-200/60 dark:border-gray-800 flex justify-between items-center bg-white/60 dark:bg-gray-900/60">
-        <span className="font-bold text-[12px] flex items-center gap-1.5">
+    <div className="flex min-h-0 min-w-[220px] flex-col overflow-hidden rounded-lg bg-[var(--fill-quaternary)]">
+      <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-3 pt-4">
+        <span className="flex items-center gap-2 text-[13px] font-semibold text-[var(--label)]">
+          <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
           {title}
         </span>
-        <span
-          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-            isWarningCol && count > 0
-              ? 'bg-rose-500 text-white animate-pulse'
-              : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300'
-          }`}
-        >
+        <Tag tone={isWarningCol && count > 0 ? 'warning' : 'neutral'} className="tabular-nums">
           {count}
-        </span>
+        </Tag>
       </div>
 
-      <div className="flex-1 p-2.5 space-y-2.5 overflow-y-auto">
+      <div className="flex-1 space-y-3 overflow-y-auto px-3 pb-3">
         {hooks.length === 0 ? (
-          <div className="h-44 flex flex-col items-center justify-center text-center text-gray-400 p-4 border border-dashed border-gray-200 dark:border-gray-800 rounded-xl text-[11px] leading-relaxed">
-            <span>{emptyHint}</span>
-          </div>
+          <p className="px-4 py-10 text-center text-[12px] leading-relaxed text-[var(--label-tertiary)]">
+            {emptyHint}
+          </p>
         ) : (
           hooks.map((h) => (
-            <div
-              key={h.id}
-              className={`p-3 rounded-xl border bg-white dark:bg-gray-900 shadow-sm transition hover:shadow-md ${
-                isWarningCol
-                  ? 'border-rose-300 dark:border-rose-900/60 ring-1 ring-rose-500/20'
-                  : 'border-gray-200/80 dark:border-gray-800'
-              }`}
-            >
+            <div key={h.id} className="ui-card relative">
+              {isWarningCol && (
+                <span aria-hidden="true" className="absolute bottom-4 left-0 top-4 w-[3px] rounded-full bg-[var(--warning)]" />
+              )}
+
               {/* 卡片头部标签 */}
-              <div className="flex items-center justify-between gap-1 mb-1.5">
+              <div className="mb-2 flex items-center justify-between gap-1">
                 <div className="flex items-center gap-1.5 truncate">
-                  <span
-                    className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold border ${
-                      CATEGORY_MAP[h.category]?.color || ''
-                    }`}
-                  >
+                  <Tag tone={CATEGORY_MAP[h.category]?.tone ?? 'neutral'}>
                     {CATEGORY_MAP[h.category]?.label || h.category}
-                  </span>
-                  <span
-                    className={`text-[9px] px-1.5 py-0.5 rounded-md font-bold ${
-                      IMPORTANCE_MAP[h.importance]?.badge || ''
-                    }`}
-                  >
+                  </Tag>
+                  <Tag tone={IMPORTANCE_MAP[h.importance]?.tone ?? 'neutral'}>
                     {IMPORTANCE_MAP[h.importance]?.label || h.importance}
-                  </span>
+                  </Tag>
                 </div>
 
-                {/* 预警徽章 */}
+                {/* 状态 */}
                 {!isResolvedCol && h.status !== 'abandoned' && (
-                  <span
-                    className="text-[9px] px-1.5 py-0.2 rounded bg-gray-100 dark:bg-gray-800 text-gray-500"
-                    title="没有计划回收点时只标明尚未回收"
-                  >
-                    尚未回收
+                  <span title="隔多少章都不判为失败" className="shrink-0">
+                    <Tag>尚未回收</Tag>
                   </span>
                 )}
               </div>
 
               {/* 标题 */}
-              <h4 className="font-bold text-[12px] text-gray-900 dark:text-gray-100 leading-snug mb-1">
+              <h4 className="mb-1 text-[13px] font-semibold leading-snug text-[var(--label)]">
                 {h.title}
               </h4>
 
               {/* 描述内容 */}
               {h.content && (
-                <p className="text-[11px] text-gray-600 dark:text-gray-400 line-clamp-2 leading-relaxed mb-2">
+                <p className="mb-3 line-clamp-2 text-[12px] leading-relaxed text-[var(--label-secondary)]">
                   {h.content}
                 </p>
               )}
 
               {/* 章节关联锚点 */}
-              <div className="space-y-1 mb-2.5 text-[10px] text-gray-500 bg-gray-50 dark:bg-gray-800/60 p-2 rounded-lg">
-                {h.plantedNodeTitle && (
-                  <div
-                    onClick={() => h.plantedNodeId && onJumpNode(h.plantedNodeId)}
-                    className="flex items-center justify-between cursor-pointer hover:text-accent dark:hover:text-accent-ink truncate"
-                  >
-                    <span className="truncate">📍 埋于: {h.plantedNodeTitle}</span>
-                    <ChevronRight className="w-3 h-3 shrink-0" />
-                  </div>
-                )}
-                {h.expectedNodeTitle && !isResolvedCol && (
-                  <div className="text-amber-600 dark:text-amber-400 truncate">
-                    🎯 预期收束: {h.expectedNodeTitle}
-                  </div>
-                )}
-                {h.resolvedNodeTitle && (
-                  <div
-                    onClick={() => h.resolvedNodeId && onJumpNode(h.resolvedNodeId)}
-                    className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center justify-between cursor-pointer truncate"
-                  >
-                    <span className="truncate">🎉 填于: {h.resolvedNodeTitle}</span>
-                    <ChevronRight className="w-3 h-3 shrink-0" />
-                  </div>
-                )}
-              </div>
+              {(h.plantedNodeTitle || (h.expectedNodeTitle && !isResolvedCol) || h.resolvedNodeTitle) && (
+                <div className="mb-3 space-y-1 rounded-md bg-[var(--fill-quaternary)] px-2.5 py-2 text-[11px] text-[var(--label-tertiary)]">
+                  {h.plantedNodeTitle && (
+                    <div
+                      onClick={() => h.plantedNodeId && onJumpNode(h.plantedNodeId)}
+                      className="flex cursor-pointer items-center justify-between truncate transition-colors hover:text-accent-ink"
+                    >
+                      <span className="truncate">埋在：{h.plantedNodeTitle}</span>
+                      <ChevronRight className="h-3 w-3 shrink-0" />
+                    </div>
+                  )}
+                  {h.expectedNodeTitle && !isResolvedCol && (
+                    <div className="truncate">
+                      计划回收：{h.expectedNodeTitle}
+                    </div>
+                  )}
+                  {h.resolvedNodeTitle && (
+                    <div
+                      onClick={() => h.resolvedNodeId && onJumpNode(h.resolvedNodeId)}
+                      className="flex cursor-pointer items-center justify-between truncate font-medium text-[var(--success-ink)]"
+                    >
+                      <span className="truncate">回收于：{h.resolvedNodeTitle}</span>
+                      <ChevronRight className="h-3 w-3 shrink-0" />
+                    </div>
+                  )}
+                </div>
+              )}
 
-              {/* 投喂线索链记录 */}
+              {/* 推进记录 */}
               {h.breadcrumbs && h.breadcrumbs.length > 0 && (
-                <div className="mb-2.5 pt-1 border-t border-gray-100 dark:border-gray-800">
-                  <div className="text-[10px] text-gray-400 font-semibold mb-1 flex items-center gap-1">
-                    <Link className="w-2.5 h-2.5 text-blue-500" />
-                    <span>线索链 ({h.breadcrumbs.length} 次递进):</span>
+                <div className="mb-3">
+                  <div className="mb-1.5 text-[11px] font-medium tabular-nums text-[var(--label-tertiary)]">
+                    推进 {h.breadcrumbs.length} 次
                   </div>
                   <div className="space-y-1">
                     {h.breadcrumbs.slice(-2).map((b, i) => (
                       <div
                         key={i}
-                        className="text-[10px] bg-blue-50/50 dark:bg-blue-950/20 text-blue-800 dark:text-blue-300 p-1.5 rounded border border-blue-100 dark:border-blue-900/40 truncate"
+                        className="truncate rounded-sm bg-[var(--fill-quaternary)] px-2 py-1 text-[11px] text-[var(--label-secondary)]"
                         title={b.note}
                       >
-                        {b.nodeTitle ? `[${b.nodeTitle}] ` : ''}
+                        {b.nodeTitle ? `${b.nodeTitle}：` : ''}
                         {b.note}
                       </div>
                     ))}
@@ -870,51 +680,51 @@ const KanbanColumn: React.FC<KanbanColumnProps> = ({
                 </div>
               )}
 
-              {/* 收束说明 */}
+              {/* 回收说明 */}
               {h.resolutionNotes && (
-                <div className="mb-2.5 p-1.5 rounded bg-emerald-50/60 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300 text-[10px] leading-relaxed border border-emerald-100 dark:border-emerald-900/40">
-                  <b>收束回甘:</b> {h.resolutionNotes}
+                <div className="mb-3 rounded-md bg-[var(--success-soft)] px-2.5 py-2 text-[11px] leading-relaxed text-[var(--success-ink)]">
+                  <b>怎样回收：</b>{h.resolutionNotes}
                 </div>
               )}
 
               {/* 卡片底栏操作按钮 */}
-              <div className="flex items-center justify-between pt-1 border-t border-gray-100 dark:border-gray-800">
+              <div className="-mx-1 -mb-1 flex items-center justify-between">
                 <div className="flex items-center gap-1">
                   {!isResolvedCol && (
                     <>
-                      <button
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         onClick={() => onAddBreadcrumb(h)}
-                        className="px-2 py-1 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/40 dark:hover:bg-blue-900/60 text-blue-600 dark:text-blue-400 rounded-lg text-[10px] font-medium transition flex items-center gap-1"
-                        title="在当前章节补充一条新线索或细节"
+                        title="记下这条线索在某一章的新进展"
                       >
-                        <Plus className="w-2.5 h-2.5" />
-                        <span>投喂线索</span>
-                      </button>
+                        <Plus />
+                        <span>记推进</span>
+                      </Button>
 
-                      <button
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         onClick={() => onResolve(h)}
-                        className="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400 rounded-lg text-[10px] font-medium transition flex items-center gap-1"
-                        title="收束伏笔，完成填坑"
+                        title="记下在哪一章回收"
                       >
-                        <CheckCircle2 className="w-2.5 h-2.5" />
-                        <span>填坑</span>
-                      </button>
+                        <CheckCircle2 />
+                        <span>回收</span>
+                      </Button>
                     </>
                   )}
                 </div>
 
                 <div className="relative">
-                  <button
+                  <IconButton
+                    label="删除线索"
+                    size="sm"
+                    tone="danger"
+                    active={confirmDeleteHookId === h.id}
                     onClick={() => setConfirmDeleteHookId(confirmDeleteHookId === h.id ? null : h.id)}
-                    className={`p-1 rounded transition cursor-pointer ${
-                      confirmDeleteHookId === h.id
-                        ? 'text-rose-600 bg-rose-50 dark:bg-rose-950/40'
-                        : 'text-gray-400 hover:text-rose-500'
-                    }`}
-                    title="删除伏笔记录"
                   >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
+                    <Trash2 />
+                  </IconButton>
 
                   <ConfirmPopover
                     isOpen={confirmDeleteHookId === h.id}
@@ -923,10 +733,10 @@ const KanbanColumn: React.FC<KanbanColumnProps> = ({
                       setConfirmDeleteHookId(null);
                       onDelete(h);
                     }}
-                    title="确认删除伏笔？"
+                    title="删除这条线索？"
                     description={
                       <span>
-                        将彻底移除伏笔记录 <span className="font-semibold text-zinc-800 dark:text-zinc-200">【{h.title}】</span> 及已投喂线索。
+                        <span className="font-semibold text-[var(--label)]">「{h.title}」</span>和它的推进记录会一起删除。
                       </span>
                     }
                     placement="top-end"

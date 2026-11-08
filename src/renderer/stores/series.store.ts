@@ -8,6 +8,7 @@ import { create } from 'zustand';
 import type { Series } from '@shared/types/index.js';
 import { useProjectStore } from './project.store.js';
 import { toast } from 'sonner';
+import { showError } from './toast.store';
 
 interface SeriesState {
   series: Series[];
@@ -76,7 +77,7 @@ export const useSeriesStore = create<SeriesState>((set, get) => ({
       toast.success(`已建立系列《${created.name}》`);
       return created;
     } catch (err) {
-      toast.error('暂时无法建立系列');
+      toast.error('建立系列失败，请重试');
       throw err;
     } finally {
       set({ isLoading: false });
@@ -89,7 +90,7 @@ export const useSeriesStore = create<SeriesState>((set, get) => ({
       await get().fetchSeries();
       return updated;
     } catch (err) {
-      toast.error('系列没有保存，请重试');
+      toast.error('保存系列失败，请重试');
       throw err;
     }
   },
@@ -101,7 +102,7 @@ export const useSeriesStore = create<SeriesState>((set, get) => ({
       await refreshBooks();
       toast.info('已解散系列。其中的书变为单本，各自保留原来的文风。');
     } catch (err) {
-      toast.error('暂时无法解散系列');
+      toast.error('解散系列失败，请重试');
       throw err;
     }
   },
@@ -113,7 +114,7 @@ export const useSeriesStore = create<SeriesState>((set, get) => ({
       const name = get().getSeries(seriesId)?.name;
       toast.success(name ? `已加入系列《${name}》` : '已移出系列，这本书现在单独保存设定');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '暂时无法调整系列');
+      toast.error(err instanceof Error ? err.message : '调整系列失败，请重试');
       throw err;
     }
   },
@@ -134,7 +135,7 @@ export const useSeriesStore = create<SeriesState>((set, get) => ({
     try {
       return await window.api.vault.reveal();
     } catch (err) {
-      toast.error(`打不开文件夹：${err instanceof Error ? err.message : String(err)}`);
+      showError('打开文件夹', err);
       throw err;
     }
   },
@@ -145,7 +146,7 @@ export const useSeriesStore = create<SeriesState>((set, get) => ({
       toast.success(`已导出 ${res.filesCount} 个文件`);
       return res;
     } catch (err) {
-      toast.error(`导出失败：${err instanceof Error ? err.message : String(err)}`);
+      showError('导出', err);
       throw err;
     }
   },

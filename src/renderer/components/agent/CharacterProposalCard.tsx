@@ -1,11 +1,10 @@
 // ============================================================================
-// Archilore — 创作者终审制：角色提议卡 (Character Proposal Card)
-// 实体禁止静默落盘，必须由创作者在交互卡片上亲自核对并确认采纳
+// Archilore — 人物提议卡 (CharacterProposalCard.tsx)
+// 作者核对并采纳后才写入人物档案，不在后台静默保存
 // ============================================================================
 
 import React, { useState } from 'react';
 import {
-  User,
   Check,
   Edit3,
   Loader2,
@@ -13,7 +12,8 @@ import {
 import { useProjectStore } from '../../stores/project.store';
 import { useAgentStore } from '../../stores/agent.store';
 import { ProposalDetails } from './ProposalDetails';
-import { showToast } from '../../stores/toast.store';
+import { showError, showToast } from '../../stores/toast.store';
+import { Button, Tag } from '../ui';
 import type { CharacterProposalPayload } from '@shared/types/index.js';
 
 interface CharacterProposalCardProps {
@@ -53,7 +53,7 @@ export const CharacterProposalCard: React.FC<CharacterProposalCardProps> = ({
       onAccepted?.(created.id);
     } catch (err) {
       console.error('Accept character proposal failed:', err);
-      showToast('采纳角色失败', 'error');
+      showError('采纳人物', err);
     } finally {
       setIsAccepting(false);
     }
@@ -84,31 +84,17 @@ export const CharacterProposalCard: React.FC<CharacterProposalCardProps> = ({
   };
 
   return (
-    <div className="agent-proposal rounded-xl bg-[var(--content)] p-3 shadow-sm">
+    <div className="agent-proposal ui-card">
       <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-start gap-2">
-          <User className="mt-0.5 h-4 w-4 shrink-0 text-zinc-400" />
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{proposal.name}</span>
-            <span className="whitespace-nowrap text-[11px] text-zinc-500">{roleLabelMap[proposal.role] || '角色'}</span>
-          </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-display text-[14px] font-semibold text-[var(--label)]">{proposal.name}</span>
+          <Tag tone="character">{roleLabelMap[proposal.role] || '人物'}</Tag>
         </div>
-        {isAccepted ? (
-          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-emerald-600 dark:text-emerald-400">
-            <Check className="h-3 w-3" />已采纳
-          </span>
-        ) : (
-          <button
-            type="button"
-            onClick={() => { setIsDismissed(true); dismissProposal(dismissKey); }}
-            disabled={isAccepting}
-            className="shrink-0 whitespace-nowrap text-[11px] text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 disabled:opacity-40"
-          >
-            丢弃
-          </button>
+        {isAccepted && (
+          <Tag tone="success" className="shrink-0"><Check />已采纳</Tag>
         )}
       </div>
-      <p className="my-2 select-text text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">{proposal.summary}</p>
+      <p className="mt-2 mb-1 select-text text-[12.5px] leading-relaxed text-[var(--label-secondary)]">{proposal.summary}</p>
       {(proposal.appearance || proposal.aliases?.length || proposal.personality?.length || proposal.visualAnchorPrompt) ? (
         <ProposalDetails visualAnchorPrompt={proposal.visualAnchorPrompt}>
           {Boolean(proposal.aliases?.length) && <p>别名：{proposal.aliases?.join('、')}</p>}
@@ -117,24 +103,22 @@ export const CharacterProposalCard: React.FC<CharacterProposalCardProps> = ({
         </ProposalDetails>
       ) : null}
       {!isAccepted && (
-        <div className="mt-2 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={handleEditAndAccept}
+        <div className="mt-3 flex items-center justify-end gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => { setIsDismissed(true); dismissProposal(dismissKey); }}
             disabled={isAccepting}
-            className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40"
           >
-            <Edit3 className="h-3 w-3 shrink-0" />修改后采纳
-          </button>
-          <button
-            type="button"
-            onClick={handleAccept}
-            disabled={isAccepting}
-            className="btn-secondary inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2.5 text-xs font-medium disabled:opacity-60"
-          >
-            {isAccepting ? <Loader2 className="h-3 w-3 shrink-0 animate-spin" /> : <Check className="h-3 w-3 shrink-0" />}
+            丢弃
+          </Button>
+          <Button variant="ghost" size="sm" onClick={handleEditAndAccept} disabled={isAccepting}>
+            <Edit3 />修改后采纳
+          </Button>
+          <Button variant="tinted" size="sm" onClick={handleAccept} disabled={isAccepting}>
+            {isAccepting ? <Loader2 className="animate-spin" /> : <Check />}
             采纳
-          </button>
+          </Button>
         </div>
       )}
     </div>

@@ -1,9 +1,9 @@
 // ============================================================================
-// Archilore — 场景与地理空间工坊 (Location Modal)
-// 地点档案：感官细节、外观描述、就近操作与 AI 起草
+// Archilore — 地点资料 (Location Modal)
+// 先写一句想法让 AI 起草，或自己填写；保存前作者核对
 // ============================================================================
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   type LucideIcon,
   X,
@@ -11,32 +11,86 @@ import {
   Sparkles,
   Copy,
   Check,
-  Plus,
   Trash2,
-  ShieldAlert,
-  Compass,
   Building,
   TreePine,
   Castle,
   Layers,
   Loader2,
-  Tag,
 } from 'lucide-react';
 import { useLocationStore } from '../../stores/location.store';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
-import { showToast } from '../../stores/toast.store';
-import { useDialog } from '../common/useDialog';
+import { showError, showToast } from '../../stores/toast.store';
 import { NarrativeIdeaForm } from '../common/NarrativeIdeaForm';
 import { InPlaceNameHelper } from '../naming/InPlaceNameHelper';
+import { Button, Dialog, Field, Tag, type TagProps } from '../ui';
 import type { Location, LocationType, LoreScope } from '@shared/types/index.js';
 
 const TYPE_OPTIONS: Array<{ value: LocationType; label: string; desc: string; icon: LucideIcon }> = [
-  { value: 'landmark', label: '地标据点', desc: '城邦、宗门、宫殿或繁华聚集区', icon: Castle },
-  { value: 'interior', label: '室内空间', desc: '殿堂、密室、茶肆、书斋或地底据点', icon: Building },
-  { value: 'exterior', label: '旷野险境', desc: '荒原、绝壁、战场、深渊或山峦', icon: TreePine },
-  { value: 'realm', label: '秘境位面', desc: '异度空间、古遗迹、太虚或小世界', icon: Layers },
+  { value: 'landmark', label: '城镇地标', desc: '城市、宗门、宫殿等聚居处', icon: Castle },
+  { value: 'interior', label: '室内', desc: '殿堂、密室、茶馆、书房', icon: Building },
+  { value: 'exterior', label: '野外', desc: '荒原、山崖、海岸、战场', icon: TreePine },
+  { value: 'realm', label: '秘境', desc: '遗迹、异界或独立的小世界', icon: Layers },
 ];
+
+/** 人物与地点表单的控件至少 40px 高 */
+const inputClass = 'ui-input';
+const selectClass = 'ui-select';
+
+interface ChipFieldProps {
+  id: string;
+  label: React.ReactNode;
+  value: string;
+  placeholder: string;
+  items: string[];
+  tone?: TagProps['tone'];
+  onChange: (value: string) => void;
+  onAdd: () => void;
+  onRemove: (index: number) => void;
+}
+
+/** 回车或点“添加”加入一枚标签，标签上的叉号移除。 */
+function ChipField({ id, label, value, placeholder, items, tone, onChange, onAdd, onRemove }: ChipFieldProps): React.JSX.Element {
+  return (
+    <Field label={label} htmlFor={id}>
+      <div className="flex items-center gap-2">
+        <input
+          id={id}
+          type="text"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              onAdd();
+            }
+          }}
+          placeholder={placeholder}
+          className={`${inputClass} flex-1`}
+        />
+        <Button onClick={onAdd} className="min-h-10">添加</Button>
+      </div>
+      {items.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {items.map((item, i) => (
+            <Tag key={i} tone={tone} className="pr-1">
+              <span>{item}</span>
+              <button
+                type="button"
+                aria-label={`移除“${item}”`}
+                onClick={() => onRemove(i)}
+                className="inline-flex h-4 w-4 items-center justify-center rounded-sm opacity-60 transition hover:opacity-100"
+              >
+                <X />
+              </button>
+            </Tag>
+          ))}
+        </div>
+      )}
+    </Field>
+  );
+}
 
 export const LocationModal: React.FC = () => {
   const {
@@ -96,13 +150,13 @@ export const LocationModal: React.FC = () => {
     setShowDeleteConfirm(false);
   }, [isLocationModalOpen, editingLocation]);
 
-  const dialogRef = useDialog(isLocationModalOpen, closeLocationModal);
+  const nameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (isLocationModalOpen && stage === 'review') {
-      dialogRef.current?.querySelector<HTMLInputElement>('#location-name')?.focus();
+      nameRef.current?.focus();
     }
-  }, [isLocationModalOpen, stage, dialogRef]);
+  }, [isLocationModalOpen, stage]);
 
   if (!isLocationModalOpen) return null;
 
@@ -130,7 +184,7 @@ export const LocationModal: React.FC = () => {
     navigator.clipboard.writeText(visualAnchorPrompt);
     setIsCopiedPrompt(true);
     setTimeout(() => setIsCopiedPrompt(false), 2000);
-    showToast('插画参考词已复制', 'success');
+    showToast('已复制外观描述', 'success');
   };
 
   const applyDraft = (draft: Partial<Location>) => {
@@ -152,9 +206,9 @@ export const LocationModal: React.FC = () => {
         projectId: currentProject.id,
         location: name.trim(),
       });
-      showToast(`已将当前章节【${activeNode.title}】的地点设为【${name.trim()}】`, 'success');
-    } catch {
-      showToast('设置章节地点失败', 'error');
+      showToast(`已把「${activeNode.title}」的地点设为「${name.trim()}」`, 'success');
+    } catch (err) {
+      showError('设置本章地点', err);
     }
   };
 
@@ -162,7 +216,7 @@ export const LocationModal: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      showToast('请填写场景地点名称', 'warning');
+      showToast('先填写地点名字', 'warning');
       return;
     }
     if (!currentProject) return;
@@ -204,329 +258,185 @@ export const LocationModal: React.FC = () => {
     try {
       await deleteLocation(editingLocation.id);
       closeLocationModal();
-    } catch {
-      showToast('删除场景失败', 'error');
+    } catch (err) {
+      showError('删除地点', err);
     }
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200"
-      onClick={closeLocationModal}
+    <Dialog
+      open={isLocationModalOpen}
+      onClose={closeLocationModal}
+      size="md"
+      padded={false}
+      title={isEditing ? `编辑地点：${editingLocation?.name}` : '新增地点'}
+      description={stage === 'idea' ? '写一句想法，AI 会起草一份地点资料。' : isEditing ? undefined : '草案还没保存，改好后再保存。'}
+      headerExtra={stage === 'review' && (
+        <Button variant="tinted" size="sm" onClick={() => setStage('idea')}>
+          <Sparkles />AI 调整
+        </Button>
+      )}
     >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="location-dialog-title"
-        tabIndex={-1}
-        className="studio-dialog record-dialog w-full max-w-xl max-h-[calc(100dvh-32px)] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* 顶部标题栏 */}
-        <div className="flex shrink-0 items-start justify-between px-6 py-5 gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[var(--world-tint)] text-[var(--world-ink)] flex items-center justify-center">
-              <Compass className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 id="location-dialog-title" className="text-lg font-semibold text-[var(--label)]">
-                {isEditing ? `编辑地点：${editingLocation?.name}` : '新增地点'}
-              </h2>
-              <p className="mt-1 text-xs text-[var(--label-secondary)]">
-                {stage === 'idea' ? '说出你的想法，让 AI 帮你展开。' : '核对并修改这份草案，确认后再保存。'}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {stage === 'review' && <button type="button" onClick={() => setStage('idea')}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-accent-ink hover:bg-accent/10">
-              <Sparkles size={14} />AI 调整
-            </button>}
-
-            <button
-              type="button"
-              onClick={closeLocationModal}
-              aria-label="关闭"
-              className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {stage === 'idea' ? <NarrativeIdeaForm
-          key={currentProject?.id}
-          subject="地点" initialPrompt={[name, summary].filter(Boolean).join('，')}
-          manualLabel={name || summary ? '返回草案' : '自己填写'}
-          placeholder="例如：一座每逢退潮才出现的集市，来客必须用记忆交换货物"
-          generate={async (prompt, provider, modelId) => {
-            if (!currentProject) throw new Error('请先打开作品');
-            const request = name || summary ? JSON.stringify({ instruction: prompt, currentDraft: { name, type, summary, description, visualAnchorPrompt, factions, rules } }) : prompt;
-            const result = await window.api.agent.generateLocation({ projectId: currentProject.id, prompt: request, provider, modelId });
-            if (result.usedFallback) throw new Error(result.fallbackReason || '模型暂时不可用，请重试');
-            return result.proposal;
-          }}
-          onDraft={applyDraft} onManual={() => setStage('review')}
-        /> : <>
-        {/* 表单内容区 */}
+      {stage === 'idea' ? <NarrativeIdeaForm
+        key={currentProject?.id}
+        subject="地点" initialPrompt={[name, summary].filter(Boolean).join('，')}
+        manualLabel={name || summary ? '返回草案' : '自己填写'}
+        placeholder="例如：一座每逢退潮才出现的集市，来客必须用记忆交换货物"
+        generate={async (prompt, provider, modelId) => {
+          if (!currentProject) throw new Error('先打开一本书');
+          const request = name || summary ? JSON.stringify({ instruction: prompt, currentDraft: { name, type, summary, description, visualAnchorPrompt, factions, rules } }) : prompt;
+          const result = await window.api.agent.generateLocation({ projectId: currentProject.id, prompt: request, provider, modelId });
+          if (result.usedFallback) throw new Error(result.fallbackReason || '模型暂时不可用，请重试');
+          return result.proposal;
+        }}
+        onDraft={applyDraft} onManual={() => setStage('review')}
+      /> : (
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="record-body space-y-4">
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label htmlFor="location-name" className="text-sm font-medium">地点名字</label>
-              <InPlaceNameHelper category="location" hint={summary} onSelect={setName} />
+          <div className="ui-dialog-body space-y-6">
+            <div className="ui-field">
+              <div className="flex items-center justify-between gap-3">
+                <label htmlFor="location-name" className="ui-label">地点名字</label>
+                <InPlaceNameHelper category="location" hint={summary} onSelect={setName} />
+              </div>
+              <input id="location-name" ref={nameRef} data-autofocus required value={name} onChange={(e) => setName(e.target.value)}
+                placeholder="故事会在哪里发生？" className={inputClass} />
             </div>
-            <input id="location-name" data-autofocus required value={name} onChange={(e) => setName(e.target.value)}
-              placeholder="故事会在哪里发生？" className="studio-input w-full" />
-          </div>
-          <div>
-            <label htmlFor="location-summary" className="block text-sm font-medium mb-1.5">一句介绍（可选）</label>
-            <input id="location-summary" value={summary} onChange={(e) => setSummary(e.target.value)}
-              placeholder="例如：每天黄昏亮起灯光的旧灯塔" className="studio-input w-full" />
-          </div>
-          <details className="record-details">
-            <summary>更多地点信息（可选）</summary>
-            <div className="space-y-4 pt-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="location-type" className="block text-xs font-medium mb-1.5">地点类型</label>
-                  <select id="location-type" value={type} onChange={(e) => setType(e.target.value as LocationType)} className="studio-input w-full">
-                    {TYPE_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-                  </select>
-                </div>
-                  <div>
-                  <label htmlFor="location-context" className="block text-xs font-medium mb-1.5">AI 带入</label>
-                  <select id="location-context" value={contextMode} onChange={(e) => setContextMode(e.target.value as 'always' | 'auto' | 'never')} className="studio-input w-full">
-                    <option value="auto">提到时带上</option>
-                    <option value="always">总是带上</option>
-                    <option value="never">从不带上</option>
-                  </select>
-                </div>
-                {currentProject?.seriesId && (
-                  <div>
-                    <label htmlFor="location-scope" className="block text-xs font-medium mb-1.5">资料用于</label>
-                    <select id="location-scope" value={scope} onChange={(e) => setScope(e.target.value === 'series' ? 'series' : 'project')} className="studio-input w-full">
-                      <option value="project">仅这本书</option>
-                      <option value="series">系列里的书都能用</option>
+            <Field label="一句介绍（可选）" htmlFor="location-summary">
+              <input id="location-summary" value={summary} onChange={(e) => setSummary(e.target.value)}
+                placeholder="例如：每天黄昏亮起灯光的旧灯塔" className={inputClass} />
+            </Field>
+            <details className="record-details">
+              <summary>更多地点信息（可选）</summary>
+              <div className="space-y-6 pt-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Field label="地点类型" htmlFor="location-type">
+                    <select id="location-type" value={type} onChange={(e) => setType(e.target.value as LocationType)} className={selectClass}>
+                      {TYPE_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
                     </select>
-                  </div>
-                )}
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  环境描写
-                </label>
-                <textarea
-                  rows={4}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="这里能看到、听到、闻到什么？"
-                  className="w-full p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-accent transition leading-relaxed resize-none"
-                />
-              </div>
-
-              {/* 生图锚点 Prompt */}
-              <div className="p-3.5 bg-purple-50/50 dark:bg-purple-950/20 border border-purple-200/60 dark:border-purple-800/40 rounded-xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-purple-700 dark:text-purple-300">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>插画参考词（可选）</span>
-                  </div>
-                  {visualAnchorPrompt && (
-                    <button
-                      type="button"
-                      onClick={handleCopyPrompt}
-                      className="text-[11px] text-purple-600 dark:text-purple-400 hover:text-purple-900 font-medium flex items-center gap-1 cursor-pointer"
-                    >
-                      {isCopiedPrompt ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-                      <span>{isCopiedPrompt ? '已复制' : '复制参考词'}</span>
-                    </button>
+                  </Field>
+                  <Field label="AI 带入" htmlFor="location-context">
+                    <select id="location-context" value={contextMode} onChange={(e) => setContextMode(e.target.value as 'always' | 'auto' | 'never')} className={selectClass}>
+                      <option value="auto">提到时带上</option>
+                      <option value="always">总是带上</option>
+                      <option value="never">从不带上</option>
+                    </select>
+                  </Field>
+                  {currentProject?.seriesId && (
+                    <Field label="共享范围" htmlFor="location-scope">
+                      <select id="location-scope" value={scope} onChange={(e) => setScope(e.target.value === 'series' ? 'series' : 'project')} className={selectClass}>
+                        <option value="project">仅本书</option>
+                        <option value="series">系列里的书都能用</option>
+                      </select>
+                    </Field>
                   )}
                 </div>
-                <p className="text-[11px] text-zinc-500 leading-relaxed">
-                  记下构图、光线和画风，之后可以复制到生图工具中作为参考。
-                </p>
-                <textarea
-                  rows={2}
-                  value={visualAnchorPrompt}
-                  onChange={(e) => setVisualAnchorPrompt(e.target.value)}
-                  placeholder="如: ancient floating ferry dock, broken bronze chains connecting celestial floating rocks, eerie blue phosphorescent mist, stormy overcast sky, epic depth, cinematic fantasy concept art, 8k"
-                  className="w-full p-2.5 bg-white dark:bg-zinc-900 font-mono text-xs text-purple-900 dark:text-purple-200 border border-purple-200 dark:border-purple-800/60 rounded-lg focus:outline-hidden focus:border-purple-500 resize-none leading-relaxed"
-                />
-              </div>
+                <Field label="环境描写" htmlFor="location-description">
+                  <textarea
+                    id="location-description"
+                    rows={4}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="这里能看到、听到、闻到什么？"
+                    className="ui-textarea resize-none"
+                  />
+                </Field>
 
-              {/* 势力标签与场景规则 */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    归属势力与常驻群体
-                  </label>
-                  <div className="flex items-center gap-2 mb-2">
-                    <input
-                      type="text"
-                      value={factionInput}
-                      onChange={(e) => setFactionInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAddFaction();
-                        }
-                      }}
-                      placeholder="如：黑市商会、流亡修士"
-                      className="flex-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-accent"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddFaction}
-                      className="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-xs font-medium rounded-xl transition cursor-pointer"
-                    >
-                      添加
-                    </button>
+                {/* 外观描述 */}
+                <div className="space-y-2 rounded-lg bg-[var(--fill-quaternary)] p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="location-visual-anchor" className="ui-label">外观描述（可选）</label>
+                    {visualAnchorPrompt && (
+                      <Button variant="ghost" size="sm" onClick={handleCopyPrompt}>
+                        {isCopiedPrompt ? <Check className="text-[var(--success)]" /> : <Copy />}
+                        <span>{isCopiedPrompt ? '已复制' : '复制'}</span>
+                      </Button>
+                    )}
                   </div>
-                  {factions.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {factions.map((f, i) => (
-                        <span
-                          key={i}
-                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[11px]"
-                        >
-                          <span>{f}</span>
-                          <button
-                            type="button"
-                            onClick={() => setFactions(factions.filter((_, idx) => idx !== i))}
-                            className="hover:text-rose-500"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                  <p className="ui-hint">
+                    给生图工具用的构图、光线和画风，可以直接复制。
+                  </p>
+                  <textarea
+                    id="location-visual-anchor"
+                    rows={2}
+                    value={visualAnchorPrompt}
+                    onChange={(e) => setVisualAnchorPrompt(e.target.value)}
+                    placeholder="如：old lighthouse on a rocky shore, low tide, grey fog, dusk"
+                    className="ui-textarea ui-input--mono min-h-0 resize-none"
+                  />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1">
-                    <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />
-                    <span>此地规则与禁忌</span>
-                  </label>
-                  <div className="flex items-center gap-2 mb-2">
-                    <input
-                      type="text"
-                      value={ruleInput}
-                      onChange={(e) => setRuleInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAddRule();
-                        }
-                      }}
-                      placeholder="如：暴雨期禁止御剑、不可动明火"
-                      className="flex-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-accent"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddRule}
-                      className="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-xs font-medium rounded-xl transition cursor-pointer"
-                    >
-                      添加
-                    </button>
-                  </div>
-                  {rules.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {rules.map((r, i) => (
-                        <span
-                          key={i}
-                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800/40 text-[11px]"
-                        >
-                          <span>{r}</span>
-                          <button
-                            type="button"
-                            onClick={() => setRules(rules.filter((_, idx) => idx !== i))}
-                            className="hover:text-rose-500"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                {/* 势力与此地规则 */}
+                <div className="grid grid-cols-2 gap-4">
+                  <ChipField
+                    id="location-factions"
+                    label="常驻势力与人群"
+                    value={factionInput}
+                    onChange={setFactionInput}
+                    onAdd={handleAddFaction}
+                    placeholder="如：黑市商会、流亡修士"
+                    items={factions}
+                    onRemove={(index) => setFactions(factions.filter((_, idx) => idx !== index))}
+                  />
+                  <ChipField
+                    id="location-rules"
+                    label="此地规则"
+                    value={ruleInput}
+                    onChange={setRuleInput}
+                    onAdd={handleAddRule}
+                    placeholder="如：涨潮前必须离开、不能点明火"
+                    items={rules}
+                    onRemove={(index) => setRules(rules.filter((_, idx) => idx !== index))}
+                  />
                 </div>
               </div>
-
-            </div>
-          </details>
-
+            </details>
           </div>
-          {/* 底部操作工具栏 */}
-          <div className="record-footer">
+
+          {/* 底部操作区 */}
+          <div className="ui-dialog-footer ui-dialog-footer--between">
             <div className="flex items-center gap-2">
               {isEditing && (
                 showDeleteConfirm ? (
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-rose-500 font-medium">确认删除此场景？</span>
-                    <button
-                      type="button"
-                      onClick={handleDelete}
-                      className="px-2.5 py-1 bg-rose-500 text-white text-xs font-medium rounded-lg hover:bg-rose-600 transition cursor-pointer"
-                    >
-                      确认
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowDeleteConfirm(false)}
-                      className="px-2 py-1 text-zinc-500 text-xs hover:underline cursor-pointer"
-                    >
-                      取消
-                    </button>
+                    <span className="text-[12px] font-medium text-[var(--danger-ink)]">删除这个地点？</span>
+                    <Button variant="danger" size="sm" onClick={handleDelete}>删除</Button>
+                    <Button variant="ghost" size="sm" onClick={() => setShowDeleteConfirm(false)}>取消</Button>
                   </div>
                 ) : (
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost-danger"
+                    size="sm"
                     onClick={() => setShowDeleteConfirm(true)}
-                    className="px-2.5 py-1.5 text-xs text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition flex items-center gap-1 cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>删除场景</span>
-                  </button>
+                    <Trash2 />
+                    <span>删除地点</span>
+                  </Button>
                 )
               )}
 
               {activeNode && isEditing && (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   onClick={handleSetToCurrentChapter}
-                  className="px-2.5 py-1.5 text-xs text-teal-600 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950/30 rounded-lg transition flex items-center gap-1 cursor-pointer"
-                  title="将本场景直接设为当前正在编辑章节的发生地点"
+                  title="把这里设为正在写的这一章的地点"
                 >
-                  <MapPin className="w-3.5 h-3.5" />
+                  <MapPin />
                   <span>设为本章地点</span>
-                </button>
+                </Button>
               )}
             </div>
 
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={closeLocationModal}
-                className="btn-secondary h-9 px-4 text-sm"
-              >
-                取消
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="btn-primary h-9 px-4 text-sm flex items-center gap-1.5 disabled:opacity-60"
-              >
-                {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" onClick={closeLocationModal}>取消</Button>
+              <Button type="submit" variant="primary" disabled={isSubmitting}>
+                {isSubmitting && <Loader2 className="animate-spin" />}
                 <span>{isEditing ? '保存修改' : '保存地点'}</span>
-              </button>
+              </Button>
             </div>
           </div>
         </form>
-        </>}
-      </div>
-    </div>
+      )}
+    </Dialog>
   );
 };

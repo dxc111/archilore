@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Sparkles, Loader2, Check } from 'lucide-react';
+import { Sparkles, Loader2, Check } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import { useAgentStore } from '../../stores/agent.store';
-import { showToast } from '../../stores/toast.store';
-import { useDialog } from '../common/useDialog';
+import { showError, showToast } from '../../stores/toast.store';
+import { Button, Dialog, Field, Notice } from '../ui';
 import type { BookBrandingCandidate } from '@shared/types/index.js';
 
 const GENRES = ['奇幻', '仙侠', '科幻', '悬疑', '现实题材', '历史', '爱情', '冒险', '轻小说'];
@@ -21,7 +21,6 @@ export const BookBrandingModal: React.FC = () => {
   const [candidates, setCandidates] = useState<BookBrandingCandidate[]>([]);
   const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(null);
   const requestId = useRef(0);
-  const dialogRef = useDialog(isBrandingModalOpen, () => setIsBrandingModalOpen(false));
 
   useEffect(() => {
     if (isBrandingModalOpen && currentProject) {
@@ -37,7 +36,7 @@ export const BookBrandingModal: React.FC = () => {
     return () => { requestId.current += 1; };
   }, [currentProject?.id, isBrandingModalOpen]);
 
-  if (!isBrandingModalOpen || !currentProject) return null;
+  if (!currentProject) return null;
 
   const handleGenerate = async () => {
     if (!activeModelId) {
@@ -82,71 +81,74 @@ export const BookBrandingModal: React.FC = () => {
       setIsBrandingModalOpen(false);
     } catch (cause: unknown) {
       console.error('Book information save failed:', cause);
-      showToast('保存失败，填写的内容已保留，请重试', 'error');
+      showError('保存', '填写的内容已保留，可以重试。');
     } finally {
       setIsSaving(false);
     }
   };
 
+  const closeModal = () => setIsBrandingModalOpen(false);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={(event) => {
-      if (event.target === event.currentTarget) setIsBrandingModalOpen(false);
-    }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="book-info-title" tabIndex={-1} className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-[var(--content)] text-[var(--label)] shadow-xl outline-none">
-        <header className="flex items-center justify-between px-5 pt-5 pb-3">
-          <h2 id="book-info-title" className="text-base font-semibold">作品信息</h2>
-          <button type="button" aria-label="关闭作品信息" onClick={() => setIsBrandingModalOpen(false)} className="toolbar-btn"><X className="h-4 w-4" /></button>
-        </header>
-        <div className="overflow-y-auto px-5 pb-5 space-y-5">
-          <form id="book-info-form" onSubmit={handleSave} className="space-y-4">
-            <div className="space-y-1.5">
-              <label htmlFor="book-info-name" className="block text-xs font-medium">作品名称</label>
-              <input id="book-info-name" data-autofocus required value={name} onChange={(event) => setName(event.target.value)} className="w-full rounded-md border border-[var(--separator)] bg-transparent px-3 py-2 text-sm" />
+    <Dialog
+      open={isBrandingModalOpen}
+      onClose={closeModal}
+      title="作品信息"
+      closeLabel="关闭作品信息"
+      footer={<>
+        <Button variant="ghost" onClick={closeModal}>取消</Button>
+        <Button type="submit" form="book-info-form" variant="primary" disabled={isSaving || !name.trim()}>{isSaving ? '正在保存…' : '保存'}</Button>
+      </>}
+    >
+      <div className="space-y-6">
+        <form id="book-info-form" onSubmit={handleSave} className="space-y-5">
+          <Field label="作品名称" htmlFor="book-info-name">
+            <input id="book-info-name" data-autofocus required value={name} onChange={(event) => setName(event.target.value)} className="ui-input" />
+          </Field>
+          <Field label="简介" htmlFor="book-info-description" optional="（选填）">
+            <textarea id="book-info-description" rows={4} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="简单介绍这个故事，也可以以后再写。" className="ui-textarea" />
+          </Field>
+        </form>
+        <details className="text-[13px]">
+          <summary className="cursor-pointer text-xs text-[var(--label-tertiary)] hover:text-[var(--label-secondary)]">用 AI 构思书名与简介（可选）</summary>
+          <div className="mt-4 space-y-4">
+            <div className="flex items-center gap-3">
+              <label htmlFor="book-idea-genre" className="ui-label shrink-0">题材</label>
+              <select id="book-idea-genre" value={genre} onChange={(event) => setGenre(event.target.value)} className="ui-select ui-select--sm min-w-0 flex-1">
+                <option value="">不限题材</option>
+                {GENRES.map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
             </div>
-            <div className="space-y-1.5">
-              <label htmlFor="book-info-description" className="block text-xs font-medium">简介 <span className="font-normal text-zinc-500">（选填）</span></label>
-              <textarea id="book-info-description" rows={4} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="简单介绍这个故事，也可以以后再写。" className="w-full resize-y rounded-md border border-[var(--separator)] bg-transparent px-3 py-2 text-xs leading-relaxed" />
-            </div>
-          </form>
-          <details className="text-xs">
-            <summary className="cursor-pointer text-zinc-500">用 AI 构思书名与简介（可选）</summary>
-            <div className="mt-4 space-y-3">
-              <div className="flex items-center gap-3">
-                <label htmlFor="book-idea-genre" className="shrink-0">题材</label>
-                <select id="book-idea-genre" value={genre} onChange={(event) => setGenre(event.target.value)} className="min-w-0 flex-1 rounded-md border border-[var(--separator)] bg-transparent px-2 py-1.5">
-                  <option value="">不限题材</option>
-                  {GENRES.map((item) => <option key={item} value={item}>{item}</option>)}
-                </select>
+            <Field label="补充想法" htmlFor="book-idea" optional="（选填）">
+              <textarea id="book-idea" rows={2} value={customIdea} onChange={(event) => setCustomIdea(event.target.value)} placeholder="例如：想突出兄妹重逢与小镇的秘密。" className="ui-textarea" />
+            </Field>
+            <Button variant="tinted" disabled={isGenerating} onClick={handleGenerate}>
+              {isGenerating ? <Loader2 className="animate-spin" /> : activeModelId ? <Sparkles /> : null}
+              {isGenerating ? '正在生成…' : !activeModelId ? '配置模型' : '生成建议'}
+            </Button>
+            {error && (
+              <Notice tone="danger" role="alert">
+                <p>{error}</p>
+                <Button variant="link" size="sm" className="mt-1" onClick={() => setIsSettingsOpen(true, activeProvider)}>检查模型配置</Button>
+              </Notice>
+            )}
+            {candidates.map((candidate) => (
+              <div key={candidate.id} className="ui-card ui-card--flat space-y-2">
+                <h3 className="font-display text-sm font-semibold text-[var(--label)]">{candidate.title}</h3>
+                <p className="whitespace-pre-wrap text-xs text-[var(--label-secondary)] leading-relaxed">{candidate.synopsis}</p>
+                <Button size="sm" variant={selectedCandidateId === candidate.id ? 'tinted' : 'secondary'} onClick={() => {
+                  setName(candidate.title);
+                  setDescription(candidate.synopsis);
+                  setSelectedCandidateId(candidate.id);
+                }}>
+                  {selectedCandidateId === candidate.id && <Check />}
+                  {selectedCandidateId === candidate.id ? '已填入上方，保存后生效' : '填入名称和简介'}
+                </Button>
               </div>
-              <label htmlFor="book-idea" className="block">补充想法 <span className="text-zinc-500">（选填）</span></label>
-              <textarea id="book-idea" rows={2} value={customIdea} onChange={(event) => setCustomIdea(event.target.value)} placeholder="例如：想突出兄妹重逢与小镇的秘密。" className="w-full rounded-md border border-[var(--separator)] bg-transparent px-3 py-2 leading-relaxed" />
-              <button type="button" disabled={isGenerating} onClick={handleGenerate} className="btn-secondary inline-flex items-center gap-1.5 px-3 py-2 disabled:opacity-50">
-                {isGenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                {isGenerating ? '正在生成…' : !activeModelId ? '配置模型' : '生成建议'}
-              </button>
-              {error && <div role="alert" className="space-y-2 text-zinc-500 leading-relaxed"><p>{error}</p><button type="button" onClick={() => setIsSettingsOpen(true, activeProvider)} className="text-accent">检查模型配置</button></div>}
-              {candidates.map((candidate) => (
-                <div key={candidate.id} className="space-y-2 rounded-lg bg-[var(--fill-quaternary)] p-3">
-                  <h3 className="font-medium">{candidate.title}</h3>
-                  <p className="whitespace-pre-wrap text-zinc-500 leading-relaxed">{candidate.synopsis}</p>
-                  <button type="button" onClick={() => {
-                    setName(candidate.title);
-                    setDescription(candidate.synopsis);
-                    setSelectedCandidateId(candidate.id);
-                  }} className="btn-secondary inline-flex items-center gap-1 px-2 py-1">
-                    {selectedCandidateId === candidate.id && <Check className="h-3 w-3" />}
-                    {selectedCandidateId === candidate.id ? '已填入上方，保存后生效' : '填入名称和简介'}
-                  </button>
-                </div>
-              ))}
-            </div>
-          </details>
-        </div>
-        <footer className="flex justify-end gap-2 border-t border-[var(--separator)] px-5 py-3">
-          <button type="button" onClick={() => setIsBrandingModalOpen(false)} className="btn-secondary px-4 py-2 text-xs">取消</button>
-          <button type="submit" form="book-info-form" disabled={isSaving || !name.trim()} className="btn-primary px-4 py-2 text-xs disabled:opacity-50">{isSaving ? '正在保存…' : '保存'}</button>
-        </footer>
+            ))}
+          </div>
+        </details>
       </div>
-    </div>
+    </Dialog>
   );
 };

@@ -1,6 +1,6 @@
 // ============================================================================
-// Archilore — 经典作品创作文风预设库 (style-presets.ts)
-// 开箱即用的 4 种流派文风档案
+// Archilore — 文风预设 (style-presets.ts)
+// 4 种流派文风。name、badge、description 是界面文案；profile 会写进提示词
 // ============================================================================
 
 import type { WritingStyleProfile } from './types/index.js';
@@ -16,12 +16,12 @@ export interface StylePresetMeta {
 export const STYLE_PRESETS: StylePresetMeta[] = [
   {
     id: 'webnovel-fast',
-    name: '网文快节奏爽文流',
-    badge: '短促高能 · 强情节',
-    description: '短句冲击，动作干脆，拒绝拖沓与说教，严苛剔除网文常见机械套话。',
+    name: '网文快节奏',
+    badge: '短句 · 强情节',
+    description: '短句，动作干脆，不拖沓不说教，去掉网文常见套话。',
     profile: {
       pov: 'third_limited',
-      tone: '爽快果断，强冲突，高情绪密度与即时回馈',
+      tone: '节奏快，冲突直接，情绪起落分明',
       cadence: 'short_impact',
       deAiRigor: 'strict',
       bannedClichés: [
@@ -32,17 +32,17 @@ export const STYLE_PRESETS: StylePresetMeta[] = [
         '倒吸一口凉气',
         '令人窒息的沉默',
       ],
-      customStylePrompt: '段落紧凑，动作与打脸反转干脆利落，杜绝作文式抒情结语',
+      customStylePrompt: '段落短；动作和反转写得干脆；不在段尾总结感想或抒情',
     },
   },
   {
     id: 'hard-scifi',
-    name: '硬派科幻白描流',
-    badge: '冷峻克制 · 物理敬畏',
-    description: '强调精确因果律、时间戳与工业质感，少用抽象情绪词，多用物理事实说话。',
+    name: '硬派科幻',
+    badge: '克制 · 重物理细节',
+    description: '写清因果、时间和机械细节，少用抽象的情绪词。',
     profile: {
       pov: 'third_limited',
-      tone: '冷峻克制，严守物理定律，工业质感与技术敬畏',
+      tone: '冷静克制，尊重物理规律，重技术与工业细节',
       cadence: 'balanced',
       deAiRigor: 'strict',
       bannedClichés: [
@@ -51,17 +51,17 @@ export const STYLE_PRESETS: StylePresetMeta[] = [
         '仿佛时间在这一刻静止',
         '不由自主地',
       ],
-      customStylePrompt: '强调物理尺度、相对位置与机械触感，杜绝神学玄虚修辞',
+      customStylePrompt: '写清距离、方位、时间和机械的手感；不用玄虚的修辞',
     },
   },
   {
     id: 'classical-xianxia',
-    name: '古典仙侠雅致流',
-    badge: '古意空灵 · 飘逸苍凉',
-    description: '注重天道意境与自然物象，句式错落，词章雅致，兼具出尘仙气与世事苍茫。',
+    name: '古典仙侠',
+    badge: '古雅 · 句式错落',
+    description: '多写自然景物与意境，句式长短错落，用词古雅。',
     profile: {
       pov: 'third_omniscient',
-      tone: '古意盎然，出尘飘逸，兼具浩瀚天道与人间烟火',
+      tone: '古雅从容，既写山川天地，也写人间烟火',
       cadence: 'literary_long',
       deAiRigor: 'standard',
       bannedClichés: [
@@ -69,17 +69,17 @@ export const STYLE_PRESETS: StylePresetMeta[] = [
         '嘴角挂着冷笑',
         '整个人都不好了',
       ],
-      customStylePrompt: '行文讲究平仄声韵与白描意境，打斗重势与意，非纯碎数值碰撞',
+      customStylePrompt: '句子讲究声韵，景物用白描；打斗写气势和招式的意，不写成数值比拼',
     },
   },
   {
     id: 'suspense-first-person',
-    name: '悬疑反转第一人称',
-    badge: '主观压抑 · 步步悬疑',
-    description: '全篇以“我”的受限视点层层推进，多感官描写与环境线索，章末设高强度留钩。',
+    name: '悬疑反转',
+    badge: '第一人称 · 层层设疑',
+    description: '从“我”看到的推进，多写感官和环境线索，章末留悬念。',
     profile: {
       pov: 'first_person',
-      tone: '阴郁压抑，第一人称主观猜忌，高频感官细节',
+      tone: '压抑，多疑，从“我”的感官写起',
       cadence: 'short_impact',
       deAiRigor: 'strict',
       bannedClichés: [
@@ -88,7 +88,7 @@ export const STYLE_PRESETS: StylePresetMeta[] = [
         '顿时',
         '心中暗自发誓',
       ],
-      customStylePrompt: '多描写微弱脚步声、昏暗光影与心跳加速，章末务必留悬念钩子',
+      customStylePrompt: '多写细小的声响、昏暗的光线和身体的反应；每章结尾留一个悬念',
     },
   },
 ];

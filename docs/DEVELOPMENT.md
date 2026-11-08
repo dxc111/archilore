@@ -21,6 +21,8 @@ pnpm dev
 
 `pnpm dev` 启动 Tauri，并运行 Vite 开发服务器（端口 1420）。`pnpm dev:web` 只启动前端；完整作品库、对话框、钥匙串和模型功能需要桌面壳。浏览器测试为 IPC 对端提供合成夹具。
 
+目视检查整个界面时，运行 `pnpm dev:web` 后打开 `http://localhost:1420/@fs/<仓库绝对路径>/tests/e2e/app-preview.html`。它用合成作品回应桌面命令：默认显示首页，`?book=1` 直接进入写作工作台，`?empty=1` 模拟首次使用。未模拟的命令会在控制台列出，并返回空列表或空值。
+
 ## 质量门禁
 
 遵循 [AGENTS.md](../AGENTS.md) 的质量要求：

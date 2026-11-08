@@ -6,9 +6,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { FolderOpen, Trash2 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
-import { showToast } from '../../stores/toast.store';
+import { showError, showToast } from '../../stores/toast.store';
 import type { WritingSkill, WritingSkillMode } from '@shared/types/index.js';
 import { skillReading } from '@shared/manuscript-rules';
+import { Button, IconButton, Tag } from '../ui';
 
 const MODE_LABELS: Record<WritingSkillMode | 'off', string> = {
   always: '总是带上',
@@ -25,7 +26,7 @@ export const WritingSkillsTab: React.FC = () => {
     try {
       setSkills(await window.api.skills.list(project?.id));
     } catch (error: unknown) {
-      showToast(`写作技法读取失败：${String(error)}`, 'error');
+      showError('读取写作技法', error);
     }
   }, [project?.id]);
 
@@ -40,7 +41,7 @@ export const WritingSkillsTab: React.FC = () => {
       showToast(`已导入「${report.skill?.name ?? ''}」${ignored}`, report.ignored.length > 0 ? 'info' : 'success');
       await reload();
     } catch (error: unknown) {
-      showToast(`没有导入：${String(error)}`, 'error');
+      showError('导入', error);
     }
   };
 
@@ -50,7 +51,7 @@ export const WritingSkillsTab: React.FC = () => {
       await window.api.skills.setMode(project.id, name, mode);
       await reload();
     } catch (error: unknown) {
-      showToast(`没有保存：${String(error)}`, 'error');
+      showError('保存', error);
     }
   };
 
@@ -59,52 +60,52 @@ export const WritingSkillsTab: React.FC = () => {
       await window.api.skills.remove(name);
       await reload();
     } catch (error: unknown) {
-      showToast(`没有移除：${String(error)}`, 'error');
+      showError('移除', error);
     }
   };
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-4 text-xs">
+    <div className="flex-1 min-h-0 overflow-y-auto px-8 py-6 space-y-5 text-[13px]">
       <div className="flex items-start justify-between gap-4">
-        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed max-w-lg">
-          写作技法是给伴写看的写法参考，例如悬疑诡计、开篇节奏、去套话。“总是带上”会放进每一轮；“需要时取用”只列出名字，伴写需要时再读全文。
-          {project ? `下面的启用状态只作用于《${project.name}》${project.seriesId ? '所在的系列' : ''}。` : '打开一本书后，可以为这本书启用。'}
-          使用云端模型时，带上的技法内容会随请求发送。
-        </p>
-        <button type="button" onClick={() => void importFolder()} className="btn-secondary h-8 px-3 text-xs flex items-center gap-1.5 shrink-0">
-          <FolderOpen className="w-3.5 h-3.5" />导入文件夹
-        </button>
+        <div className="max-w-lg space-y-1 text-xs text-[var(--label-secondary)] leading-relaxed">
+          <p>“总是带上”每轮都发送；“需要时取用”只列名字，伴写用到时再读全文。</p>
+          <p>{project ? `启用状态只对《${project.name}》${project.seriesId ? '所在的系列' : ''}生效。` : '打开一本书后才能启用。'}</p>
+          <p>用云端模型时，带上的技法内容会随请求发送。</p>
+        </div>
+        <Button size="sm" variant="secondary" onClick={() => void importFolder()} className="shrink-0">
+          <FolderOpen />导入文件夹
+        </Button>
       </div>
       <div className="space-y-2">
         {skills.map((skill) => (
-          <div key={skill.name} className="rounded-xl bg-zinc-50 dark:bg-zinc-900/60 px-4 py-3">
+          <div key={skill.name} className="ui-card ui-card--flat !py-3">
             <div className="flex items-start justify-between gap-3">
-              <button type="button" onClick={() => setOpen(open === skill.name ? null : skill.name)} className="text-left min-w-0">
-                <p className="font-semibold text-zinc-900 dark:text-zinc-100">
+              <button type="button" onClick={() => setOpen(open === skill.name ? null : skill.name)} className="text-left min-w-0 rounded-sm">
+                <p className="flex items-center gap-2 font-semibold text-[var(--label)]">
                   {skill.name}
-                  <span className="ml-2 text-[10px] font-normal text-zinc-400">{skill.builtin ? '内置' : '已导入'}</span>
+                  <Tag tone={skill.builtin ? 'neutral' : 'accent'}>{skill.builtin ? '内置' : '已导入'}</Tag>
                 </p>
-                <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">{skill.description}</p>
+                <p className="mt-1 text-xs text-[var(--label-secondary)] leading-relaxed">{skill.description}</p>
               </button>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1 shrink-0">
                 <select
                   aria-label={`${skill.name}的启用方式`}
                   disabled={!project}
                   value={skill.mode ?? 'off'}
                   onChange={(e) => void setMode(skill.name, e.target.value as WritingSkillMode | 'off')}
-                  className="h-7 rounded-md bg-white dark:bg-zinc-800 px-1.5 text-[11px] disabled:opacity-50"
+                  className="ui-select ui-select--sm w-auto"
                 >
                   {(Object.keys(MODE_LABELS) as Array<WritingSkillMode | 'off'>).map((m) => <option key={m} value={m}>{MODE_LABELS[m]}</option>)}
                 </select>
                 {!skill.builtin && (
-                  <button type="button" aria-label={`移除${skill.name}`} onClick={() => void remove(skill.name)} className="p-1 rounded text-zinc-400 hover:text-red-500">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <IconButton size="sm" tone="danger" label={`移除${skill.name}`} onClick={() => void remove(skill.name)}>
+                    <Trash2 />
+                  </IconButton>
                 )}
               </div>
             </div>
             {open === skill.name && (
-              <pre className="mt-2 whitespace-pre-wrap text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-300 font-sans">{skillReading(skill.name, skill.body)}</pre>
+              <pre className="mt-3 whitespace-pre-wrap text-xs leading-relaxed text-[var(--label-secondary)] font-sans">{skillReading(skill.name, skill.body)}</pre>
             )}
           </div>
         ))}

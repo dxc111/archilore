@@ -1,5 +1,5 @@
 // ============================================================================
-// Archilore — Zustand Store: 爽点波浪与情节心流评估 (pacing.store.ts)
+// Archilore — Zustand Store: 节奏分析 (pacing.store.ts)
 // ============================================================================
 
 import { create } from 'zustand';
@@ -8,13 +8,14 @@ import type {
   PacingAnalysisReport,
   PacingWarning,
 } from '@shared/types/index.js';
+import { showError } from './toast.store';
 
 interface VisibleCurves {
-  flow: boolean;        // 综合心流波浪 (翠绿渐变)
-  payoff: boolean;      // 爽感破局 (琥珀金)
-  tension: boolean;     // 危险张力 (紫罗兰)
-  suppression: boolean; // 受压憋屈 (玫瑰红)
-  hook: boolean;        // 留钩断章 (天蓝)
+  flow: boolean;        // 综合节奏
+  payoff: boolean;      // 释放
+  tension: boolean;     // 张力
+  suppression: boolean; // 压抑
+  hook: boolean;        // 章末悬念
 }
 
 interface PacingState {
@@ -80,6 +81,7 @@ export const usePacingStore = create<PacingState>((set, get) => ({
       });
     } catch (err) {
       console.error('Failed to analyze project pacing:', err);
+      showError('分析节奏', err);
     } finally {
       set({ isAnalyzing: false });
     }

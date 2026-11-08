@@ -52,6 +52,97 @@ src/renderer/components/
 └── series/         # 系列管理与导出为文件夹
 ```
 
+### 1.3 界面部件（`components/ui/`）
+
+所有界面使用同一套部件，视觉取向见 [DESIGN.md](../DESIGN.md)「中式留白」。样式在 `src/renderer/ui.css`，颜色只用 `index.css` 的语义变量。
+
+| 需要 | 使用 | 不再写 |
+|:---|:---|:---|
+| 按钮 | `<Button variant="primary/secondary/ghost/tinted/danger/link" size="sm/md/lg">`；类名 `ui-btn ui-btn--*` | 每处手写 `px-3 py-1.5 rounded-lg bg-…` |
+| 只有图标的按钮 | `<IconButton label="…">`（`label` 即可访问名称） | 无名称的 `<button><X/></button>` |
+| 弹窗 | `<Dialog open onClose title description size footer>`；复杂布局用 `padded={false}` 自排正文 | 手写遮罩、`fixed inset-0`、各自的关闭按钮 |
+| 表单字段 | `<Field label htmlFor optional hint error>` + `ui-input` / `ui-select` / `ui-textarea`（窄处加 `--sm`） | 各自的输入框边框、圆角和聚焦样式 |
+| 标签页 | `<Tabs items value onChange label fill?>` | 分段框套按钮 |
+| 提示与错误 | `<Notice tone="danger/warning/success/accent" details>` | `bg-rose-50 text-rose-800 …` |
+| 小标签 | `<Tag tone>` | 各自的胶囊 |
+| 空状态 | `<EmptyState icon title description action>` | 大图标 + 灰字堆叠 |
+| 分节标题 | `<SectionTitle aside>`（宋体 + 细界栏） | 全大写 + `tracking-wider` 的小灰字 |
+| 卡片 | `ui-card`、`ui-card--flat`、`ui-card--interactive` | `border border-zinc-200 shadow-xl rounded-2xl` |
+| 浮窗 / 菜单 | `ui-popover`；菜单 `menu-panel` + `menu-item` | 各自的白底、边框和阴影 |
+| 一次选择即生效的选项 | `ui-choice`（选中加 `is-selected` 或 `aria-checked`） | 带边框的大按钮 |
+| 深色提示、选中文字工具条 | `ui-ink` + `ui-ink-btn` / `ui-ink-sep`（`Tooltip` 已使用） | `bg-zinc-900 text-white` |
+| 命令面板条目 | `cmdk-group` / `cmdk-item` | 选中时整行填主题色 |
+| 快捷键 | `ui-kbd` | 各自的 `<kbd>` 样式 |
+| 两到五个互斥小选项 | `<Segmented options value onChange label>`（保留 `aria-pressed`） | 手写分段按钮 |
+| 侧栏 / 设置左栏的列表行 | `ui-nav-row`（选中加 `is-selected` 或 `aria-current`） | 每处各写选中底色 |
+| 很小的行内按钮 | `<Button size="xs">` | 用 `className` 覆盖尺寸 |
+
+**颜色对照**（迁移旧代码时按此替换，并删掉随之多余的 `dark:` 写法）：
+
+| 旧写法 | 改为 |
+|:---|:---|
+| `text-zinc-900/800`、`dark:text-zinc-100/200` | `text-[var(--label)]` |
+| `text-zinc-700/600`、`dark:text-zinc-300/400` | `text-[var(--label-secondary)]` |
+| `text-zinc-500/400`、`text-gray-400` 等元数据 | `text-[var(--label-tertiary)]` |
+| 面板、卡片 `bg-white` / `dark:bg-zinc-900` | `bg-[var(--surface)]`（浮窗用 `var(--menu)`） |
+| 浅色区块 `bg-zinc-50/100`、`dark:bg-zinc-800` | `bg-[var(--fill-quaternary)]` / `bg-[var(--fill-tertiary)]` |
+| 悬停 `hover:bg-zinc-100/200` | `hover:bg-[var(--fill-tertiary)]` |
+| 边框 `border-zinc-100…800` | 优先删掉、改用留白或浅底；必须分隔时 `border-[var(--separator)]` |
+| 品牌色 `indigo-*`、`violet-*`、`purple-*`、`blue-*` | `bg-accent`、`text-accent-ink`、`bg-[var(--accent-soft)]` |
+| `rose-*`、`red-*` | `var(--danger)` / `var(--danger-soft)` / `var(--danger-ink)` |
+| `amber-*`、`yellow-*` | `var(--warning)` / `--warning-soft` / `--warning-ink` |
+| `emerald-*`、`green-*` | `var(--success)` / `--success-soft` / `--success-ink` |
+| 人物 / 地点 / 设定专属色 | `--character-*`、`--world-*`、`--story-*`（或 `<Tag tone="character">`） |
+
+**字号、圆角、阴影**
+
+- 最小字号 11px（不用 9 / 9.5 / 10 / 10.5px）。面板正文 12.5~13px，说明 12px，元数据 11px，数字 `tabular-nums`。
+- 弹窗与分节标题用宋体：`ui-dialog-title`、`ui-section-title` 或 `font-display`；按钮、表单和正文说明用黑体。不再用全大写字母与宽字距模仿英文小标题。
+- 圆角只用四档：控件 `rounded-md`（8px）、小工具 `rounded-sm`（6px）、卡片 `rounded-lg`（12px）、弹窗 `rounded-xl`（16px）。不用 `rounded-2xl`、`rounded-3xl` 和无后缀的 `rounded`。
+- 阴影只用 `--shadow-raised`（卡片）、`--shadow-overlay`（浮窗、菜单）、`--shadow-dialog`（弹窗）。不用 `shadow-xl`、`shadow-2xl`。
+- 留白：弹窗内边距 32px，字段间距 20~24px，同组控件间距 8px。
+
+**交互一致**
+
+- 每个视图只有一个 `primary`；取消、关闭等用 `ghost`；危险确认用 `danger`，就近用 `ConfirmPopover`。
+- 弹窗 Escape 与点遮罩关闭，标题行右侧固定一个「关闭」；主按钮在底部最右。
+- 异步失败用 `Notice tone="danger"`，保留输入，详情默认收起。
+- 过渡 120~180ms，只做淡入与 4~6px 位移，不用弹簧缩放。
+
+### 1.4 界面文案与去 AI 味
+
+界面像一位熟悉写作的编辑同事在说话：平实、具体、短。说清这里做什么、点了会怎样，不推销、不渲染。
+
+**不写**
+
+- 营销词与夸张词：彻底、一键、智能、深度、极速、极致、强大、全新、沉浸、心流、赋能、引擎、工坊、秘辛、爽点、全生命周期、无缝、完美、顶级、专属、海量、黑科技、狂飙、爆更等。
+- emoji、感叹号、「成功」二字（写「已保存」，不写「保存成功！」）。
+- 中英夹注：「节奏 (Pacing)」「POV 锁定」「Prompt 附注」。界面里不出现 token、tps、BYOK、Prompt；厂商与模型的专名照原样写。
+- 标题后的口号式副标题、装饰徽章；一句说明超过 40 字就拆或删。
+- 堆形容词的示例文（「幽蓝冷光的齿轮纹章隐隐作痛」）。示例用朴素、具体的一句话。
+
+**怎么写**
+
+| 位置 | 规则 | 例 |
+|:---|:---|:---|
+| 标题 | 名词，2~8 字 | 「模型与密钥」「回收站」 |
+| 说明 | 一句话，讲用途或后果 | 「删除的作品和章节留在这里，可以恢复。」 |
+| 按钮 | 动词短语，2~6 字 | 「生成草案」「插入正文」「恢复」 |
+| 进行中 | 「正在…」，用中文省略号 | 「正在生成…」 |
+| 完成 | 「已…」 | 「已恢复《雾港来信》」 |
+| 失败 | `showError('动作', err)`：标题「{动作}失败」，原因放描述；能重试就给重试；输入已保留要说明 | 「保存失败」+ 原因 |
+| 空状态 | 为什么空 + 下一步 | 「还没有人物。可以先写一句想法，让 AI 起草。」 |
+| 数字 | 阿拉伯数字、千分位、单位「字」「章」 | 「3,260 字」 |
+
+术语以 [AGENTS.md](../AGENTS.md) 第 4.3 节为准。
+
+**视觉上的 AI 味**
+
+- `Sparkles`（✨）只用于「让 AI 起草 / 生成」这一个动作入口，同一视图最多一处；其他地方用具体图标或不用图标。
+- 标题旁不挂装饰性 `Tag`；`Tag` 只表达真实的状态或分类。
+- 列表行不给每一项配彩色图标；需要图标时统一轻墨色。
+- 不用渐变、发光、脉冲、闪烁。
+
 ---
 
 ## 2. 状态管理规范 (Zustand)

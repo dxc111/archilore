@@ -16,6 +16,7 @@ import {
   Bold as BoldIcon,
   Italic as ItalicIcon,
   Heading2,
+  PenLine,
   Quote,
   Scroll,
   Crosshair,
@@ -36,6 +37,7 @@ import {
   Pencil,
   ChevronDown,
   MapPin,
+  FileText,
   Type,
   MoreHorizontal,
   ShieldCheck,
@@ -65,6 +67,7 @@ import type { ContentBlock, Character, CowriteRequestContext } from '@shared/typ
 import { cowriteAnchor } from '@shared/cowrite-anchor';
 import { recentCharacterStatus } from '@shared/manuscript-rules';
 import { rememberLastChapter } from '../../session-resume';
+import { Button, EmptyState } from '../ui';
 
 function proseHtml(text: string): string {
   const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -223,7 +226,7 @@ const paragraphFocusPlugin = new Plugin<ParagraphFocusMark | null>({
 
 export const TipTapEditor: React.FC = () => {
   const { currentProject, characters, isExportModalOpen, setIsExportModalOpen } = useProjectStore();
-  const { activeNode, updateNode, createNode } = useOutlineStore();
+  const { activeNode, roots, updateNode, createNode } = useOutlineStore();
   const { lastSavedAt, saveError, loadError, focusSnippet, loadBlocks, saveBlocks, registerInsertHandler, setDraftText } = useEditorStore();
   const [loadAttempt, setLoadAttempt] = useState(0);
   const { isGenerating, generateCowrite, abortCowrite, addMessage } = useAgentStore();
@@ -232,6 +235,8 @@ export const TipTapEditor: React.FC = () => {
 
   // 章节标题原位修改与智能起名状态
   const [isEditingTitle, setIsEditingTitle] = useState(false);
+  // 正文滚过页面标题后，顶栏显示章节名与分隔线
+  const [isScrolled, setIsScrolled] = useState(false);
   const [tempTitle, setTempTitle] = useState('');
   const [isTitleModalOpen, setIsTitleModalOpen] = useState(false);
 
@@ -243,7 +248,7 @@ export const TipTapEditor: React.FC = () => {
     const trimmed = tempTitle.trim();
     if (trimmed && trimmed !== activeNode.title) {
       await updateNode(activeNode.id, { title: trimmed, projectId: currentProject.id });
-      showToast(`章节标题已修改为【${trimmed}】`, 'success');
+      showToast(`已改名为「${trimmed}」`, 'success');
     }
     setIsEditingTitle(false);
   };
@@ -527,7 +532,7 @@ export const TipTapEditor: React.FC = () => {
     if (!currentProject || !editor?.isEditable) return;
     const fullText = editor.getText();
     if (!fullText.trim()) {
-      showToast('当前章节正文为空', 'info');
+      showToast('这一章还没有正文', 'info');
       return;
     }
     const textToProcess = selectedText.trim() ? selectedText : fullText;
@@ -553,7 +558,7 @@ export const TipTapEditor: React.FC = () => {
     if (!editor) return;
     registerInsertHandler((text: string) => {
       if (!editor.isEditable) {
-        showToast('正文尚未读入，请先重试读取', 'error');
+        showToast('正文还没读出来，请先重试读取', 'error');
         return;
       }
       editor.chain().focus().insertContentAt(insertRange(editor.state.selection), proseHtml(text)).run();
@@ -714,26 +719,23 @@ export const TipTapEditor: React.FC = () => {
 
   if (!activeNode) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center p-8 space-y-3 max-w-md mx-auto text-center select-none">
-        <h3 className="text-[15px] font-semibold text-[var(--label)]">
-          这一章还没打开
-        </h3>
-        <p className="text-[13px] text-[var(--label-secondary)] leading-relaxed">
-          从左侧选一章，或新建一章再写。
-        </p>
-
-        {currentProject && (
-          <button
-            type="button"
-            onClick={async () => {
-              const node = await createNode(currentProject.id, '新章节', null, 'chapter');
-              if (node) showToast('已创建新章节', 'success');
-            }}
-            className="btn-primary h-8 px-4 text-[13px] cursor-pointer"
-          >
-            新建一章
-          </button>
-        )}
+      <div className="flex-1 flex items-center justify-center p-8 select-none">
+        <EmptyState
+          icon={<FileText />}
+          title="这一章还没打开"
+          description="从左侧选一章，或新建一章再写。"
+          action={currentProject && (
+            <Button
+              variant="primary"
+              onClick={async () => {
+                const node = await createNode(currentProject.id, '新章节', null, 'chapter');
+                if (node) showToast('已创建新章节', 'success');
+              }}
+            >
+              新建一章
+            </Button>
+          )}
+        />
       </div>
     );
   }
@@ -746,14 +748,46 @@ export const TipTapEditor: React.FC = () => {
     fangsong: 'font-literary-fangsong',
   }[fontFamily] || 'font-literary-serif';
 
+  // 正文栏居中，滚动条贴窗口边缘；底部留出半屏，让正在写的行不必贴着窗口底
   const widthClass = isZenMode
-    ? 'mx-auto w-full max-w-[calc(72em+8rem)] px-8 sm:px-16 py-12'
+    ? 'manuscript-column max-w-[calc(72em+8rem)] px-8 sm:px-16'
     : {
-        compact: 'mx-auto w-full max-w-[calc(65em+5rem)] px-6 sm:px-10 py-8',
-        standard: 'mx-auto w-full max-w-[calc(72em+6rem)] px-6 sm:px-12 py-8',
-        wide: 'mx-auto w-full max-w-[calc(80em+7rem)] px-6 sm:px-14 py-8',
-        full: 'mx-auto w-full max-w-[calc(80em+8rem)] px-6 sm:px-16 py-8',
-      }[editorMaxWidth] || 'mx-auto w-full max-w-[calc(72em+6rem)] px-6 sm:px-12 py-8';
+        compact: 'manuscript-column max-w-[calc(65em+5rem)] px-6 sm:px-10',
+        standard: 'manuscript-column max-w-[calc(72em+6rem)] px-6 sm:px-12',
+        wide: 'manuscript-column max-w-[calc(80em+7rem)] px-6 sm:px-14',
+        full: 'manuscript-column max-w-[calc(80em+8rem)] px-6 sm:px-16',
+      }[editorMaxWidth] || 'manuscript-column max-w-[calc(72em+6rem)] px-6 sm:px-12';
+
+  const parentTitle = activeNode.parentId
+    ? roots.find((node) => node.id === activeNode.parentId)?.title
+    : undefined;
+  const statusLabel = ({
+    idea: '构想',
+    outline: '有梗概',
+    draft: '草稿',
+    revised: '修改中',
+    finalized: '已定稿',
+  } as Record<string, string>)[activeNode.status] ?? '';
+  const openChapterLocation = () => {
+    const match = locations.find((l) => l.name === activeNode.location);
+    if (match) openEditLocationModal(match);
+    else openCreateLocationModal({ name: activeNode.location });
+  };
+  const startTitleEdit = () => {
+    setTempTitle(activeNode.title || '未命名章节');
+    setIsEditingTitle(true);
+  };
+  const titleInputProps = {
+    value: tempTitle,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setTempTitle(e.target.value),
+    onBlur: handleSaveTitle,
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === 'Enter') void handleSaveTitle();
+      if (e.key === 'Escape') setIsEditingTitle(false);
+    },
+    autoFocus: true,
+    'aria-label': '章节标题',
+  };
 
   const indentClass = firstLineIndent ? 'indent-enabled' : 'indent-disabled';
 
@@ -761,9 +795,9 @@ export const TipTapEditor: React.FC = () => {
     <div className="flex-1 flex flex-col h-full bg-[var(--content)] overflow-hidden relative">
       <header
         data-tauri-drag-region
-        className={`toolbar editor-toolbar h-11 flex items-center pr-3 z-20 app-drag-region transition-[padding-left] ${
+        className={`toolbar editor-toolbar h-12 flex items-center pr-3 z-20 app-drag-region transition-[padding-left] ${
           !isLeftSidebarOpen ? 'pl-20' : 'pl-3'
-        }`}
+        } ${isScrolled ? 'is-scrolled' : ''}`}
       >
         <div className="editor-toolbar-lead app-no-drag">
           <Tooltip content={isLeftSidebarOpen ? "收起大纲树" : "展开大纲树"} shortcut="⌘+Shift+L" side="bottom">
@@ -777,65 +811,29 @@ export const TipTapEditor: React.FC = () => {
             </button>
           </Tooltip>
 
-          <span className="toolbar-slot is-kind text-[11px] text-[var(--label-tertiary)] shrink-0 select-none">
-            {activeNode.level === 'volume' ? '分卷' : '章节'}
-          </span>
-
-          {/* 标题呈现与行内编辑区 */}
-          {isEditingTitle ? (
+          {/* 页面标题在视野内时，顶栏章节名淡出；滚过后再出现，可点击改名 */}
+          {isEditingTitle && isScrolled ? (
             <input
               type="text"
-              value={tempTitle}
-              onChange={(e) => setTempTitle(e.target.value)}
-              onBlur={handleSaveTitle}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleSaveTitle();
-                if (e.key === 'Escape') setIsEditingTitle(false);
-              }}
-              autoFocus
-              className="editor-toolbar-name text-xs font-semibold text-zinc-900 dark:text-zinc-100 bg-white dark:bg-zinc-900 border border-accent rounded px-2 py-0.5 outline-none max-w-[16rem] shadow-2xs"
+              {...titleInputProps}
+              className="editor-toolbar-name text-[13px] font-semibold text-[var(--label)] bg-[var(--surface)] rounded-md px-2 py-0.5 outline-none max-w-[16rem] ring-1 ring-accent"
             />
           ) : (
-            <div className="editor-toolbar-title">
+            <div className="editor-toolbar-title is-echo" aria-hidden={!isScrolled || undefined}>
               <button
                 type="button"
-                className="editor-toolbar-name text-[13px] font-semibold text-[var(--label)] cursor-pointer text-left"
-                onClick={() => {
-                  setTempTitle(activeNode.title || '未命名章节');
-                  setIsEditingTitle(true);
-                }}
-                title="点击直接修改标题"
+                tabIndex={isScrolled ? undefined : -1}
+                className="editor-toolbar-name text-[13px] font-medium text-[var(--label)] cursor-pointer text-left"
+                onClick={startTitleEdit}
+                title="点击修改标题"
               >
                 {activeNode.title || '未命名章节'}
               </button>
-
-
             </div>
           )}
 
-          {/* 章节发生场景徽章 (Location Badge) */}
-          {activeNode.location && (
-            <Tooltip content={`当前章节场景：${activeNode.location}（点击查看或编辑）`} side="bottom">
-              <button
-                type="button"
-                onClick={() => {
-                  const match = locations.find((l) => l.name === activeNode.location);
-                  if (match) {
-                    openEditLocationModal(match);
-                  } else {
-                    openCreateLocationModal({ name: activeNode.location });
-                  }
-                }}
-                className="toolbar-slot is-place flex items-center gap-1 px-1.5 h-6 rounded-md text-[11px] text-[var(--label-secondary)] bg-[var(--fill-quaternary)] hover:bg-[var(--fill-tertiary)] cursor-pointer select-none truncate max-w-[120px] shrink-0"
-              >
-                <MapPin className="w-3 h-3 shrink-0" />
-                <span className="truncate">{activeNode.location}</span>
-              </button>
-            </Tooltip>
-          )}
-
           {loadError && (
-            <span className="text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-2" title={loadError}>
+            <span className="text-[11px] text-[var(--warning-ink)] flex items-center gap-2" title={loadError}>
               正文读取失败
               <button type="button" className="text-accent cursor-pointer shrink-0" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
                 重试读取
@@ -843,7 +841,7 @@ export const TipTapEditor: React.FC = () => {
             </span>
           )}
           {saveError ? (
-            <span className="text-[11px] text-amber-700 dark:text-amber-300 font-medium min-w-0 truncate select-none flex items-center gap-2">
+            <span className="text-[11px] text-[var(--warning-ink)] font-medium min-w-0 truncate select-none flex items-center gap-2">
               尚未写入磁盘
               <button
                 type="button"
@@ -878,11 +876,7 @@ export const TipTapEditor: React.FC = () => {
           >
             <button
               onClick={isGenerating ? abortCowrite : () => openAgentWithTab('chat')}
-              className={`h-7 px-3 text-[13px] flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer ${
-                isGenerating
-                  ? 'rounded-md bg-[#ff3b30] hover:bg-[#e0342b] text-white'
-                  : 'btn-secondary'
-              }`}
+              className={`ui-btn ui-btn--sm shrink-0 ${isGenerating ? 'ui-btn--danger' : 'ui-btn--tinted'}`}
             >
               {isGenerating ? (
                 <>
@@ -909,7 +903,7 @@ export const TipTapEditor: React.FC = () => {
               : []),
             { label: '核对本章', icon: ShieldCheck, onSelect: handleAudit },
             { label: '润色正文', icon: Eraser, onSelect: handleScanChapterDeAi },
-            { label: '拟定章节标题', icon: Sparkles, onSelect: () => setIsTitleModalOpen(true), disabled: activeNode.level === 'volume' },
+            { label: '拟定章节标题', icon: Heading2, onSelect: () => setIsTitleModalOpen(true), disabled: activeNode.level === 'volume' },
             { label: '看一句起笔', icon: Pencil, onSelect: () => { addMessage({ role: 'assistant', content: '夜色压在屋檐上，灯还没亮。' }); openAgentWithTab('chat'); } },
           ]} footer={<>{readingStats.words.toLocaleString()} 字 · {readingStats.paragraphs} 段{readingStats.words > 0 && <><br />阅读约 {readingStats.readingMin} 分钟 · 朗读约 {readingStats.speechMin} 分钟</>}</>}>
             <MoreHorizontal className="h-4 w-4" />
@@ -933,7 +927,11 @@ export const TipTapEditor: React.FC = () => {
         ref={editorContainerRef}
         onMouseMove={handleEditorMouseMove}
         onMouseLeave={() => setHoveredCharacter(null)}
-        className={`flex-1 overflow-y-auto w-full transition-colors duration-200 ${widthClass} ${fontClass} ${indentClass} ${
+        onScroll={(e) => {
+          const scrolled = e.currentTarget.scrollTop > 72;
+          if (scrolled !== isScrolled) setIsScrolled(scrolled);
+        }}
+        className={`flex-1 overflow-y-auto w-full transition-colors duration-200 ${fontClass} ${indentClass} ${
           focusMode ? 'mode-focus' : ''
         }`}
         style={{
@@ -941,13 +939,38 @@ export const TipTapEditor: React.FC = () => {
           ['--editor-line-height' as string]: `${lineHeight}`,
         }}
       >
-        <div className="relative">
-          {editor?.isEmpty && !loadError && <div className="editor-start">
-            <p>想从哪一幕开始？</p>
-            <button type="button" onClick={() => useUIStore.getState().openAgentWithTab('chat')}><Sparkles size={16} />让 AI 起草这一段</button>
-            <span>也可以直接在这里写。</span>
-          </div>}
-          <EditorContent editor={editor} />
+        <div className={widthClass}>
+          <header className="manuscript-head">
+            <p className="manuscript-eyebrow">
+              {activeNode.level === 'volume' ? '分卷' : parentTitle || currentProject?.name}
+            </p>
+            {isEditingTitle && !isScrolled ? (
+              <input type="text" {...titleInputProps} className="manuscript-title manuscript-title-input" />
+            ) : (
+              <h1 className="manuscript-title">
+                <button type="button" onClick={startTitleEdit} title="点击修改标题">
+                  {activeNode.title || '未命名章节'}
+                </button>
+              </h1>
+            )}
+            <p className="manuscript-meta">
+              <span className="tabular-nums">{readingStats.words.toLocaleString()} 字</span>
+              {statusLabel && <><span aria-hidden="true">·</span><span>{statusLabel}</span></>}
+              {activeNode.location && <><span aria-hidden="true">·</span>
+                <button type="button" className="manuscript-place" onClick={openChapterLocation} title="查看或编辑这一章的场景地点">
+                  <MapPin size={12} aria-hidden="true" />{activeNode.location}
+                </button>
+              </>}
+            </p>
+          </header>
+          <div className="relative">
+            {editor?.isEmpty && !loadError && <div className="editor-start">
+              <p>想从哪一幕开始？</p>
+              <button type="button" onClick={() => useUIStore.getState().openAgentWithTab('chat')}><PenLine size={16} />让 AI 起草这一段</button>
+              <span>也可以直接在这里写。</span>
+            </div>}
+            <EditorContent editor={editor} />
+          </div>
         </div>
       </div>
 
@@ -958,47 +981,46 @@ export const TipTapEditor: React.FC = () => {
             initial={{ opacity: 0, y: 6, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.95 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
             style={{
               position: 'fixed',
               top: Math.max(56, selectionCoords.top),
               left: Math.max(140, Math.min(window.innerWidth - 180, selectionCoords.left)),
               transform: 'translateX(-50%)',
             }}
-            className="z-50 bg-zinc-900/95 text-white dark:bg-zinc-800/95 border border-zinc-700 shadow-2xl rounded-full px-2.5 py-1.5 flex items-center gap-1.5 backdrop-blur-md text-xs select-none"
+            className="ui-ink z-50 rounded-[10px] p-1 flex items-center gap-0.5 select-none"
           >
             <button
               onClick={() => editor?.chain().focus().toggleBold().run()}
-              className={`p-1 rounded hover:bg-zinc-700 transition ${
-                editor?.isActive('bold') ? 'text-accent-ink' : ''
-              }`}
+              className={`ui-ink-btn ${editor?.isActive('bold') ? 'is-on' : ''}`}
               title="粗体"
+              aria-label="粗体"
             >
-              <BoldIcon className="w-3 h-3" />
+              <BoldIcon />
             </button>
             <button
               onClick={() => editor?.chain().focus().toggleItalic().run()}
-              className={`p-1 rounded hover:bg-zinc-700 transition ${
-                editor?.isActive('italic') ? 'text-accent-ink' : ''
-              }`}
+              className={`ui-ink-btn ${editor?.isActive('italic') ? 'is-on' : ''}`}
               title="斜体"
+              aria-label="斜体"
             >
-              <ItalicIcon className="w-3 h-3" />
+              <ItalicIcon />
             </button>
             <button
               onClick={() => editor?.chain().focus().toggleBlockquote().run()}
-              className="p-1 rounded hover:bg-zinc-700 transition"
+              className="ui-ink-btn"
               title="转为引用/对白"
+              aria-label="转为引用"
             >
-              <Quote className="w-3 h-3" />
+              <Quote />
             </button>
-            <span className="w-px h-3.5 bg-zinc-700 mx-0.5" />
+            <span className="ui-ink-sep" aria-hidden="true" />
             <button
               onClick={() => void handleLookAtSelection()}
-              className="px-2.5 py-0.5 rounded btn-primary font-medium text-[11px] flex items-center gap-1 shadow-xs transition cursor-pointer"
+              className="ui-ink-btn !text-white !bg-accent hover:!bg-[var(--accent-hover)] !px-2.5"
               title="改写先出现在伴写里，插入后才进入正文"
             >
-              <Sparkles className="w-3 h-3" />
+              <Sparkles />
               <span>让伴写看这段</span>
             </button>
             {(() => {
@@ -1018,7 +1040,7 @@ export const TipTapEditor: React.FC = () => {
                       });
                     setSelectionCoords(null);
                   }}
-                  className="px-2.5 py-0.5 rounded bg-zinc-700 hover:bg-zinc-600 font-medium text-[11px] transition"
+                  className="ui-ink-btn"
                 >
                   记入待确认
                 </button>
@@ -1026,9 +1048,10 @@ export const TipTapEditor: React.FC = () => {
             })()}
             <button
               onClick={() => setSelectionCoords(null)}
-              className="text-gray-400 hover:text-white p-0.5 rounded transition"
+              className="ui-ink-btn"
+              aria-label="关闭工具条"
             >
-              <X className="w-3 h-3" />
+              <X />
             </button>
           </motion.div>
         )}
@@ -1067,10 +1090,10 @@ export const TipTapEditor: React.FC = () => {
               top: Math.min(window.innerHeight - 200, mentionCoords.top),
               left: Math.max(16, Math.min(window.innerWidth - 240, mentionCoords.left)),
             }}
-            className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-2xl rounded-xl p-1.5 z-50 min-w-[220px]"
+            className="menu-panel z-50 min-w-[220px]"
           >
-            <div className="text-[10px] uppercase font-semibold text-gray-400 px-2 py-1">
-              在场角色 (Enter 选用 / ↑↓ 切换)
+            <div className="ui-eyebrow px-2.5 pt-1.5 pb-1">
+              人物
             </div>
             {matchedCharacters.map((char, index) => (
               <div
@@ -1082,14 +1105,14 @@ export const TipTapEditor: React.FC = () => {
                 className={`px-2.5 py-1.5 rounded-lg text-xs cursor-pointer flex items-center justify-between transition ${
                   index === selectedIndex
                     ? 'bg-accent text-white font-medium'
-                    : 'hover:bg-zinc-100 dark:hover:bg-zinc-750 text-zinc-800 dark:text-zinc-200'
+                    : 'hover:bg-[var(--fill-tertiary)] text-[var(--label)]'
                 }`}
               >
                 <div className="flex items-center gap-1.5">
                   <User className="w-3.5 h-3.5" />
                   <span className="font-semibold">{char.name}</span>
                 </div>
-                <span className={`text-[10px] truncate max-w-[120px] ${index === selectedIndex ? 'text-white/80' : 'text-zinc-400'}`}>
+                <span className={`text-[11px] truncate max-w-[120px] ${index === selectedIndex ? 'text-white/80' : 'text-[var(--label-tertiary)]'}`}>
                   {recentCharacterStatus({
                     summary: char.summary,
                     state: char.currentState,
@@ -1117,35 +1140,35 @@ export const TipTapEditor: React.FC = () => {
                   : hoveredCharacter.rect.top,
               left: Math.max(16, Math.min(window.innerWidth - 300, hoveredCharacter.rect.left)),
             }}
-            className="popup-surface z-50 shadow-2xl rounded-xl p-3.5 w-72 pointer-events-none select-none text-xs"
+            className="ui-popover z-50 w-72 pointer-events-none select-none text-xs"
           >
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
-                <User className="w-4 h-4 text-accent dark:text-accent-ink" />
-                <span className="font-bold text-zinc-900 dark:text-zinc-100 text-sm">
+                <User className="w-4 h-4 text-[var(--character-ink)]" />
+                <span className="font-display font-semibold text-[var(--label)] text-[15px]">
                   {hoveredCharacter.character.name}
                 </span>
               </div>
               <span
-                className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
+                className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
                   hoveredCharacter.character.role === 'protagonist'
-                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                    : 'bg-accent/10 text-accent dark:bg-accent/20 dark:text-accent-ink'
+                    ? 'bg-[var(--success-soft)] text-[var(--success-ink)]'
+                    : 'bg-[var(--accent-soft)] text-accent-ink'
                 }`}
               >
                 {hoveredCharacter.character.role === 'protagonist' ? '主角' : '配角'}
               </span>
             </div>
 
-            <p className="text-zinc-600 dark:text-zinc-300 leading-relaxed line-clamp-3 text-[11px] mb-2">
-              {hoveredCharacter.character.summary || hoveredCharacter.character.appearance || '暂无人物小传'}
+            <p className="text-[var(--label-secondary)] leading-relaxed line-clamp-3 text-[12px] mb-2">
+              {hoveredCharacter.character.summary || hoveredCharacter.character.appearance || '还没有简介'}
             </p>
 
             {hoveredCharacter.character.visualAnchorPrompt && (
-              <div className="pt-2 border-t border-zinc-100 dark:border-zinc-700/60 text-[10px] text-zinc-500 dark:text-zinc-400">
-                <span className="font-semibold text-purple-600 dark:text-purple-400 flex items-center gap-1 mb-0.5">
-                  <Sparkles className="w-3 h-3 text-purple-500" />
-                  <span>外观描述：</span>
+              <div className="pt-2 border-t border-[var(--separator)] text-[11px] text-[var(--label-tertiary)]">
+                <span className="font-semibold text-accent-ink flex items-center gap-1 mb-0.5">
+                  
+                  <span>外观</span>
                 </span>
                 <span className="italic">{hoveredCharacter.character.visualAnchorPrompt}</span>
               </div>
@@ -1162,32 +1185,32 @@ export const TipTapEditor: React.FC = () => {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ type: 'spring', stiffness: 450, damping: 30 }}
-            className="popup-surface absolute top-14 right-4 z-30 w-64 max-h-[calc(100vh-160px)] flex flex-col shadow-2xl rounded-2xl p-3 select-none"
+            className="ui-popover absolute top-14 right-4 z-30 w-64 max-h-[calc(100vh-160px)] flex flex-col !p-3 select-none"
           >
-            <div className="flex items-center justify-between pb-2 border-b border-zinc-100 dark:border-zinc-800">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-200">
+            <div className="flex items-center justify-between pb-1">
+              <div className="ui-popover-title flex items-center gap-1.5">
                 <ListTree className="w-3.5 h-3.5 text-accent" />
-                <span>章节小节目录</span>
+                <span>本章小节</span>
               </div>
               <button
                 onClick={toggleChapterOutline}
-                className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition"
+                className="p-1 text-[var(--label-tertiary)] hover:text-[var(--label)] rounded-lg hover:bg-[var(--fill-tertiary)] transition"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto mt-2 space-y-1 pr-1 text-xs">
               {chapterHeadings.length === 0 ? (
-                <div className="py-8 text-center text-zinc-400 text-[11px] leading-relaxed">
+                <div className="py-8 text-center text-[var(--label-tertiary)] text-[11px] leading-relaxed">
                   暂无小节标题<br />
-                  <span className="text-[10px] text-zinc-400/80">在正文中使用「二级标题」即可生成</span>
+                  <span className="text-[11px] text-[var(--label-tertiary)]">用「二级标题」分节后，会列在这里</span>
                 </div>
               ) : (
                 chapterHeadings.map((h) => (
                   <button
                     key={h.id}
                     onClick={() => scrollToPos(h.pos)}
-                    className={`w-full text-left px-2 py-1.5 rounded-lg hover:bg-accent/10 dark:hover:bg-accent/20 hover:text-accent dark:hover:text-accent-ink text-zinc-600 dark:text-zinc-300 transition truncate ${
+                    className={`w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--fill-tertiary)] hover:text-[var(--label)] text-[var(--label-secondary)] transition truncate ${
                       h.level === 3 ? 'pl-5 text-[11px]' : 'font-medium'
                     }`}
                     title={h.title}

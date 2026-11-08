@@ -349,7 +349,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       if (template === 'screenplay') {
         const act = await window.api.outline.createNode({
           projectId: p.id,
-          title: '第一幕 · 建置 (Act I)',
+          title: '第一幕',
           level: 'volume' as any,
         });
         const scene = await window.api.outline.createNode({

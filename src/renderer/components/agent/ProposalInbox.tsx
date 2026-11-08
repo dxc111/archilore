@@ -5,9 +5,10 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Inbox, X } from 'lucide-react';
-import { showToast } from '../../stores/toast.store';
+import { showError } from '../../stores/toast.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { useProjectStore } from '../../stores/project.store';
+import { IconButton, Tag } from '../ui';
 import { LORE_ENTRY_KIND_LABELS, type LoreEntryKind, type Proposal } from '@shared/types/index.js';
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -24,7 +25,7 @@ export function describeProposal(kind: Proposal['kind'], payload: Record<string,
     case 'thread':
       return payload.action === 'payoff'
         ? { title: `回收线索：${text(payload.description)}`, detail: '确认后这条线索记为已回收' }
-        : { title: `埋下伏笔：${text(payload.description)}`, detail: '确认后进入线索清单' };
+        : { title: `埋下线索：${text(payload.description)}`, detail: '确认后进入线索清单' };
     case 'entry':
       return {
         title: `新设定（${LORE_ENTRY_KIND_LABELS[(payload.kind as LoreEntryKind) ?? 'custom'] ?? '设定'}）：${text(payload.name)}`,
@@ -73,23 +74,23 @@ export const ProposalRow: React.FC<RowProps> = ({ proposal, onDone }) => {
       }
       onDone(proposal.id, accept);
     } catch (error: unknown) {
-      showToast(`${accept ? '采纳' : '放弃'}失败：${String(error)}`, 'error');
+      showError(accept ? '采纳' : '放弃', error);
     } finally {
       setBusy(false);
     }
   };
   return (
-    <div className="flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/60">
-      <div className="flex-1 min-w-0">
-        <p className="text-[11px] font-medium text-zinc-800 dark:text-zinc-100 break-words">{title}</p>
-        {detail && <p className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5 line-clamp-2">{detail}</p>}
+    <div className="flex items-start gap-1 rounded-md px-2 py-1.5 hover:bg-[var(--fill-quaternary)]">
+      <div className="flex-1 min-w-0 pt-0.5">
+        <p className="text-[12.5px] font-medium leading-snug text-[var(--label)] break-words">{title}</p>
+        {detail && <p className="text-[11px] leading-relaxed text-[var(--label-tertiary)] mt-0.5 line-clamp-2">{detail}</p>}
       </div>
-      <button type="button" disabled={busy} onClick={() => void act(true)} aria-label="采纳" className="p-1 rounded text-[var(--accent,#5671CB)] hover:bg-[#5671CB]/10 disabled:opacity-50">
-        <Check className="w-3.5 h-3.5" />
-      </button>
-      <button type="button" disabled={busy} onClick={() => void act(false)} aria-label="放弃" className="p-1 rounded text-zinc-400 hover:text-zinc-700 hover:bg-zinc-200/60 dark:hover:bg-zinc-700 disabled:opacity-50">
-        <X className="w-3.5 h-3.5" />
-      </button>
+      <IconButton label="采纳" size="sm" tone="accent" disabled={busy} onClick={() => void act(true)}>
+        <Check />
+      </IconButton>
+      <IconButton label="放弃" size="sm" disabled={busy} onClick={() => void act(false)}>
+        <X />
+      </IconButton>
     </div>
   );
 };
@@ -119,11 +120,11 @@ export const ProposalInbox: React.FC<{ projectId: string }> = ({ projectId }) =>
   if (items.length === 0) return null;
   return (
     <div className="border-b border-[var(--separator)] px-2.5 py-1.5">
-      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-300">
+      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center gap-1.5 rounded-sm py-0.5 text-xs text-[var(--label-secondary)] hover:text-[var(--label)]">
         {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
         <Inbox className="w-3.5 h-3.5" />
         <span>待确认</span>
-        <span className="text-[10px] px-1.5 rounded-full bg-[#5671CB]/10 text-[#5671CB] font-mono">{items.length}</span>
+        <Tag tone="accent" className="tabular-nums">{items.length}</Tag>
       </button>
       {open && (
         <div className="mt-1 max-h-56 overflow-y-auto">
@@ -156,7 +157,7 @@ export const SessionProposalCard: React.FC<{ proposalId: string; kind: Proposal[
     };
   }, [projectId, proposalId]);
   if (settled) {
-    return <p className="text-[10px] text-zinc-400 px-2">{settled === 'accepted' ? '已采纳' : '已放弃'}：{describeProposal(kind, payload).title}</p>;
+    return <p className="text-[11px] text-[var(--label-tertiary)] px-2">{settled === 'accepted' ? '已采纳' : '已放弃'}：{describeProposal(kind, payload).title}</p>;
   }
   const proposal: Proposal = {
     id: proposalId,
@@ -171,7 +172,7 @@ export const SessionProposalCard: React.FC<{ proposalId: string; kind: Proposal[
     updatedAt: '',
   };
   return (
-    <div className="rounded-lg bg-zinc-50 dark:bg-zinc-900/60 shadow-xs">
+    <div className="ui-card p-1.5">
       <ProposalRow
         proposal={proposal}
         onDone={(_, accepted) => setSettled(accepted ? 'accepted' : 'rejected')}

@@ -45,7 +45,7 @@ export function AgentActionMenu({ label, children, items, footer }: AgentActionM
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
-        className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-xs text-zinc-500 hover:bg-zinc-200/60 dark:hover:bg-zinc-800"
+        className={`btn-ghost inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap px-1.5 text-xs ${open ? 'is-open' : ''}`}
       >
         {children ?? <MoreHorizontal className="h-4 w-4" />}
       </button>
@@ -57,7 +57,7 @@ export function AgentActionMenu({ label, children, items, footer }: AgentActionM
           tabIndex={-1}
           aria-label={label}
           style={style}
-          className="menu-panel p-1"
+          className="menu-panel"
           onKeyDown={(event) => {
             if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
             event.preventDefault();
@@ -75,14 +75,14 @@ export function AgentActionMenu({ label, children, items, footer }: AgentActionM
               role={active === undefined ? 'menuitem' : 'menuitemcheckbox'}
               aria-checked={active}
               disabled={disabled}
-              className={`menu-item whitespace-nowrap disabled:opacity-40 ${active ? 'bg-[var(--fill-secondary)] text-[var(--accent)]' : ''}`}
+              className={`menu-item whitespace-nowrap disabled:opacity-40 ${active ? 'bg-[var(--accent-soft)] text-accent-ink [&>svg]:!text-accent-ink' : ''}`}
               onClick={() => { setOpen(false); onSelect(); }}
             >
               <Icon className="shrink-0" />
               {itemLabel}
             </button>
           ))}
-          {footer && <div className="mt-1 border-t border-[var(--separator)] px-2 py-2 text-[11px] leading-relaxed text-zinc-500">{footer}</div>}
+          {footer && <><div className="menu-sep" /><div className="px-2.5 pb-1.5 pt-1 text-[11px] leading-relaxed text-[var(--label-tertiary)]">{footer}</div></>}
         </div>,
         document.body,
       )}

@@ -1,62 +1,36 @@
 // ============================================================================
-// Archilore — 综合设置与创作偏好中心 (SettingsModal.tsx)
-// 双 Tab 架构：[🤖 模型与服务商] · [✍️ 文本与阅读排版]
+// Archilore — 设置：模型与密钥、外观与排版、写作技法 (SettingsModal.tsx)
 // ============================================================================
 
-import React, { useEffect, useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import React, { useEffect, useState } from 'react';
 import {
   Lock,
   Check,
-  X,
-  Shield,
-  Cpu,
   RefreshCw,
-  Zap,
-  Globe,
   CheckCircle2,
   AlertTriangle,
-  ChevronDown,
   ChevronRight,
   Eye,
   EyeOff,
-  Server,
-  Layers,
-  Type,
-  AlignJustify,
   Indent,
-  Scroll,
-  Crosshair,
-  Focus,
-  Plus,
-  Trash2,
-  Sliders,
-  ArrowRight,
-  Link2,
-  Info,
-  CornerDownRight,
-  BookOpen,
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import {
   useUIStore,
   type LiteraryFontFamily,
-  type EditorMaxWidth,
 } from '../../stores/ui.store';
-import { showToast } from '../../stores/toast.store';
-import { useDialog } from '../common/useDialog';
+import { showError, showToast } from '../../stores/toast.store';
 import { AppearancePicker } from '../common/AppearancePicker';
 import { WritingSkillsTab } from './WritingSkillsTab';
+import { Button, Dialog, IconButton, SectionTitle, Tabs, Tag, Notice } from '../ui';
 import {
   getModelsForProvider,
   getDefaultModelForProvider,
-  findModelMeta,
   type ModelMeta,
 } from '@shared/models';
 
 interface ProviderConfigMeta {
   label: string;
-  badge: string;
   desc: string;
   defaultUrlPlaceholder: string;
   category: 'official' | 'custom';
@@ -65,59 +39,51 @@ interface ProviderConfigMeta {
 const PROVIDER_METAS: Record<string, ProviderConfigMeta> = {
   deepseek: {
     label: 'DeepSeek',
-    badge: '官方直连 · V3 / R1',
-    desc: '官方 API 直连，超高性价比与深度逻辑思维链',
+    desc: '连接 DeepSeek 官方接口。',
     defaultUrlPlaceholder: 'https://api.deepseek.com',
     category: 'official',
   },
   'zai-coding-cn': {
     label: '智谱 Coding Plan',
-    badge: 'open.bigmodel.cn',
-    desc: '国内智谱编程套餐，享 1M 极速流式长文本创作',
+    desc: '使用智谱 Coding Plan 套餐的密钥，走国内端点。',
     defaultUrlPlaceholder: 'https://open.bigmodel.cn/api/coding/paas/v4',
     category: 'official',
   },
   openai: {
     label: 'OpenAI / Codex',
-    badge: '官方直连 · GPT-4o',
-    desc: '官方标准接口，具备出色的结构化设定执行力',
+    desc: '连接 OpenAI 官方接口。',
     defaultUrlPlaceholder: 'https://api.openai.com/v1',
     category: 'official',
   },
   anthropic: {
     label: 'Anthropic Claude',
-    badge: 'Claude 3.5 Sonnet',
-    desc: '官方直连，行文笔触优美细腻，极富文学感染力',
+    desc: '连接 Anthropic 官方接口，使用 Claude 模型。',
     defaultUrlPlaceholder: 'https://api.anthropic.com',
     category: 'official',
   },
   google: {
     label: 'Google Gemini',
-    badge: 'Gemini 2.5',
-    desc: '超大百万 Token 上下文窗口与多模态感知',
+    desc: '连接 Google Gemini 官方接口。',
     defaultUrlPlaceholder: 'https://generativelanguage.googleapis.com',
     category: 'official',
   },
   openrouter: {
     label: 'OpenRouter',
-    badge: '聚合中继网关',
-    desc: '免科学上网聚合全球主流前沿大模型',
+    desc: '通过 OpenRouter 使用多家厂商的模型。',
     defaultUrlPlaceholder: 'https://openrouter.ai/api/v1',
     category: 'official',
   },
-  ollama: { label: 'Ollama', badge: '本地模型', desc: '连接本机 Ollama 服务', defaultUrlPlaceholder: 'http://localhost:11434', category: 'custom' },
-  groq: { label: 'Groq', badge: '官方直连', desc: '连接 Groq 模型服务', defaultUrlPlaceholder: 'https://api.groq.com/openai/v1', category: 'official' },
+  ollama: { label: 'Ollama', desc: '使用本机 Ollama 里的模型。', defaultUrlPlaceholder: 'http://localhost:11434', category: 'custom' },
+  groq: { label: 'Groq', desc: '连接 Groq 官方接口。', defaultUrlPlaceholder: 'https://api.groq.com/openai/v1', category: 'official' },
   custom: {
-    label: '自定义端点 (兼容 OpenAI)',
-    badge: 'OneAPI / NewAPI / 本地 Ollama',
-    desc: '支持任意兼容 OpenAI 规范的第三方中继代理或本地私有模型',
+    label: '自定义端点',
+    desc: '兼容 OpenAI 接口的服务，如 OneAPI、NewAPI 或本地模型。',
     defaultUrlPlaceholder: 'https://your-proxy.com/v1 或 http://localhost:11434/v1',
     category: 'custom',
   },
   zai: {
-    label: 'Z.AI Coding (Global)',
-    badge: 'api.z.ai 国际版',
-    desc: 'Z.AI 国际版 Coding Plan 专属端点',
+    label: 'Z.AI Coding Plan',
+    desc: '使用 Z.AI Coding Plan 套餐的密钥，走国际端点。',
     defaultUrlPlaceholder: 'https://api.z.ai/api/paas/v4',
     category: 'official',
   },
@@ -125,15 +91,12 @@ const PROVIDER_METAS: Record<string, ProviderConfigMeta> = {
 
 type SettingsTab = 'models' | 'typography' | 'skills';
 
-const fieldClassName =
-  'field-control h-9 w-full rounded-lg border border-zinc-200 bg-zinc-50 text-[13px] leading-[34px] text-zinc-800 outline-none placeholder:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100';
-
 export const SettingsModal: React.FC = () => {
   const { isSettingsOpen, settingsProvider, setIsSettingsOpen } = useProjectStore();
   const [activeTab, setActiveTab] = useState<SettingsTab>('models');
 
   // ==========================================================================
-  // Tab 1: 模型与 API 服务商状态
+  // 模型与密钥
   // ==========================================================================
   const [providers, setProviders] = useState<
     Array<{
@@ -165,7 +128,7 @@ export const SettingsModal: React.FC = () => {
   } | null>(null);
 
   // ==========================================================================
-  // Tab 2: 文本与排版偏好状态 (来自 UI Store)
+  // 外观与排版（来自 UI Store）
   // ==========================================================================
   const {
     fontFamily,
@@ -186,7 +149,6 @@ export const SettingsModal: React.FC = () => {
   } = useUIStore();
 
   const closeSettings = () => setIsSettingsOpen(false);
-  const dialogRef = useDialog(isSettingsOpen, closeSettings);
 
   const loadModelsForProvider = async (p: string) => {
     try {
@@ -250,12 +212,12 @@ export const SettingsModal: React.FC = () => {
       const res = await window.api.byok.fetchRemoteModels(selectedProvider);
       if (res?.success && res?.models && res.models.length > 0) {
         setModels(res.models);
-        showToast(`已成功同步并缓存 ${res.models.length} 个最新模型`, 'success');
+        showToast(`已更新模型列表，共 ${res.models.length} 个`, 'success');
       } else {
-        showToast(res?.message || '未能获取到最新模型列表，已保留预设', 'error');
+        showError('刷新模型列表', res?.message || '没有取到模型，仍用原来的列表');
       }
     } catch (err: unknown) {
-      showToast(`同步模型失败: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      showError('刷新模型列表', err);
     } finally {
       setIsSyncing(false);
     }
@@ -265,7 +227,7 @@ export const SettingsModal: React.FC = () => {
 
   const handleTestConnection = async () => {
     if (!window?.api?.byok?.testConnection) {
-      showToast('连通性测试接口未就绪，请重启应用', 'error');
+      showError('测试连接', '请重启应用后再试');
       return;
     }
     setIsTesting(true);
@@ -285,8 +247,8 @@ export const SettingsModal: React.FC = () => {
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      setTestResult({ success: false, message: `探测失败: ${msg}` });
-      showToast(`测试失败: ${msg}`, 'error');
+      setTestResult({ success: false, message: msg });
+      showError('测试连接', err);
     } finally {
       setIsTesting(false);
     }
@@ -294,7 +256,7 @@ export const SettingsModal: React.FC = () => {
 
   const handleSaveConfig = async () => {
     if (!window?.api?.byok) {
-      showToast('桌面服务未就绪，请重启应用', 'error');
+      showError('保存', '请重启应用后再试');
       return;
     }
     try {
@@ -308,21 +270,20 @@ export const SettingsModal: React.FC = () => {
       if (targetModel) {
         await window.api.byok.saveDefaultModel(selectedProvider, targetModel);
       }
-      setSavedStatus('已加密存储凭据并保存默认配置');
-      showToast(`${PROVIDER_METAS[selectedProvider]?.label || selectedProvider} 配置已保存`, 'success');
+      setSavedStatus('已保存');
+      showToast(`已保存 ${PROVIDER_METAS[selectedProvider]?.label || selectedProvider} 的设置`, 'success');
       const updated = await window.api.byok.getProviders();
       setProviders(updated);
       setTimeout(() => setSavedStatus(''), 3000);
     } catch (err) {
-      showToast(`保存失败: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      showError('保存', err);
     }
   };
 
 
   const currentMeta = PROVIDER_METAS[selectedProvider] || {
     label: selectedProvider,
-    badge: 'API 端点',
-    desc: '模型服务商配置',
+    desc: '',
     defaultUrlPlaceholder: 'https://...',
     category: 'official',
   };
@@ -335,567 +296,437 @@ export const SettingsModal: React.FC = () => {
   );
 
   const FONTS: Array<{ id: LiteraryFontFamily; label: string; sample: string }> = [
-    { id: 'serif', label: '宋体', sample: '思源宋体 · 文雅从容' },
-    { id: 'sans', label: '黑体', sample: '苹方黑体 · 现代清晰' },
-    { id: 'kaiti', label: '楷体', sample: '霞鹜文楷 · 古雅苍劲' },
-    { id: 'fangsong', label: '仿宋', sample: '聚珍仿宋 · 清丽挺拔' },
+    { id: 'serif', label: '宋体', sample: '纸书常用' },
+    { id: 'sans', label: '黑体', sample: '屏幕上清晰' },
+    { id: 'kaiti', label: '楷体', sample: '带手写感' },
+    { id: 'fangsong', label: '仿宋', sample: '字形清瘦' },
   ];
 
 
+  const renderProviderRow = (key: string, meta: ProviderConfigMeta) => {
+    const info = providers.find((item) => item.provider === key);
+    const has = info?.hasKey;
+    const isSelected = selectedProvider === key;
+    return (
+      <button
+        key={key}
+        type="button"
+        aria-current={isSelected ? 'true' : undefined}
+        onClick={() => handleProviderSelect(key)}
+        className={`w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-[13px] transition-colors cursor-pointer ${
+          isSelected
+            ? 'bg-[var(--selection)] text-[var(--label)] font-medium shadow-raised'
+            : 'text-[var(--label-secondary)] hover:bg-[var(--fill-tertiary)] hover:text-[var(--label)]'
+        }`}
+      >
+        <span className="min-w-0 truncate">{meta.label}</span>
+        {has ? (
+          <Tag tone="success" className="shrink-0">
+            <Check />
+            <span>就绪</span>
+          </Tag>
+        ) : (
+          <span className="shrink-0 text-[11px] text-[var(--label-tertiary)]">未配置</span>
+        )}
+      </button>
+    );
+  };
+
+  const savedKey = providers.find((item) => item.provider === selectedProvider)?.hasKey;
+
+  const segmentClass = (active: boolean) =>
+    `rounded-sm text-[12px] font-medium transition-colors cursor-pointer ${
+      active
+        ? 'bg-[var(--selection)] text-[var(--label)] shadow-raised'
+        : 'text-[var(--label-secondary)] hover:text-[var(--label)]'
+    }`;
+
   return (
-    <AnimatePresence>
-      {isSettingsOpen && (
-        <div
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeSettings();
-          }}
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 select-none"
-        >
-          <motion.div
-            ref={dialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="settings-dialog-title"
-            tabIndex={-1}
-            initial={{ opacity: 0, scale: 0.96, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 10 }}
-            transition={{ type: 'spring', duration: 0.22, bounce: 0.15 }}
-            onClick={(event) => event.stopPropagation()}
-            className="dialog-canvas bg-[var(--surface)] border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col h-[650px] max-h-[calc(100dvh-48px)] overscroll-contain outline-none"
-          >
-            {/* 顶栏与 Tab 切换器 */}
-            <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 shrink-0 bg-zinc-50 dark:bg-zinc-900">
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <h2 id="settings-dialog-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                    {activeTab === 'models' ? '模型与密钥' : activeTab === 'skills' ? '写作技法' : '外观与排版'}
-                  </h2>
-                  <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                    {activeTab === 'skills'
-                      ? '给伴写看的写法参考，按书启用。'
-                      : activeTab === 'models'
-                      ? '稿件文件在本机。使用云端模型时，这次发送的正文和设定会离开电脑；只有本地模型不离开这台电脑。密钥保存在系统钥匙串里。'
-                      : '选择喜欢的配色，再调整正文的阅读习惯。'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  aria-label="关闭"
-                  onClick={closeSettings}
-                  className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1.5 rounded-xl transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+    <Dialog
+      open={isSettingsOpen}
+      onClose={closeSettings}
+      size="xl"
+      layer="top"
+      padded={false}
+      className="h-[650px] overscroll-contain select-none"
+      title={activeTab === 'models' ? '模型与密钥' : activeTab === 'skills' ? '写作技法' : '外观与排版'}
+      description={
+        activeTab === 'skills'
+          ? '给伴写看的写法参考，按书启用。'
+          : activeTab === 'models'
+          ? '用云端模型时，这次发送的正文和设定会离开电脑；本地模型不会。'
+          : '配色，以及正文的字体、字号和行距。'
+      }
+      footerAlign="between"
+      footer={
+        activeTab === 'models' ? (
+          <>
+            <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-[var(--label-tertiary)]">
+              <span>密钥存在系统钥匙串里，不写进作品库。</span>
+            </div>
+            <Button variant="primary" onClick={handleSaveConfig}>
+              <Lock />
+              <span>保存当前服务商配置</span>
+            </Button>
+          </>
+        ) : activeTab === 'typography' ? (
+          <>
+            <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-[var(--label-tertiary)]">
+              <span>改动立即生效。</span>
+            </div>
+            <Button variant="primary" onClick={() => setIsSettingsOpen(false)}>
+              完成
+            </Button>
+          </>
+        ) : undefined
+      }
+    >
+      {/* 分类标签页 */}
+      <div className="shrink-0 px-8 pt-5">
+        <Tabs
+          label="设置分类"
+          value={activeTab}
+          onChange={setActiveTab}
+          items={[
+            { id: 'models', label: '模型与密钥' },
+            { id: 'typography', label: '外观与排版' },
+            { id: 'skills', label: '写作技法' },
+          ]}
+        />
+      </div>
+
+      {/* ================================================================
+          模型与密钥
+      ================================================================ */}
+      {activeTab === 'models' && (
+        <div className="flex-1 min-h-0 flex gap-2 px-6 pt-4 pb-4">
+          {/* 左侧服务商导航 */}
+          <div className="w-60 shrink-0 overflow-y-auto rounded-lg bg-[var(--fill-quaternary)] p-2.5 space-y-5">
+            <BudgetTierPicker />
+            <div>
+              <div className="ui-eyebrow px-2.5 pb-2">
+                官方接口
+              </div>
+              <div className="space-y-0.5">
+                {officialProviders.map(([key, meta]) => renderProviderRow(key, meta))}
+              </div>
+            </div>
+
+            <div>
+              <div className="ui-eyebrow px-2.5 pb-2">
+                本地与自定义
+              </div>
+              <div className="space-y-0.5">
+                {customProviders.map(([key, meta]) => renderProviderRow(key, meta))}
+              </div>
+            </div>
+          </div>
+
+          {/* 右侧核心参数表单 */}
+          <div className="flex-1 min-w-0 overflow-y-auto px-6 py-2 space-y-6">
+            <div>
+              <h3 className="font-display text-[18px] font-semibold tracking-[0.02em] text-[var(--label)]">
+                {currentMeta.label}
+              </h3>
+              {currentMeta.desc && (
+                <p className="mt-1.5 text-xs leading-relaxed text-[var(--label-secondary)]">
+                  {currentMeta.desc}
+                </p>
+              )}
+            </div>
+
+            {/* API Key 输入框 */}
+            <div className="ui-field">
+              <label htmlFor="provider-api-key" className="ui-label flex items-center justify-between gap-3">
+                <span>密钥</span>
+                {savedKey && (
+                  <span className="flex items-center gap-1 text-[11px] font-normal text-[var(--success-ink)]">
+                    <CheckCircle2 className="w-3 h-3" /> 已存入钥匙串
+                  </span>
+                )}
+              </label>
+              <div className="relative">
+                <input
+                  id="provider-api-key"
+                  name="provider-api-key"
+                  type={showKeyPassword ? 'text' : 'password'}
+                  value={inputKey}
+                  onChange={(e) => setInputKey(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={savedKey ? '已保存，填写后覆盖' : 'sk-…'}
+                  className="ui-input ui-input--mono pr-11"
+                />
+                <IconButton
+                  size="sm"
+                  label={showKeyPassword ? '隐藏密钥' : '显示密钥'}
+                  onClick={() => setShowKeyPassword(!showKeyPassword)}
+                  className="absolute right-1 top-1/2 -translate-y-1/2"
                 >
-                  <X className="w-5 h-5" />
-                </button>
+                  {showKeyPassword ? <EyeOff /> : <Eye />}
+                </IconButton>
+              </div>
+            </div>
+
+            {/* 默认模型选择 */}
+            <div className="ui-field">
+              <div className="flex min-h-5 items-center justify-between gap-3">
+                <label htmlFor="provider-default-model" className="ui-label">
+                  默认模型
+                </label>
+                <div className="flex shrink-0 items-center gap-3">
+                  <Button variant="link" size="sm" onClick={() => setIsCustomModel(!isCustomModel)}>
+                    {isCustomModel ? '从列表选择' : '手动输入'}
+                  </Button>
+                  <span className="h-3 w-px bg-[var(--separator)]" aria-hidden="true" />
+                  <Button
+                    variant="link"
+                    size="sm"
+                    onClick={handleSyncRemoteModels}
+                    disabled={isSyncing}
+                    className="!text-[var(--label-secondary)] hover:!text-accent-ink"
+                  >
+                    <RefreshCw className={isSyncing ? 'animate-spin text-accent' : ''} />
+                    <span>刷新列表</span>
+                  </Button>
+                </div>
               </div>
 
-              <div className="mt-3 inline-flex items-center gap-1 bg-zinc-200/70 dark:bg-zinc-800 p-1 rounded-xl">
+              {isCustomModel ? (
+                <input
+                  id="provider-default-model"
+                  type="text"
+                  value={customModelText}
+                  onChange={(e) => setCustomModelText(e.target.value)}
+                  placeholder="例如 deepseek-ai/DeepSeek-V3"
+                  className="ui-input ui-input--mono"
+                />
+              ) : (
+                <select
+                  id="provider-default-model"
+                  value={selectedModel}
+                  onChange={(e) => setSelectedModel(e.target.value)}
+                  className="ui-select"
+                >
+                  {selectedModel && !models.some((m) => m.id === selectedModel) && <option value={selectedModel}>{selectedModel}（当前）</option>}
+                  {models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} ({m.id})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {/* 高级端点设置 */}
+            <div>
+              <button
+                type="button"
+                onClick={() => setIsAdvancedExpanded(!isAdvancedExpanded)}
+                className="-ml-1 flex min-h-7 items-center gap-1.5 rounded-sm px-1 text-left text-xs font-medium text-[var(--label-secondary)] hover:text-[var(--label)] cursor-pointer"
+                aria-expanded={isAdvancedExpanded}
+              >
+                <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-[var(--label-tertiary)] transition-transform ${isAdvancedExpanded ? 'rotate-90' : ''}`} />
+                <span className="leading-none">接口地址</span>
+              </button>
+
+              {isAdvancedExpanded && (
+                <div className="mt-2">
+                  <input
+                    type="text"
+                    value={inputBaseUrl}
+                    onChange={(e) => {
+                      setInputBaseUrl(e.target.value);
+                      setTestResult(null);
+                    }}
+                    placeholder={currentMeta.defaultUrlPlaceholder}
+                    aria-label="接口地址"
+                    className="ui-input ui-input--mono"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* 连通性测试与结果 */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  variant="secondary"
+                  onClick={handleTestConnection}
+                  disabled={isTesting}
+                  className="shrink-0"
+                >
+                  {isTesting && <RefreshCw className="animate-spin" />}
+                  <span>{isTesting ? '正在测试…' : '测试连接'}</span>
+                </Button>
+                <span className="text-[11px] leading-4 text-[var(--label-tertiary)]">
+                  发一条很短的请求，不用先保存。
+                </span>
+              </div>
+
+              {testResult && (
+                <Notice
+                  tone={testResult.success ? 'success' : 'danger'}
+                  icon={testResult.success ? <CheckCircle2 /> : <AlertTriangle />}
+                >
+                  <div className="font-semibold flex flex-wrap items-center gap-2">
+                    <span>{testResult.success ? '连接正常' : '无法连接'}</span>
+                    {testResult.latencyMs !== undefined && testResult.latencyMs > 0 && (
+                      <span className="text-[11px] font-normal tabular-nums opacity-80">
+                        用时 {testResult.latencyMs.toLocaleString('zh-CN')} ms
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs mt-0.5 opacity-90 break-words">
+                    {testResult.message}
+                  </div>
+                </Notice>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================
+          写作技法 / 外观与排版
+      ================================================================ */}
+      {activeTab === 'skills' && <WritingSkillsTab />}
+
+      {activeTab === 'typography' && (
+        <div className="flex-1 min-h-0 overflow-y-auto px-8 pt-6 pb-4 space-y-8 text-xs">
+          <AppearancePicker />
+          {/* 字体选择 */}
+          <div className="space-y-3">
+            <SectionTitle as="h3">正文字体</SectionTitle>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {FONTS.map((f) => {
+                const isActive = fontFamily === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setFontFamily(f.id)}
+                    className={`p-3 rounded-lg text-left transition-colors cursor-pointer flex flex-col justify-between ${
+                      isActive
+                        ? 'bg-[var(--accent-soft)] text-accent-ink shadow-[inset_0_0_0_1.5px_rgb(var(--accent-rgb)/0.55)]'
+                        : 'bg-[var(--fill-quaternary)] text-[var(--label)] hover:bg-[var(--fill-tertiary)]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-sm">{f.label}</span>
+                      {isActive && <Check className="w-3.5 h-3.5 text-accent" />}
+                    </div>
+                    <span className="text-[11px] text-[var(--label-tertiary)] mt-1">{f.sample}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 字号与行距 */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+            {/* 字号 */}
+            <div className="ui-field">
+              <span className="ui-label">
+                字号
+              </span>
+              <div className="flex items-center gap-2 rounded-md bg-[var(--fill-quaternary)] p-1">
                 <button
                   type="button"
-                  onClick={() => setActiveTab('models')}
-                  className={`px-3 py-1 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
-                    activeTab === 'models'
-                      ? 'bg-white dark:bg-zinc-700 text-accent dark:text-accent-ink shadow-xs'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                  }`}
+                  onClick={() => setFontSize(fontSize - 1)}
+                  className="ui-icon-btn ui-icon-btn--sm font-semibold text-[12px] !text-[var(--label-secondary)] hover:!text-[var(--label)]"
                 >
-                  <Cpu className="w-3.5 h-3.5" />
-                  <span>模型服务商</span>
+                  A-
                 </button>
+                <span className="flex-1 text-center font-mono font-semibold text-sm tabular-nums text-[var(--label)]">
+                  {fontSize} px
+                </span>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('typography')}
-                  className={`px-3 py-1 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
-                    activeTab === 'typography'
-                      ? 'bg-white dark:bg-zinc-700 text-accent dark:text-accent-ink shadow-xs'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                  }`}
+                  onClick={() => setFontSize(fontSize + 1)}
+                  className="ui-icon-btn ui-icon-btn--sm font-semibold text-[12px] !text-[var(--label-secondary)] hover:!text-[var(--label)]"
                 >
-                  <Type className="w-3.5 h-3.5" />
-                  <span>外观与排版</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('skills')}
-                  className={`px-3 py-1 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
-                    activeTab === 'skills'
-                      ? 'bg-white dark:bg-zinc-700 text-accent dark:text-accent-ink shadow-xs'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                  }`}
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>写作技法</span>
+                  A+
                 </button>
               </div>
             </div>
 
-            {/* ================================================================
-                TAB 1: 模型与服务商配置
-            ================================================================ */}
-            {activeTab === 'models' && (
-              <>
-                <div className="flex-1 min-h-0 flex divide-x divide-zinc-100 dark:divide-zinc-800">
-                  {/* 左侧服务商导航 */}
-                  <div className="w-64 shrink-0 p-3.5 bg-zinc-50/70 dark:bg-zinc-900/50 overflow-y-auto space-y-4 text-xs">
-                    <BudgetTierPicker />
-                    <div>
-                      <div className="px-2 pb-1.5 text-[11px] font-medium text-zinc-400">
-                        主流官方直连
-                      </div>
-                      <div className="space-y-1">
-                        {officialProviders.map(([key, meta]) => {
-                          const info = providers.find((item) => item.provider === key);
-                          const has = info?.hasKey;
-                          const isSelected = selectedProvider === key;
-                          return (
-                            <button
-                              key={key}
-                              type="button"
-                              onClick={() => handleProviderSelect(key)}
-                              className={`w-full px-3 py-2.5 rounded-2xl text-left transition flex items-center justify-between group cursor-pointer ${
-                                isSelected
-                                  ? 'bg-white dark:bg-zinc-800 text-accent dark:text-accent-ink font-bold shadow-xs border border-accent/30 dark:border-accent/40 ring-1 ring-accent/20'
-                                  : 'text-zinc-700 dark:text-zinc-300 hover:bg-white/60 dark:hover:bg-zinc-800/50'
-                              }`}
-                            >
-                              <div className="flex items-center gap-2 truncate">
-                                <Cpu className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-accent' : 'text-zinc-400'}`} />
-                                <span className="truncate">{meta.label}</span>
-                              </div>
-                              {has ? (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 font-medium shrink-0 flex items-center gap-0.5">
-                                  <Check className="w-2.5 h-2.5" />
-                                  <span>就绪</span>
-                                </span>
-                              ) : (
-                                <span className="text-[10px] text-zinc-400 shrink-0">未配置</span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="px-2 pb-1.5 text-[11px] font-medium text-zinc-400">
-                        中继与自定义网关
-                      </div>
-                      <div className="space-y-1">
-                        {customProviders.map(([key, meta]) => {
-                          const info = providers.find((item) => item.provider === key);
-                          const has = info?.hasKey;
-                          const isSelected = selectedProvider === key;
-                          return (
-                            <button
-                              key={key}
-                              type="button"
-                              onClick={() => handleProviderSelect(key)}
-                              className={`w-full px-3 py-2.5 rounded-2xl text-left transition flex items-center justify-between group cursor-pointer ${
-                                isSelected
-                                  ? 'bg-white dark:bg-zinc-800 text-accent dark:text-accent-ink font-bold shadow-xs border border-accent/30 dark:border-accent/40 ring-1 ring-accent/20'
-                                  : 'text-zinc-700 dark:text-zinc-300 hover:bg-white/60 dark:hover:bg-zinc-800/50'
-                              }`}
-                            >
-                              <div className="flex items-center gap-2 truncate">
-                                <Server className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-accent' : 'text-zinc-400'}`} />
-                                <span className="truncate">{meta.label}</span>
-                              </div>
-                              {has ? (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 font-medium shrink-0 flex items-center gap-0.5">
-                                  <Check className="w-2.5 h-2.5" />
-                                  <span>就绪</span>
-                                </span>
-                              ) : (
-                                <span className="text-[10px] text-zinc-400 shrink-0">未配置</span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 右侧核心参数表单 */}
-                  <div className="flex-1 p-6 overflow-y-auto space-y-5 bg-[var(--surface)]">
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-                            {currentMeta.label}
-                          </h3>
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent-ink font-medium border border-accent/30 dark:border-accent/40">
-                            {currentMeta.badge}
-                          </span>
-                        </div>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                          {currentMeta.desc}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* API Key 输入框 */}
-                    <div className="space-y-1.5">
-                      <label htmlFor="provider-api-key" className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 flex items-center justify-between">
-                        <span>密钥</span>
-                        {providers.find((item) => item.provider === selectedProvider)?.hasKey && (
-                          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                            <CheckCircle2 className="w-3 h-3" /> 系统钥匙串已保存
-                          </span>
-                        )}
-                      </label>
-                      <div className="relative">
-                        <input
-                          id="provider-api-key"
-                          name="provider-api-key"
-                          type={showKeyPassword ? 'text' : 'password'}
-                          value={inputKey}
-                          onChange={(e) => setInputKey(e.target.value)}
-                          autoComplete="off"
-                          spellCheck={false}
-                          placeholder={
-                            providers.find((item) => item.provider === selectedProvider)?.hasKey
-                              ? '已保存，填写后覆盖'
-                              : 'sk-…'
-                          }
-                          className={`${fieldClassName} pl-3 pr-10 font-mono`}
-                        />
-                        <button
-                          type="button"
-                          aria-label={showKeyPassword ? '隐藏密钥' : '显示密钥'}
-                          onClick={() => setShowKeyPassword(!showKeyPassword)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
-                        >
-                          {showKeyPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* 默认模型选择 */}
-                    <div className="space-y-1.5">
-                      <div className="flex min-h-5 items-center justify-between gap-3">
-                        <label htmlFor="provider-default-model" className="text-xs font-semibold leading-none text-zinc-700 dark:text-zinc-300">
-                          默认模型
-                        </label>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setIsCustomModel(!isCustomModel)}
-                            className="inline-flex h-5 items-center text-[11px] font-medium leading-none text-accent hover:text-accent-ink dark:text-accent-ink dark:hover:text-accent-ink cursor-pointer"
-                          >
-                            {isCustomModel ? '选择官方预设' : '手动输入模型名'}
-                          </button>
-                          <span className="h-3 w-px bg-zinc-200 dark:bg-zinc-700" aria-hidden="true" />
-                          <button
-                            type="button"
-                            onClick={handleSyncRemoteModels}
-                            disabled={isSyncing}
-                            className="inline-flex h-5 items-center gap-1 text-[11px] font-medium leading-none text-zinc-500 hover:text-accent dark:hover:text-accent-ink disabled:opacity-50 cursor-pointer"
-                          >
-                            <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin text-accent' : ''}`} />
-                            <span>同步最新</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {isCustomModel ? (
-                        <input
-                          id="provider-default-model"
-                          type="text"
-                          value={customModelText}
-                          onChange={(e) => setCustomModelText(e.target.value)}
-                          placeholder="例如 deepseek-ai/DeepSeek-V3"
-                          className={`${fieldClassName} px-3 font-mono`}
-                        />
-                      ) : (
-                        <div className="relative">
-                          <select
-                            id="provider-default-model"
-                            value={selectedModel}
-                            onChange={(e) => setSelectedModel(e.target.value)}
-                            className={`${fieldClassName} cursor-pointer pl-3 pr-8`}
-                          >
-                            {selectedModel && !models.some((m) => m.id === selectedModel) && <option value={selectedModel}>{selectedModel} (当前已选)</option>}
-                            {models.map((m) => (
-                              <option key={m.id} value={m.id}>
-                                {m.name} ({m.id})
-                              </option>
-                            ))}
-                          </select>
-                          <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-                        </div>
-                      )}
-                    </div>
-
-                    {/* 高级端点设置 */}
-                    <div className="!mt-3 border-t border-zinc-200/80 pt-3 dark:border-zinc-800">
-                      <button
-                        type="button"
-                        onClick={() => setIsAdvancedExpanded(!isAdvancedExpanded)}
-                        className="flex min-h-7 w-full items-center gap-1.5 text-left text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 cursor-pointer"
-                        aria-expanded={isAdvancedExpanded}
-                      >
-                        <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform ${isAdvancedExpanded ? 'rotate-90' : ''}`} />
-                        <span className="leading-none">接口地址</span>
-                      </button>
-
-                      {isAdvancedExpanded && (
-                        <div className="mt-2">
-                          <input
-                            type="text"
-                            value={inputBaseUrl}
-                            onChange={(e) => {
-                              setInputBaseUrl(e.target.value);
-                              setTestResult(null);
-                            }}
-                            placeholder={currentMeta.defaultUrlPlaceholder}
-                            aria-label="接口地址"
-                            className={`${fieldClassName} px-3 font-mono`}
-                          />
-                        </div>
-                      )}
-                    </div>
-
-                    {/* 连通性测试与结果 */}
-                    <div className="pt-1">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={handleTestConnection}
-                          disabled={isTesting}
-                          className="btn-secondary inline-flex h-8 shrink-0 items-center gap-1.5 px-3 text-xs font-medium cursor-pointer disabled:opacity-50"
-                        >
-                          {isTesting ? (
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <Zap className="w-3.5 h-3.5" />
-                          )}
-                          <span>{isTesting ? '正在探测连通性...' : '测试连接'}</span>
-                        </button>
-                        <span className="text-[11px] leading-4 text-zinc-400">
-                          即时向端点发送轻量探针，无需先保存即可验证
-                        </span>
-                      </div>
-
-                      {testResult && (
-                        <motion.div
-                          initial={{ opacity: 0, y: -4 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          className={`mt-2.5 p-3 rounded-2xl border text-[11px] leading-relaxed flex items-start gap-2.5 shadow-xs ${
-                            testResult.success
-                              ? 'bg-emerald-50/90 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
-                              : 'bg-rose-50/90 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
-                          }`}
-                        >
-                          {testResult.success ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                          ) : (
-                            <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
-                          )}
-                          <div className="flex-1 min-w-0">
-                            <div className="font-semibold flex items-center gap-2">
-                              <span>{testResult.success ? '探测成功：端点可用' : '探测失败：无法连通'}</span>
-                              {testResult.latencyMs !== undefined && testResult.latencyMs > 0 && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-white/80 dark:bg-black/40 font-mono text-emerald-700 dark:text-emerald-300 border border-emerald-300/40">
-                                  延迟: {testResult.latencyMs} ms
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[10.5px] mt-0.5 opacity-90 break-words">
-                              {testResult.message}
-                            </div>
-                          </div>
-                        </motion.div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* 底栏 */}
-                <div className="px-6 py-3 bg-zinc-50/80 dark:bg-zinc-800/40 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between shrink-0">
-                  <div className="text-[11px] text-zinc-400 flex items-center gap-1.5">
-                    <Shield className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>密钥受操作系统级安全硬件隔离，任何情况下绝不上载第三方</span>
-                  </div>
+            {/* 行高 */}
+            <div className="ui-field">
+              <span className="ui-label">
+                行距
+              </span>
+              <div className="grid grid-cols-3 gap-1 rounded-md bg-[var(--fill-quaternary)] p-1">
+                {[
+                  { val: 1.65, label: '紧凑 1.65' },
+                  { val: 1.95, label: '舒适 1.95' },
+                  { val: 2.25, label: '宽松 2.25' },
+                ].map((h) => (
                   <button
+                    key={h.val}
                     type="button"
-                    onClick={handleSaveConfig}
-                    className="btn-primary px-5 py-1.5 text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer"
+                    aria-pressed={Math.abs(lineHeight - h.val) < 0.05}
+                    onClick={() => setLineHeight(h.val)}
+                    className={`h-7 ${segmentClass(Math.abs(lineHeight - h.val) < 0.05)}`}
                   >
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>保存当前服务商配置</span>
+                    {h.label}
                   </button>
-                </div>
-              </>
-            )}
+                ))}
+              </div>
+            </div>
 
-            {/* ================================================================
-                TAB 2: 文本与排版偏好设置
-            ================================================================ */}
-            {activeTab === 'skills' && <WritingSkillsTab />}
+            {/* 缩进开关 */}
+            <div className="ui-field">
+              <span className="ui-label">
+                首行缩进
+              </span>
+              <button
+                type="button"
+                aria-pressed={firstLineIndent}
+                onClick={toggleFirstLineIndent}
+                className={`w-full h-9 px-3 rounded-md flex items-center justify-between cursor-pointer transition-colors ${
+                  firstLineIndent
+                    ? 'bg-[var(--accent-soft)] text-accent-ink'
+                    : 'bg-[var(--fill-quaternary)] text-[var(--label-secondary)] hover:bg-[var(--fill-tertiary)]'
+                }`}
+              >
+                <span className="font-medium text-xs">
+                  {firstLineIndent ? '缩进两字' : '顶格'}
+                </span>
+                <Indent className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
 
-            {activeTab === 'typography' && (
-              <>
-                <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-[var(--surface)] text-xs">
-                  <AppearancePicker />
-                  {/* 字体选择 */}
-                  <div>
-                    <label className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 mb-2 flex items-center gap-1.5">
-                      <Type className="w-4 h-4 text-accent" />
-                      <span>正文字体</span>
-                    </label>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                      {FONTS.map((f) => {
-                        const isActive = fontFamily === f.id;
-                        return (
-                          <button
-                            key={f.id}
-                            type="button"
-                            onClick={() => setFontFamily(f.id)}
-                            className={`p-3 rounded-2xl text-left border transition cursor-pointer flex flex-col justify-between ${
-                              isActive
-                                ? 'bg-accent/10 border-accent text-accent dark:text-accent-ink shadow-xs'
-                                : 'bg-zinc-50 dark:bg-zinc-800/60 border-zinc-200/80 dark:border-zinc-700/80 hover:border-zinc-300'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between">
-                              <span className="font-bold text-sm">{f.label}</span>
-                              {isActive && <Check className="w-3.5 h-3.5 text-accent" />}
-                            </div>
-                            <span className="text-[10px] text-zinc-400 mt-1">{f.sample}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* 字号与行距 */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-zinc-100 dark:border-zinc-800 pt-5">
-                    {/* 字号 */}
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                        默认字号
-                      </label>
-                      <div className="flex items-center gap-2 bg-zinc-50 dark:bg-zinc-800 p-1 rounded-xl border border-zinc-200 dark:border-zinc-700">
-                        <button
-                          type="button"
-                          onClick={() => setFontSize(fontSize - 1)}
-                          className="w-7 h-7 flex items-center justify-center rounded-lg font-bold text-zinc-700 dark:text-zinc-300 hover:bg-white dark:hover:bg-zinc-700 cursor-pointer"
-                        >
-                          A-
-                        </button>
-                        <span className="flex-1 text-center font-mono font-bold text-sm text-zinc-900 dark:text-zinc-100">
-                          {fontSize} px
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setFontSize(fontSize + 1)}
-                          className="w-7 h-7 flex items-center justify-center rounded-lg font-bold text-zinc-700 dark:text-zinc-300 hover:bg-white dark:hover:bg-zinc-700 cursor-pointer"
-                        >
-                          A+
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* 行高 */}
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                        行间距比例
-                      </label>
-                      <div className="grid grid-cols-3 gap-1 bg-zinc-50 dark:bg-zinc-800 p-1 rounded-xl border border-zinc-200 dark:border-zinc-700">
-                        {[
-                          { val: 1.65, label: '紧凑 1.65' },
-                          { val: 1.95, label: '舒适 1.95' },
-                          { val: 2.25, label: '宽松 2.25' },
-                        ].map((h) => (
-                          <button
-                            key={h.val}
-                            type="button"
-                            onClick={() => setLineHeight(h.val)}
-                            className={`py-1 rounded-lg text-[11px] font-medium transition cursor-pointer ${
-                              Math.abs(lineHeight - h.val) < 0.05
-                                ? 'bg-white dark:bg-zinc-700 text-accent dark:text-accent-ink shadow-xs'
-                                : 'text-zinc-600 dark:text-zinc-400'
-                            }`}
-                          >
-                            {h.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* 缩进开关 */}
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                        段落首行缩进
-                      </label>
-                      <button
-                        type="button"
-                        onClick={toggleFirstLineIndent}
-                        className={`w-full py-2 px-3 rounded-xl border flex items-center justify-between cursor-pointer transition ${
-                          firstLineIndent
-                            ? 'bg-accent/10 border-accent/40 text-accent dark:text-accent-ink'
-                            : 'bg-zinc-50 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-500'
-                        }`}
-                      >
-                        <span className="font-medium text-xs">
-                          {firstLineIndent ? '开启 (缩进 2 字符)' : '关闭 (顶格对齐)'}
-                        </span>
-                        <Indent className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* 排版效果即时预览卡片 */}
-                  <div className="border-t border-zinc-100 dark:border-zinc-800 pt-5">
-                    <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-2 block">
-                      看看正文效果
-                    </label>
-                    <div
-                      className={`p-5 rounded-2xl border transition-all ${
-                        fontFamily === 'serif'
-                          ? 'font-literary-serif'
-                          : fontFamily === 'kaiti'
-                          ? 'font-literary-kaiti'
-                          : fontFamily === 'fangsong'
-                          ? 'font-literary-fangsong'
-                          : 'font-literary-sans'
-                      } ${paperTheme === 'paper' ? 'theme-paper' : paperTheme === 'eyecare' ? 'theme-eyecare' : paperTheme === 'night' ? 'theme-night' : 'bg-zinc-50 dark:bg-zinc-800/40 text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700'}`}
-                      style={{
-                        fontSize: `${fontSize}px`,
-                        background: "var(--content)",
-                        color: "var(--label)",
-                        lineHeight: lineHeight,
-                      }}
-                    >
-                      <p style={{ textIndent: firstLineIndent ? '2em' : '0' }}>
-                        夜幕低垂，整座雾港沉浸在冰冷的机械轰鸣之中。林澈拉紧了风衣领口，掌心那枚散发着微弱幽蓝冷光的齿轮纹章隐隐作痛——这是他在这个崩坏世界中，唯一能证明自己曾经存在过的信物。
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 排版常驻底栏 */}
-                <div className="px-6 py-3 bg-zinc-50/80 dark:bg-zinc-800/40 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between shrink-0">
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>立即生效，自动保存。</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsSettingsOpen(false)}
-                    className="btn-primary px-5 py-1.5 text-xs font-semibold rounded-xl cursor-pointer"
-                  >
-                    完成
-                  </button>
-                </div>
-              </>
-            )}
-
-
-          </motion.div>
+          {/* 排版效果即时预览卡片 */}
+          <div className="space-y-3">
+            <SectionTitle as="h3">预览</SectionTitle>
+            <div
+              className={`p-6 rounded-lg shadow-[inset_0_0_0_1px_var(--separator)] transition-colors ${
+                fontFamily === 'serif'
+                  ? 'font-literary-serif'
+                  : fontFamily === 'kaiti'
+                  ? 'font-literary-kaiti'
+                  : fontFamily === 'fangsong'
+                  ? 'font-literary-fangsong'
+                  : 'font-literary-sans'
+              } ${paperTheme === 'paper' ? 'theme-paper' : paperTheme === 'eyecare' ? 'theme-eyecare' : paperTheme === 'night' ? 'theme-night' : ''}`}
+              style={{
+                fontSize: `${fontSize}px`,
+                background: "var(--content)",
+                color: "var(--label)",
+                lineHeight: lineHeight,
+              }}
+            >
+              <p style={{ textIndent: firstLineIndent ? '2em' : '0' }}>
+                雨停的时候，林澈已经在码头等了一个钟头。他把信折好塞回外套口袋，过一会儿又掏出来看，邮戳是三天前的。远处的渡船亮着灯，正慢慢靠岸。
+              </p>
+            </div>
+          </div>
         </div>
       )}
-    </AnimatePresence>
+    </Dialog>
   );
 };
 
@@ -912,27 +743,31 @@ const BudgetTierPicker: React.FC = () => {
   }, []);
   const choose = (value: 'lean' | 'standard' | 'full') => {
     setTier(value);
-    window.api.appSettings.set('ai.budgetTier', value).catch(() => showToast('预算档没有保存，请重试', 'error'));
+    window.api.appSettings.set('ai.budgetTier', value).catch((err: unknown) => showError('保存', err));
   };
   return (
     <div>
-      <div className="px-2 pb-1.5 text-[11px] font-medium text-zinc-400">每轮带给模型的材料</div>
-      <div className="grid grid-cols-3 gap-1 px-1">
+      <div className="ui-eyebrow px-2.5 pb-2">每轮带给模型的材料</div>
+      <div className="grid grid-cols-3 gap-1 rounded-md bg-[var(--fill-tertiary)] p-0.5">
         {([['lean', '节省'], ['standard', '标准'], ['full', '充分']] as const).map(([value, label]) => (
           <button
             key={value}
             type="button"
+            aria-pressed={tier === value}
             onClick={() => choose(value)}
-            className={`h-7 rounded-lg text-[11px] ${tier === value ? 'bg-white dark:bg-zinc-800 text-accent shadow-xs' : 'text-zinc-500 hover:bg-white/60 dark:hover:bg-zinc-800/60'}`}
+            className={`h-7 rounded-sm text-[12px] transition-colors cursor-pointer ${
+              tier === value
+                ? 'bg-[var(--selection)] text-[var(--label)] font-medium shadow-raised'
+                : 'text-[var(--label-secondary)] hover:text-[var(--label)]'
+            }`}
           >
             {label}
           </button>
         ))}
       </div>
-      <p className="px-2 pt-1 text-[10px] text-zinc-400 leading-relaxed">
-        {tier === 'lean' ? '最多约 16K token，费用最低。' : tier === 'full' ? '按模型窗口尽量多带，费用更高。' : '最多约 48K token。'}
+      <p className="px-2.5 pt-2 text-[11px] text-[var(--label-tertiary)] leading-relaxed">
+        {tier === 'lean' ? '带得少，费用最低。' : tier === 'full' ? '按模型窗口尽量多带，费用更高。' : '多数时候够用。'}
       </p>
     </div>
   );
 };
-

@@ -1,24 +1,17 @@
 // ============================================================================
-// Archilore — 排版与阅读视效弹窗组件 (TypographyPopover.tsx)
-// 适配任意屏幕尺寸，集成字体、字号、行距、首行缩进、护眼纸张与打字机视效
+// Archilore — 排版浮窗 (TypographyPopover.tsx)
+// 字体、字号、行高、首行缩进、纸张、版心宽度与打字机居中
 // ============================================================================
 
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Type,
-  AlignJustify,
-  Scroll,
-  Sun,
-  Moon,
-  Sparkles,
   Focus,
   Crosshair,
-  Maximize2,
   Check,
   ChevronDown,
   X,
-  Indent,
 } from 'lucide-react';
 import {
   useUIStore,
@@ -29,6 +22,11 @@ import { Tooltip } from '../common/Tooltip';
 import { useAnchoredPopup } from '../common/useAnchoredPopup';
 import { useDialog } from '../common/useDialog';
 import { AppearancePicker } from '../common/AppearancePicker';
+import { Button, IconButton, Segmented } from '../ui';
+
+const sectionLabel = 'mb-2 block text-[12px] font-medium text-[var(--label-secondary)]';
+const rowLabel = 'text-[12px] font-medium text-[var(--label-secondary)]';
+const tile = (selected: boolean): string => `ui-choice rounded-md${selected ? ' is-selected' : ''}`;
 
 interface TypographyPopoverProps {
   className?: string;
@@ -76,10 +74,10 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
   }, [isOpen]);
 
   const FONTS: Array<{ id: LiteraryFontFamily; label: string; sample: string }> = [
-    { id: 'serif', label: '宋体', sample: '思源宋体 · 文雅' },
-    { id: 'sans', label: '黑体', sample: '苹方黑体 · 现代' },
-    { id: 'kaiti', label: '楷体', sample: '霞鹜文楷 · 古典' },
-    { id: 'fangsong', label: '仿宋', sample: '聚珍仿宋 · 清丽' },
+    { id: 'serif', label: '宋体', sample: '思源宋体' },
+    { id: 'sans', label: '黑体', sample: '苹方' },
+    { id: 'kaiti', label: '楷体', sample: '霞鹜文楷' },
+    { id: 'fangsong', label: '仿宋', sample: '聚珍仿宋' },
   ];
 
   const LINE_HEIGHTS: Array<{ value: number; label: string }> = [
@@ -99,14 +97,14 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
   return (
     <div className={`relative inline-block ${className}`} ref={containerRef}>
       {/* 触发按钮 */}
-      <Tooltip content="调节排版字体、字号、纸张与视效" side="bottom">
+      <Tooltip content="字体、字号、行高和纸张" side="bottom">
         <button
           ref={triggerRef}
           aria-label="排版"
           type="button"
           onClick={() => setIsOpen(!isOpen)}
-          className={`btn-secondary h-7 px-2.5 text-[13px] flex items-center gap-1.5 select-none cursor-pointer ${
-            isOpen ? 'bg-[var(--fill-secondary)]' : ''
+          className={`btn-ghost h-7 px-2.5 text-[13px] flex items-center gap-1.5 select-none cursor-pointer ${
+            isOpen ? 'is-open' : ''
           }`}
           aria-expanded={isOpen}
           aria-haspopup="true"
@@ -136,29 +134,19 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
                 ...panelStyle,
                 visibility: typeof panelStyle.top === 'number' ? 'visible' : 'hidden',
               }}
-              className="popover-panel max-h-[calc(100vh-32px)] overflow-y-auto p-4 text-[13px] text-[var(--label)] space-y-3.5 select-none"
+              className="ui-popover popover-panel max-h-[calc(100vh-32px)] overflow-y-auto space-y-5 text-[13px] select-none"
             >
-            {/* 顶栏标题 */}
-            <div className="flex items-center justify-between pb-1">
-              <div className="flex items-center gap-1.5 font-semibold text-zinc-900 dark:text-zinc-100">
-                <Type className="w-4 h-4 text-accent" />
-                <span>排版</span>
-              </div>
-              <button
-                type="button"
-                aria-label="关闭排版"
-                onClick={() => setIsOpen(false)}
-                className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+            {/* 标题 */}
+            <div className="flex items-center justify-between">
+              <span className="ui-popover-title">排版</span>
+              <IconButton label="关闭排版" size="sm" onClick={() => setIsOpen(false)} className="-mr-1.5">
+                <X />
+              </IconButton>
             </div>
 
             {/* 1. 字体选择 */}
-            <div className="pt-3">
-              <label className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-2 block">
-                正文字体
-              </label>
+            <div>
+              <span className={sectionLabel}>正文字体</span>
               <div className="grid grid-cols-2 gap-1.5">
                 {FONTS.map((f) => {
                   const isActive = fontFamily === f.id;
@@ -166,18 +154,15 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
                     <button
                       key={f.id}
                       type="button"
+                      aria-pressed={isActive}
                       onClick={() => setFontFamily(f.id)}
-                      className={`p-2 rounded-xl text-left border transition flex flex-col cursor-pointer ${
-                        isActive
-                          ? 'bg-accent/10 border-accent/40 text-accent dark:text-accent-ink shadow-xs'
-                          : 'bg-zinc-50 dark:bg-zinc-900/60 border-zinc-200/60 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-300'
-                      }`}
+                      className={`${tile(isActive)} flex-col gap-0.5 px-2.5 py-2`}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-xs">{f.label}</span>
-                        {isActive && <Check className="w-3 h-3 text-accent dark:text-accent-ink" />}
-                      </div>
-                      <span className="text-[10px] text-zinc-400 mt-0.5 truncate">{f.sample}</span>
+                      <span className="flex w-full items-center justify-between">
+                        <span className={`text-[12.5px] font-semibold ${isActive ? 'text-accent-ink' : ''}`}>{f.label}</span>
+                        {isActive && <Check className="h-3 w-3 text-accent-ink" />}
+                      </span>
+                      <span className="mt-0.5 truncate text-[11px] text-[var(--label-tertiary)]">{f.sample}</span>
                     </button>
                   );
                 })}
@@ -185,28 +170,26 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
             </div>
 
             {/* 2. 字号与行间距 */}
-            <div className="pt-3 space-y-3">
+            <div className="space-y-3">
               {/* 字号调节 */}
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                  字号大小
-                </span>
-                <div className="flex items-center gap-2 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg border border-zinc-200/60 dark:border-zinc-700/60">
+                <span className={rowLabel}>字号</span>
+                <div className="flex items-center gap-1 rounded-md bg-[var(--fill-tertiary)] p-0.5">
                   <button
                     type="button"
                     onClick={() => setFontSize(fontSize - 1)}
-                    className="w-6 h-6 flex items-center justify-center rounded-md font-bold text-zinc-600 dark:text-zinc-300 hover:bg-white dark:hover:bg-zinc-700 transition cursor-pointer"
+                    className="flex h-6 w-7 cursor-pointer items-center justify-center rounded-sm text-[12px] font-semibold text-[var(--label-secondary)] transition-colors hover:bg-[var(--content)] hover:text-[var(--label)]"
                     title="缩小字号"
                   >
                     A-
                   </button>
-                  <span className="font-mono font-semibold text-xs w-7 text-center text-zinc-900 dark:text-zinc-100">
+                  <span className="w-7 text-center text-[12px] font-semibold tabular-nums text-[var(--label)]">
                     {fontSize}
                   </span>
                   <button
                     type="button"
                     onClick={() => setFontSize(fontSize + 1)}
-                    className="w-6 h-6 flex items-center justify-center rounded-md font-bold text-zinc-600 dark:text-zinc-300 hover:bg-white dark:hover:bg-zinc-700 transition cursor-pointer"
+                    className="flex h-6 w-7 cursor-pointer items-center justify-center rounded-sm text-[12px] font-semibold text-[var(--label-secondary)] transition-colors hover:bg-[var(--content)] hover:text-[var(--label)]"
                     title="放大字号"
                   >
                     A+
@@ -216,49 +199,29 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
 
               {/* 行高档位 */}
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                  行高比例
-                </span>
-                <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg border border-zinc-200/60 dark:border-zinc-700/60">
-                  {LINE_HEIGHTS.map((lh) => {
-                    const isSelected = Math.abs(lineHeight - lh.value) < 0.05;
-                    return (
-                      <button
-                        key={lh.value}
-                        type="button"
-                        onClick={() => setLineHeight(lh.value)}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition cursor-pointer ${
-                          isSelected
-                            ? 'bg-white dark:bg-zinc-700 text-accent dark:text-accent-ink shadow-xs'
-                            : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
-                        }`}
-                      >
-                        {lh.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                <span className={rowLabel}>行高</span>
+                <Segmented
+                  label="行高"
+                  options={LINE_HEIGHTS.map((lh) => ({ value: String(lh.value), label: lh.label }))}
+                  value={String(LINE_HEIGHTS.find((lh) => Math.abs(lineHeight - lh.value) < 0.05)?.value ?? '')}
+                  onChange={(value) => setLineHeight(Number(value))}
+                />
               </div>
 
               {/* 首行缩进 2 字符开关 */}
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <Indent className="w-3.5 h-3.5 text-zinc-400" />
-                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                    段落首行缩进 (2字符)
-                  </span>
-                </div>
+                <span className={rowLabel}>首行缩进两字</span>
                 <button
                   type="button"
                   aria-label="首行缩进两个字符"
                   aria-pressed={firstLineIndent}
                   onClick={toggleFirstLineIndent}
-                  className={`w-9 h-5 rounded-full p-0.5 transition-colors duration-200 flex items-center cursor-pointer ${
-                    firstLineIndent ? 'bg-accent' : 'bg-zinc-300 dark:bg-zinc-700'
+                  className={`flex h-5 w-9 cursor-pointer items-center rounded-full p-0.5 transition-colors duration-150 ${
+                    firstLineIndent ? 'bg-accent' : 'bg-[var(--fill-secondary)]'
                   }`}
                 >
-                  <div
-                    className={`w-4 h-4 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+                  <span
+                    className={`h-4 w-4 rounded-full bg-white shadow-raised transition-transform duration-150 ${
                       firstLineIndent ? 'translate-x-4' : 'translate-x-0'
                     }`}
                   />
@@ -266,13 +229,11 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
               </div>
             </div>
 
-            <div className="pt-3"><AppearancePicker /></div>
+            <AppearancePicker />
 
-            {/* 4. 版面宽度与沉浸视效 */}
-            <div className="pt-3 space-y-2">
-              <label className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5 block">
-                版心宽度
-              </label>
+            {/* 4. 版心宽度与写作辅助 */}
+            <div>
+              <span className={sectionLabel}>版心宽度</span>
               <div className="grid grid-cols-2 gap-1.5">
                 {MAX_WIDTHS.map((w) => {
                   const isSelected = editorMaxWidth === w.id;
@@ -280,12 +241,9 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
                     <button
                       key={w.id}
                       type="button"
+                      aria-pressed={isSelected}
                       onClick={() => setEditorMaxWidth(w.id)}
-                      className={`px-2 py-1.5 rounded-lg text-left border transition text-[11px] cursor-pointer ${
-                        isSelected
-                          ? 'bg-accent/10 border-accent/40 text-accent dark:text-accent-ink font-semibold'
-                          : 'bg-zinc-50 dark:bg-zinc-900/40 border-zinc-200/60 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300'
-                      }`}
+                      className={`${tile(isSelected)} px-2.5 py-1.5 text-[12px] ${isSelected ? 'font-semibold text-accent-ink' : 'text-[var(--label-secondary)]'}`}
                     >
                       {w.label}
                     </button>
@@ -293,35 +251,35 @@ export const TypographyPopover: React.FC<TypographyPopoverProps> = ({ className 
                 })}
               </div>
 
-              {/* 沉浸快捷开关 */}
-              <div className="pt-2 flex items-center gap-1.5">
-                <button
-                  type="button"
+              {/* 打字机居中与单段聚焦 */}
+              <div className="mt-3 flex items-center gap-1.5">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  block
+                  active={typewriterMode}
+                  aria-pressed={typewriterMode}
                   onClick={toggleTypewriterMode}
-                  className={`flex-1 py-1.5 px-2 rounded-lg border text-[11px] font-medium transition flex items-center justify-center gap-1 cursor-pointer ${
-                    typewriterMode
-                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
-                      : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800'
-                  }`}
+                  className="flex-1 bg-[var(--fill-quaternary)]"
                   title="打字机模式保持当前光标所在行垂直居中"
                 >
-                  <Crosshair className="w-3 h-3" />
+                  <Crosshair />
                   <span>打字机居中</span>
-                </button>
+                </Button>
 
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  block
+                  active={focusMode}
+                  aria-pressed={focusMode}
                   onClick={toggleFocusMode}
-                  className={`flex-1 py-1.5 px-2 rounded-lg border text-[11px] font-medium transition flex items-center justify-center gap-1 cursor-pointer ${
-                    focusMode
-                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                      : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800'
-                  }`}
+                  className="flex-1 bg-[var(--fill-quaternary)]"
                   title="淡化其他段落。段落很长时，只保留光标附近几行"
                 >
-                  <Focus className="w-3 h-3" />
+                  <Focus />
                   <span>单段聚焦</span>
-                </button>
+                </Button>
               </div>
             </div>
             </div>,

@@ -208,7 +208,7 @@ export default function App(): React.JSX.Element {
       <NamingForgeModal />
 
       {/* 8. 顶级手势交互 Toast 系统 (置于右下角避免遮挡编辑视线) */}
-      <Toaster position="bottom-right" richColors closeButton />
+      <Toaster position="bottom-right" closeButton gap={8} />
     </div>
   );
 }

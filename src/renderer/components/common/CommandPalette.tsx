@@ -24,6 +24,9 @@ import {
   User,
   CornerDownLeft,
   X,
+  Plus,
+  PenLine,
+  Type,
 } from 'lucide-react';
 import { useUIStore } from '../../stores/ui.store';
 import { useProjectStore } from '../../stores/project.store';
@@ -33,6 +36,7 @@ import { useAgentStore } from '../../stores/agent.store';
 import { useNamingStore } from '../../stores/naming.store';
 import { showToast } from '../../stores/toast.store';
 import type { OutlineNode } from '@shared/types/index.js';
+import { IconButton } from '../ui';
 
 export const CommandPalette: React.FC = () => {
   const {
@@ -99,19 +103,19 @@ export const CommandPalette: React.FC = () => {
 
   const handleSelectNode = (nodeId: string, nodeTitle: string) => {
     setActiveNodeId(nodeId);
-    showToast(`已跳转至【${nodeTitle}】`, 'info');
+    showToast(`已打开「${nodeTitle}」`, 'info');
     closePalette();
   };
 
   const handleSelectCharacter = (charName: string) => {
     insertTextToEditor(` @${charName} `);
-    showToast(`已将角色 @${charName} 插入正文`, 'success');
+    showToast(`已插入「${charName}」`, 'success');
     closePalette();
   };
 
   const handleSelectAxiom = (title: string, content: string) => {
     insertTextToEditor(`\n【规则：${title}】${content}\n`);
-    showToast(`已把规则「${title}」插入正文`, 'success');
+    showToast(`已插入规则「${title}」`, 'success');
     closePalette();
   };
 
@@ -125,14 +129,14 @@ export const CommandPalette: React.FC = () => {
           onClick={(e) => {
             if (e.target === e.currentTarget) closePalette();
           }}
-          className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh] bg-black/60 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh] modal-scrim p-4"
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: -10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: -10 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 38 }}
-            className="w-full max-w-xl bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[70vh]"
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="w-full max-w-xl bg-[var(--surface)] rounded-xl shadow-dialog overflow-hidden flex flex-col max-h-[70vh]"
           >
             <Command
               className="flex flex-col h-full outline-none"
@@ -141,44 +145,41 @@ export const CommandPalette: React.FC = () => {
               onValueChange={setSearch}
             >
               {/* 顶部搜索输入条 */}
-              <div className="flex items-center px-4 py-3.5 border-b border-zinc-100 dark:border-zinc-800 gap-3">
-                <Search className="w-5 h-5 text-zinc-400 shrink-0" />
+              <div className="flex items-center px-5 py-4 border-b border-[var(--separator)] gap-3">
+                <Search className="w-5 h-5 text-[var(--label-tertiary)] shrink-0" />
                 <Command.Input
                   autoFocus
-                  placeholder="搜索章节、人物、规则或输入指令…"
-                  className="w-full bg-transparent text-sm text-zinc-900 dark:text-zinc-100 outline-none placeholder:text-zinc-400"
+                  placeholder="搜索章节、人物、规则或操作…"
+                  className="w-full bg-transparent text-[15px] text-[var(--label)] outline-none placeholder:text-[var(--label-tertiary)]"
                 />
-                <button
-                  onClick={closePalette}
-                  className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-md transition cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <IconButton size="sm" label="关闭" onClick={closePalette}>
+                  <X />
+                </IconButton>
               </div>
 
               {/* 结果列表 */}
-              <Command.List className="flex-1 overflow-y-auto p-2 text-xs space-y-2">
-                <Command.Empty className="p-8 text-center text-xs text-gray-400">
-                  无匹配内容，可尝试输入其他章节名或指令关键词
+              <Command.List className="flex-1 overflow-y-auto p-2 space-y-1">
+                <Command.Empty className="ui-empty-desc mx-auto py-10 text-center">
+                  没有找到。换个章节名或关键词试试。
                 </Command.Empty>
 
                 {/* 1. 全局快捷动作 */}
                 <Command.Group
-                  heading="全局创作动作"
-                  className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider px-2 py-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-bold [&_[cmdk-group-heading]]:text-zinc-400"
+                  heading="常用操作"
+                  className="cmdk-group"
                 >
                   <Command.Item
                     onSelect={() => {
                       closePalette();
                       startNewProject();
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
+                    className="cmdk-item"
                   >
                     <div className="flex items-center gap-2.5">
-                      <Sparkles className="w-4 h-4 text-accent group-data-[selected=true]:text-white" />
-                      <span className="font-medium">开始新作品</span>
+                      <Plus />
+                      <span>开始新作品</span>
                     </div>
-                    <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
+                    <CornerDownLeft className="!w-3.5 !h-3.5 opacity-50" />
                   </Command.Item>
 
                   <Command.Item
@@ -186,13 +187,13 @@ export const CommandPalette: React.FC = () => {
                       closePalette();
                       setIsGraphModalOpen(true);
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
+                    className="cmdk-item"
                   >
                     <div className="flex items-center gap-2.5">
-                      <Network className="w-4 h-4 text-purple-500" />
-                      <span className="font-medium">打开世界观与人物势力关系图谱</span>
+                      <Network  />
+                      <span>人物关系图</span>
                     </div>
-                    <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
+                    <CornerDownLeft className="!w-3.5 !h-3.5 opacity-50" />
                   </Command.Item>
 
                   {currentProject && (
@@ -201,13 +202,13 @@ export const CommandPalette: React.FC = () => {
                       closePalette();
                       setIsExportModalOpen(true);
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
+                    className="cmdk-item"
                   >
                     <div className="flex items-center gap-2.5">
-                      <Download className="w-4 h-4 text-zinc-500" />
-                      <span className="font-medium">导出这一本</span>
+                      <Download  />
+                      <span>导出这一本</span>
                     </div>
-                    <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
+                    <CornerDownLeft className="!w-3.5 !h-3.5 opacity-50" />
                   </Command.Item>
                   )}
 
@@ -216,19 +217,19 @@ export const CommandPalette: React.FC = () => {
                       closePalette();
                       toggleZenMode();
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
+                    className="cmdk-item"
                   >
                     <div className="flex items-center gap-2.5">
                       {isZenMode ? (
-                        <Minimize2 className="w-4 h-4 text-emerald-500" />
+                        <Minimize2  />
                       ) : (
-                        <Maximize2 className="w-4 h-4 text-emerald-500" />
+                        <Maximize2  />
                       )}
-                      <span className="font-medium">
-                        {isZenMode ? '退出沉浸式专注模式' : '开启沉浸式专注模式'}
+                      <span>
+                        {isZenMode ? '退出专注模式' : '专注模式'}
                       </span>
                     </div>
-                    <kbd className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-[10px] font-mono text-zinc-500 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700">
+                    <kbd className="ui-kbd">
                       ⌘\
                     </kbd>
                   </Command.Item>
@@ -238,15 +239,15 @@ export const CommandPalette: React.FC = () => {
                       closePalette();
                       togglePaperMode();
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
+                    className="cmdk-item"
                   >
                     <div className="flex items-center gap-2.5">
-                      <Scroll className="w-4 h-4 text-amber-500" />
-                      <span className="font-medium">
-                        {paperTheme === 'paper' ? '切换至标准护眼配色' : '切换沉浸纸张护眼模式'}
+                      <Scroll  />
+                      <span>
+                        {paperTheme === 'paper' ? '换回白纸' : '换成羊皮纸'}
                       </span>
                     </div>
-                    <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
+                    <CornerDownLeft className="!w-3.5 !h-3.5 opacity-50" />
                   </Command.Item>
 
                   <Command.Item
@@ -254,15 +255,15 @@ export const CommandPalette: React.FC = () => {
                       closePalette();
                       toggleTypewriterMode();
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
+                    className="cmdk-item"
                   >
                     <div className="flex items-center gap-2.5">
-                      <Crosshair className="w-4 h-4 text-blue-500" />
-                      <span className="font-medium">
-                        {typewriterMode ? '关闭打字机居中模式' : '开启打字机视口居中模式'}
+                      <Crosshair  />
+                      <span>
+                        {typewriterMode ? '关闭打字机模式' : '打字机模式'}
                       </span>
                     </div>
-                    <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
+                    <CornerDownLeft className="!w-3.5 !h-3.5 opacity-50" />
                   </Command.Item>
 
                   <Command.Item
@@ -270,13 +271,13 @@ export const CommandPalette: React.FC = () => {
                       closePalette();
                       setIsSettingsOpen(true);
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
+                    className="cmdk-item"
                   >
                     <div className="flex items-center gap-2.5">
-                      <Key className="w-4 h-4 text-amber-500" />
-                      <span className="font-medium">模型引擎与密钥偏好设置</span>
+                      <Key  />
+                      <span>模型与密钥</span>
                     </div>
-                    <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
+                    <CornerDownLeft className="!w-3.5 !h-3.5 opacity-50" />
                   </Command.Item>
 
                   <Command.Item
@@ -284,13 +285,13 @@ export const CommandPalette: React.FC = () => {
                       closePalette();
                       openWritingStylePanel();
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
+                    className="cmdk-item"
                   >
                     <div className="flex items-center gap-2.5">
-                      <Sparkles className="w-4 h-4 text-accent" />
-                      <span className="font-medium">文风与人称</span>
+                      <PenLine />
+                      <span>文风与人称</span>
                     </div>
-                    <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
+                    <CornerDownLeft className="!w-3.5 !h-3.5 opacity-50" />
                   </Command.Item>
 
                   <Command.Item
@@ -298,39 +299,39 @@ export const CommandPalette: React.FC = () => {
                       closePalette();
                       useNamingStore.getState().openNamingForge();
                     }}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
+                    className="cmdk-item"
                   >
                     <div className="flex items-center gap-2.5">
-                      <Sparkles className="w-4 h-4 text-accent" />
-                      <span className="font-medium">灵感起名工坊 (角色/场景/宗门法宝/势力组织)</span>
+                      <Type />
+                      <span>起名</span>
                     </div>
-                    <CornerDownLeft className="w-3.5 h-3.5 opacity-60" />
+                    <CornerDownLeft className="!w-3.5 !h-3.5 opacity-50" />
                   </Command.Item>
                 </Command.Group>
 
                 {/* 2. 章节大纲跳转 */}
                 {allNodes.length > 0 && (
                   <Command.Group
-                    heading="章节大纲导航"
-                    className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider px-2 py-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-bold [&_[cmdk-group-heading]]:text-zinc-400"
+                    heading="章节"
+                    className="cmdk-group"
                   >
                     {allNodes.map((node) => (
                       <Command.Item
                         key={node.id}
                         value={`${node.title} ${node.level === 'volume' ? '卷' : '章'}`}
                         onSelect={() => handleSelectNode(node.id, node.title)}
-                        className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
+                        className="cmdk-item"
                       >
                         <div className="flex items-center gap-2.5 truncate">
                           {node.level === 'volume' ? (
-                            <Folder className="w-4 h-4 text-amber-500 shrink-0" />
+                            <Folder className="shrink-0" />
                           ) : (
-                            <FileText className="w-4 h-4 text-zinc-400 shrink-0" />
+                            <FileText className="shrink-0" />
                           )}
-                          <span className="font-medium truncate">{node.title}</span>
+                          <span className="truncate">{node.title}</span>
                         </div>
                         {node.wordCount > 0 && (
-                          <span className="text-[10px] opacity-70 font-mono">
+                          <span className="text-[11px] opacity-70 font-mono">
                             {node.wordCount} 字
                           </span>
                         )}
@@ -342,27 +343,27 @@ export const CommandPalette: React.FC = () => {
                 {/* 3. 在场人物档案 */}
                 {characters.length > 0 && (
                   <Command.Group
-                    heading="出场人物档案 (@ 角色名)"
-                    className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider px-2 py-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-bold [&_[cmdk-group-heading]]:text-zinc-400"
+                    heading="人物"
+                    className="cmdk-group"
                   >
                     {characters.map((char) => (
                       <Command.Item
                         key={char.id}
                         value={`${char.name} ${char.role} ${char.summary || ''}`}
                         onSelect={() => handleSelectCharacter(char.name)}
-                        className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
+                        className="cmdk-item"
                       >
                         <div className="flex items-center gap-2.5 truncate">
-                          <User className="w-4 h-4 text-accent shrink-0" />
-                          <span className="font-bold text-zinc-900 dark:text-zinc-100">{char.name}</span>
-                          <span className="text-[10px] px-1.5 py-0.2 rounded font-medium bg-accent/10 text-accent dark:bg-accent/20 dark:text-accent-ink">
+                          <User className="shrink-0" />
+                          <span className="font-medium text-[var(--label)]">{char.name}</span>
+                          <span className="ui-tag ui-tag--character">
                             {char.role === 'protagonist' ? '主角' : '配角'}
                           </span>
-                          <span className="text-zinc-400 text-[10px] truncate max-w-[200px]">
+                          <span className="text-[var(--label-tertiary)] text-[11px] truncate max-w-[200px]">
                             {char.summary}
                           </span>
                         </div>
-                        <span className="text-[10px] opacity-70">插入正文 ↵</span>
+                        <span className="text-[11px] opacity-70">插入</span>
                       </Command.Item>
                     ))}
                   </Command.Group>
@@ -372,23 +373,23 @@ export const CommandPalette: React.FC = () => {
                 {currentProject?.axioms && currentProject.axioms.length > 0 && (
                   <Command.Group
                     heading="规则"
-                    className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider px-2 py-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-bold [&_[cmdk-group-heading]]:text-zinc-400"
+                    className="cmdk-group"
                   >
                     {currentProject.axioms.map((axiom) => (
                       <Command.Item
                         key={axiom.id}
                         value={`${axiom.title} ${axiom.category} ${axiom.content}`}
                         onSelect={() => handleSelectAxiom(axiom.title, axiom.content)}
-                        className="flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-zinc-700 dark:text-zinc-200 data-[selected=true]:bg-accent data-[selected=true]:text-white transition"
+                        className="cmdk-item"
                       >
                         <div className="flex items-center gap-2.5 truncate">
-                          <Scroll className="w-4 h-4 text-amber-500 shrink-0" />
-                          <span className="font-bold text-zinc-900 dark:text-zinc-100">{axiom.title}</span>
-                          <span className="text-zinc-400 text-[10px] truncate max-w-[220px]">
+                          <Scroll className="shrink-0" />
+                          <span className="font-medium text-[var(--label)]">{axiom.title}</span>
+                          <span className="text-[var(--label-tertiary)] text-[11px] truncate max-w-[220px]">
                             {axiom.content}
                           </span>
                         </div>
-                        <span className="text-[10px] opacity-70">引用至正文 ↵</span>
+                        <span className="text-[11px] opacity-70">插入</span>
                       </Command.Item>
                     ))}
                   </Command.Group>
@@ -396,30 +397,28 @@ export const CommandPalette: React.FC = () => {
               </Command.List>
 
               {/* 底部快捷按键提示栏 */}
-              <div className="px-4 py-2.5 bg-zinc-50/70 dark:bg-zinc-800/40 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-zinc-400">
+              <div className="px-5 py-3 border-t border-[var(--separator)] flex items-center justify-between text-[11px] text-[var(--label-tertiary)]">
                 <div className="flex items-center gap-3">
                   <span className="flex items-center gap-1">
-                    <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 font-mono text-[9px]">
+                    <kbd className="ui-kbd">
                       ↑↓
                     </kbd>{' '}
                     导航
                   </span>
                   <span className="flex items-center gap-1">
-                    <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 font-mono text-[9px]">
+                    <kbd className="ui-kbd">
                       ↵
                     </kbd>{' '}
                     选择
                   </span>
                   <span className="flex items-center gap-1">
-                    <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 font-mono text-[9px]">
+                    <kbd className="ui-kbd">
                       esc
                     </kbd>{' '}
                     退出
                   </span>
                 </div>
-                <div className="font-mono text-[10px] text-accent dark:text-accent-ink">
-                  筑界 (Archilore) 快捷指令
-                </div>
+
               </div>
             </Command>
           </motion.div>

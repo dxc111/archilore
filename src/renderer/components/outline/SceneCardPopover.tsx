@@ -12,7 +12,8 @@ import { useLocationStore } from '../../stores/location.store';
 import { useAnchoredPopup } from '../common/useAnchoredPopup';
 import { useDialog } from '../common/useDialog';
 import { Tooltip } from '../common/Tooltip';
-import { showToast } from '../../stores/toast.store';
+import { showError } from '../../stores/toast.store';
+import { Button } from '../ui';
 import type { OutlineNode } from '@shared/types/index.js';
 
 interface Draft {
@@ -37,7 +38,11 @@ const fromNode = (node: OutlineNode): Draft => ({
   targetWords: node.targetWords ? String(node.targetWords) : '',
 });
 
-const field = 'w-full rounded-md bg-[var(--fill-secondary)] px-2 py-1.5 text-[12px] text-[var(--label)]';
+const field = 'ui-input ui-input--sm';
+const select = 'ui-select ui-select--sm';
+const textarea = 'ui-textarea min-h-0 py-1.5 text-[12px]';
+const labelClass = 'ui-field gap-1.5';
+const labelText = 'text-[12px] font-medium text-[var(--label-secondary)]';
 
 export const SceneCardPopover: React.FC = () => {
   const activeNode = useOutlineStore((s) => s.activeNode);
@@ -85,7 +90,7 @@ export const SceneCardPopover: React.FC = () => {
       });
       setOpen(false);
     } catch (error: unknown) {
-      showToast(`场景卡没有保存：${String(error)}`, 'error');
+      showError('保存场景卡', error);
     }
   };
 
@@ -101,7 +106,7 @@ export const SceneCardPopover: React.FC = () => {
           aria-label="场景卡"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className={`btn-secondary h-7 px-2.5 text-[13px] flex items-center gap-1.5 ${open ? 'bg-[var(--fill-secondary)]' : ''}`}
+          className={`btn-ghost h-7 px-2.5 text-[13px] flex items-center gap-1.5 ${open ? 'is-open' : ''}`}
         >
           <ClipboardList className="w-3.5 h-3.5" />
           <span>场景卡</span>
@@ -116,36 +121,36 @@ export const SceneCardPopover: React.FC = () => {
             aria-label="场景卡"
             tabIndex={-1}
             style={{ ...style, visibility: typeof style.top === 'number' ? 'visible' : 'hidden' }}
-            className="popover-panel max-h-[calc(100vh-32px)] overflow-y-auto p-4 space-y-2.5 text-[12px] text-[var(--label)]"
+            className="ui-popover popover-panel max-h-[calc(100vh-32px)] overflow-y-auto space-y-3 text-[12px]"
           >
-            <p className="font-semibold text-[13px]">{activeNode.title}</p>
-            <label className="block space-y-1">
-              <span className="text-[11px] text-[var(--label-secondary)]">梗概</span>
-              <textarea rows={2} value={draft.synopsis} onChange={set('synopsis')} className={field} />
+            <p className="font-display text-[14px] font-semibold text-[var(--label)]">{activeNode.title}</p>
+            <label className={labelClass}>
+              <span className={labelText}>梗概</span>
+              <textarea rows={2} value={draft.synopsis} onChange={set('synopsis')} className={textarea} />
             </label>
-            <label className="block space-y-1">
-              <span className="text-[11px] text-[var(--label-secondary)]">视角人物</span>
-              <select value={draft.povCharacterId} onChange={set('povCharacterId')} className={field}>
+            <label className={labelClass}>
+              <span className={labelText}>视角人物</span>
+              <select value={draft.povCharacterId} onChange={set('povCharacterId')} className={select}>
                 <option value="">按本书人称</option>
                 {characters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </label>
-            <label className="block space-y-1">
-              <span className="text-[11px] text-[var(--label-secondary)]">这一场要推进</span>
+            <label className={labelClass}>
+              <span className={labelText}>这一场要推进</span>
               <input value={draft.goal} onChange={set('goal')} placeholder="如：林霜拿到账本" className={field} />
             </label>
-            <label className="block space-y-1">
-              <span className="text-[11px] text-[var(--label-secondary)]">阻力</span>
+            <label className={labelClass}>
+              <span className={labelText}>阻力</span>
               <input value={draft.conflict} onChange={set('conflict')} placeholder="如：沈默不肯交出钥匙" className={field} />
             </label>
-            <label className="block space-y-1">
-              <span className="text-[11px] text-[var(--label-secondary)]">结果</span>
+            <label className={labelClass}>
+              <span className={labelText}>结果</span>
               <input value={draft.outcome} onChange={set('outcome')} placeholder="如：拿到了，但欠下人情" className={field} />
             </label>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="block space-y-1">
-                <span className="text-[11px] text-[var(--label-secondary)]">地点</span>
-                <select value={draft.location} onChange={set('location')} className={field}>
+            <div className="grid grid-cols-2 gap-3">
+              <label className={labelClass}>
+                <span className={labelText}>地点</span>
+                <select value={draft.location} onChange={set('location')} className={select}>
                   <option value="">未定</option>
                   {draft.location && !locations.some((l) => l.id === draft.location || l.name === draft.location) && (
                     <option value={draft.location}>{draft.location}</option>
@@ -153,18 +158,18 @@ export const SceneCardPopover: React.FC = () => {
                   {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                 </select>
               </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-[var(--label-secondary)]">故事内时间</span>
+              <label className={labelClass}>
+                <span className={labelText}>故事内时间</span>
                 <input value={draft.timeline} onChange={set('timeline')} placeholder="如：第三夜" className={field} />
               </label>
             </div>
-            <label className="block space-y-1">
-              <span className="text-[11px] text-[var(--label-secondary)]">目标字数</span>
+            <label className={labelClass}>
+              <span className={labelText}>目标字数</span>
               <input inputMode="numeric" value={draft.targetWords} onChange={set('targetWords')} placeholder="如：3000" className={field} />
             </label>
             <div className="flex justify-end gap-2 pt-1">
-              <button type="button" onClick={() => setOpen(false)} className="btn-secondary h-7 px-3 text-[12px]">取消</button>
-              <button type="button" onClick={() => void save()} className="btn-primary h-7 px-3 text-[12px]">保存</button>
+              <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>取消</Button>
+              <Button variant="primary" size="sm" onClick={() => void save()}>保存</Button>
             </div>
           </div>,
           document.body

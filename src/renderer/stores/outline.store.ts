@@ -192,7 +192,7 @@ export const useOutlineStore = create<OutlineState>((set, get) => ({
       }
       const res = await window.api.outline.destroyNode(id);
       if (!res || !res.success) {
-        throw new Error('彻底删除大纲节点失败');
+        throw new Error('永久删除失败');
       }
       useEditorStore.getState().discardDeletedDrafts({ nodeIds: [...deleted] });
       if (projectId) {

@@ -4,10 +4,11 @@ import { formatChapterSavedAt } from '@shared/manuscript-rules';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { useSeriesStore } from '../../stores/series.store';
-import { showToast } from '../../stores/toast.store';
+import { showError } from '../../stores/toast.store';
 import { readLastChapter } from '../../session-resume';
 import { ArchiloreLogo } from '../common/ArchiloreLogo';
 import { AppearanceMenu } from '../common/AppearancePicker';
+import { SectionTitle } from '../ui';
 
 export const WelcomeHub: React.FC = () => {
   const { projects, openProject, startNewProject, setIsImportModalOpen } = useProjectStore();
@@ -33,7 +34,7 @@ export const WelcomeHub: React.FC = () => {
       if (nodeId) setActiveNodeId(nodeId);
       await loadOutline(projectId);
     } catch (err) {
-      showToast(`打开失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      showError('打开作品', err);
     }
   };
   const showGuide = !continueTarget || guideOpen;
@@ -52,11 +53,11 @@ export const WelcomeHub: React.FC = () => {
 
         <section className="welcome-hero">
           <div className="welcome-hero-copy">
-            <p className="welcome-eyebrow">{continueTarget ? '你的故事，接着写。' : '给想象一个落脚的地方'}</p>
+            <p className="welcome-eyebrow">{continueTarget ? '你的故事，接着写。' : '长篇与短篇小说的写作台'}</p>
             <h1>{continueTarget ? continueTarget.projectName : <>把脑海里的故事，<br />写成一本书。</>}</h1>
             <p className="welcome-description">{continueTarget
               ? (continueTarget.nodeTitle || '回到上次的作品，让故事继续。')
-              : '和 AI 一起构思情节、塑造人物，把想法写成故事。'}</p>
+              : '先说一句想法，AI 起草设定和大纲，再由你来写。'}</p>
             {continueTarget?.savedAt && <p className="welcome-saved">{formatChapterSavedAt(continueTarget.savedAt)}</p>}
             <div className="welcome-actions">
               {continueTarget ? <>
@@ -70,7 +71,7 @@ export const WelcomeHub: React.FC = () => {
                 <button type="button" className="welcome-quiet" onClick={() => setIsImportModalOpen(true)}><Upload size={16} />导入已有书稿</button>
               </>}
             </div>
-            {!continueTarget && <p className="welcome-note">从一句想法开始，生成的内容由你确认。</p>}
+            {!continueTarget && <p className="welcome-note">AI 生成的内容，都要你确认后才会保存。</p>}
           </div>
           <div className="story-books" aria-hidden="true">
             <div className="story-book story-book-world"><Globe size={22} /><span>世界</span></div>
@@ -86,7 +87,7 @@ export const WelcomeHub: React.FC = () => {
         </section>}
 
         {otherProjects.length > 0 && <section className="welcome-library" aria-label="我的书架">
-          <div className="welcome-section-heading"><h2>书架上的其他故事</h2><span>{otherProjects.length} 部作品</span></div>
+          <SectionTitle className="mb-5" aside={`${otherProjects.length} 部作品`}>书架上的其他故事</SectionTitle>
           <ul className="book-list">
             {otherProjects.map((project, index) => <li key={project.id}>
               <button type="button" className="book-list-item" onClick={() => openChapter(project.id)}>
@@ -100,7 +101,7 @@ export const WelcomeHub: React.FC = () => {
 
         <footer className="welcome-footer">
           <p><HardDrive size={14} />作品保存在这台电脑上。</p>
-          <div className="flex flex-wrap gap-5">
+          <div className="flex flex-wrap gap-2">
             {continueTarget && <button type="button" className="welcome-quiet" onClick={() => setIsImportModalOpen(true)}><Upload size={14} />导入已有书稿</button>}
             {(series.length > 0 || projects.length > 1) && <button type="button" className="welcome-quiet" onClick={() => openSeriesModal()}>系列</button>}
           </div>

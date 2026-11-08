@@ -1,7 +1,4 @@
-// ============================================================================
-// Archilore — 消息通知体系 (Sonner 驱动)
-// 业界顶尖手势抛掷消除、自动堆叠与主题深度适配
-// ============================================================================
+// 右下角通知。文案规则见 docs/COMPONENT-GUIDELINES.md 1.4：成功用「已…」，失败用 showError。
 
 import { toast } from 'sonner';
 
@@ -35,4 +32,17 @@ export const showToast = (
     default:
       return toast.info(message, options);
   }
+};
+
+/** 取出可读的错误原因。 */
+export const errorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : typeof error === 'string' ? error : String(error);
+
+/**
+ * 统一的失败通知：标题是「{动作}失败」，原因放在描述里。
+ * 例：showError('保存', err) → 「保存失败」+ 原因。
+ */
+export const showError = (action: string, error?: unknown, duration = 5000): string | number => {
+  const reason = error === undefined ? undefined : errorMessage(error);
+  return toast.error(`${action}失败`, { description: reason, duration });
 };

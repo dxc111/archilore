@@ -134,7 +134,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       set({ blocks, totalWordCount: totalWords, draftText });
       return blocks;
     } catch (err) {
-      if (sequence === loadSequence) set({ loadError: `正文读取失败：${String(err)}` });
+      if (sequence === loadSequence) set({ loadError: `正文读取失败：${err instanceof Error ? err.message : String(err)}` });
       return null;
     } finally {
       if (sequence === loadSequence) set({ isLoading: false });
@@ -192,7 +192,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         }
         return true;
       } catch (error: unknown) {
-        set({ saveError: `尚未写入磁盘：${String(error)}` });
+        set({ saveError: `尚未写入磁盘：${error instanceof Error ? error.message : String(error)}` });
         return false;
       } finally {
         set({ isSaving: false });

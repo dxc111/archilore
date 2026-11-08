@@ -125,6 +125,7 @@ export type {
   LocationProposalResult,
   ExtractedEntitiesResult,
 } from './location.js';
+export { LOCATION_TYPE_LABELS } from './location.js';
 
 export type {
   ParsedChapterPreview,

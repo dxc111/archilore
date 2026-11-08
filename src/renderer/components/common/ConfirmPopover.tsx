@@ -6,6 +6,7 @@
 import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AlertTriangle } from 'lucide-react';
+import { Button } from '../ui';
 
 export interface ConfirmPopoverProps {
   isOpen: boolean;
@@ -40,12 +41,14 @@ export const ConfirmPopover: React.FC<ConfirmPopoverProps> = ({
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        // 在窗口捕获阶段先拦下，Escape 只关浮窗，不连带关掉所在的弹窗
+        e.preventDefault();
         e.stopPropagation();
         onClose();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [isOpen, onClose]);
 
   const placementClass =
@@ -87,55 +90,43 @@ export const ConfirmPopover: React.FC<ConfirmPopoverProps> = ({
                   }
                 : undefined
             }
-            className={`${anchorCoords ? '' : `absolute ${placementClass}`} popup-surface z-50 ${width} rounded-xl shadow-xl p-3.5 text-left select-none text-xs cursor-default`}
+            className={`${anchorCoords ? '' : `absolute ${placementClass}`} ui-popover z-50 ${width} text-left select-none cursor-default`}
           >
-            {/* 顶栏图标与标题 */}
-            <div className="flex items-center gap-2 mb-2">
-              <div
-                className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
-                  isDanger
-                    ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                    : 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400'
+            <div className="flex items-start gap-2.5">
+              <span
+                className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${
+                  isDanger ? 'bg-[var(--danger-soft)] text-[var(--danger-ink)]' : 'bg-[var(--fill-tertiary)] text-[var(--label-secondary)]'
                 }`}
               >
-                <AlertTriangle className="w-3.5 h-3.5" />
+                <AlertTriangle className="h-3.5 w-3.5" />
+              </span>
+              <div className="min-w-0">
+                <h4 className="ui-popover-title truncate">{title}</h4>
+                <div className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--label-secondary)]">{description}</div>
               </div>
-              <h4 className="font-semibold text-xs text-zinc-900 dark:text-zinc-100 truncate">
-                {title}
-              </h4>
             </div>
 
-            {/* 描述内容（统一左对齐，去除孤立缩进） */}
-            <div className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed mb-3">
-              {description}
-            </div>
-
-            {/* 底部按钮栏（间距对称、高度统一） */}
-            <div className="flex items-center justify-end gap-2 pt-2.5 border-t border-zinc-100 dark:border-zinc-800/80">
-              <button
-                type="button"
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
                 onClick={(e) => {
                   e.stopPropagation();
                   onClose();
                 }}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
               >
                 {cancelText}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                size="sm"
+                variant={isDanger ? 'danger' : 'primary'}
                 onClick={(e) => {
                   e.stopPropagation();
                   onConfirm();
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer shadow-xs ${
-                  isDanger
-                    ? 'bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white shadow-rose-500/10'
-                    : 'btn-primary'
-                }`}
               >
                 {confirmText}
-              </button>
+              </Button>
             </div>
           </motion.div>
         </>

@@ -1,6 +1,6 @@
 // ============================================================================
-// Archilore — 世界观与实体关系图谱画布 (World & Character Graph Canvas)
-// 基于 reactflow 构建，呈现人物关系、地点与规则约束
+// Archilore — 人物关系图 (WorldGraphModal.tsx)
+// 基于 reactflow，呈现人物关系、地点与规则
 // ============================================================================
 
 import React, { useEffect, useMemo, useState } from 'react';
@@ -18,30 +18,28 @@ import ReactFlow, {
   BackgroundVariant,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
-import { motion, AnimatePresence } from 'motion/react';
 import {
-  Network,
-  X,
   User,
   Scroll,
-  Sparkles,
   ArrowDownToLine,
-  Maximize2,
-  ShieldAlert,
-  MapPin,
   Building,
   TreePine,
   Castle,
   Layers,
   Edit3,
+  type LucideIcon,
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import { useLocationStore } from '../../stores/location.store';
 import { useUIStore } from '../../stores/ui.store';
 import { useEditorStore } from '../../stores/editor.store';
 import { showToast } from '../../stores/toast.store';
-import { useDialog } from '../common/useDialog';
-import type { Character, Axiom, Location } from '@shared/types/index.js';
+import { Button, Dialog, Tag } from '../ui';
+import type { Character, Axiom, Location, LocationType } from '@shared/types/index.js';
+import { LOCATION_TYPE_LABELS } from '@shared/types/location';
+
+// 节点卡片共用样式：白底卡片 + 柔和阴影，类别靠头像底色、标签与连接点颜色区分
+const NODE_CARD = 'ui-card w-64 select-none text-[12px] transition-shadow duration-150 hover:shadow-overlay';
 
 // 自定义人物节点组件
 const CharacterNodeComponent: React.FC<{
@@ -55,70 +53,49 @@ const CharacterNodeComponent: React.FC<{
   const isProtagonist = character.role === 'protagonist';
 
   return (
-    <div className="bg-white dark:bg-[#18181B] border-2 rounded-2xl shadow-xl p-3 w-64 text-xs select-none transition-all duration-200 border-accent/40 dark:border-accent/50 hover:shadow-2xl">
-      <Handle type="target" position={Position.Top} className="!w-2 !h-2 !bg-accent" />
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-2">
-          <div
-            className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs ${
-              isProtagonist
-                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-                : 'bg-accent/10 text-accent dark:bg-accent/20 dark:text-accent-ink'
-            }`}
-          >
-            <User className="w-4 h-4" />
+    <div className={NODE_CARD}>
+      <Handle type="target" position={Position.Top} className="!h-2 !w-2 !border-0 !bg-[var(--character-ink)]" />
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--character-tint)] text-[var(--character-ink)]">
+            <User className="h-4 w-4" />
           </div>
-          <div>
-            <div className="font-bold text-zinc-900 dark:text-zinc-100 text-sm">
+          <div className="min-w-0">
+            <div className="truncate text-[14px] font-semibold text-[var(--label)]">
               {character.name}
             </div>
-            <div className="text-[10px] text-zinc-400">出场人物</div>
+            <div className="text-[11px] text-[var(--label-tertiary)]">人物</div>
           </div>
         </div>
-        <span
-          className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-            isProtagonist
-              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-              : 'bg-accent/10 text-accent dark:bg-accent/20 dark:text-accent-ink'
-          }`}
-        >
+        <Tag tone={isProtagonist ? 'character' : 'neutral'}>
           {isProtagonist ? '主角' : '配角'}
-        </span>
+        </Tag>
       </div>
 
-      <p className="text-zinc-600 dark:text-zinc-300 text-[11px] leading-relaxed line-clamp-3 mb-2">
-        {character.summary || character.appearance || '暂无详细背景'}
+      <p className="mb-3 line-clamp-3 text-[12px] leading-relaxed text-[var(--label-secondary)]">
+        {character.summary || character.appearance || '还没有简介'}
       </p>
 
       {character.visualAnchorPrompt && (
-        <div className="p-1.5 bg-purple-50/60 dark:bg-purple-950/30 rounded-lg border border-purple-200/50 dark:border-purple-800/50 mb-2">
-          <div className="text-[10px] font-semibold text-purple-700 dark:text-purple-300 flex items-center gap-1">
-            <Sparkles className="w-3 h-3" />
-            <span>外观描述：</span>
-          </div>
-          <div className="text-[9px] font-mono text-purple-600 dark:text-purple-400 truncate mt-0.5">
+        <div className="mb-3 rounded-md bg-[var(--fill-quaternary)] px-2.5 py-2">
+          <div className="text-[11px] font-medium text-[var(--label-secondary)]">外观描述</div>
+          <div className="mt-0.5 truncate font-mono text-[11px] text-[var(--label-tertiary)]">
             {character.visualAnchorPrompt}
           </div>
         </div>
       )}
 
-      <div className="flex justify-between items-center pt-1 border-t border-zinc-100 dark:border-zinc-800 text-[10px]">
-        <button
-          onClick={() => onEdit(character)}
-          className="text-accent dark:text-accent-ink hover:underline font-medium flex items-center gap-0.5 cursor-pointer"
-        >
-          <Edit3 className="w-2.5 h-2.5" />
-          <span>编辑档案</span>
-        </button>
-        <button
-          onClick={() => onCite(character.name)}
-          className="text-accent dark:text-accent-ink hover:underline font-medium flex items-center gap-1 cursor-pointer"
-        >
-          <ArrowDownToLine className="w-3 h-3" />
-          <span>引用角色</span>
-        </button>
+      <div className="flex items-center justify-between">
+        <Button variant="link" size="sm" onClick={() => onEdit(character)}>
+          <Edit3 />
+          <span>编辑</span>
+        </Button>
+        <Button variant="link" size="sm" onClick={() => onCite(character.name)}>
+          <ArrowDownToLine />
+          <span>插入正文</span>
+        </Button>
       </div>
-      <Handle type="source" position={Position.Bottom} className="!w-2 !h-2 !bg-accent" />
+      <Handle type="source" position={Position.Bottom} className="!h-2 !w-2 !border-0 !bg-[var(--character-ink)]" />
     </div>
   );
 };
@@ -133,71 +110,58 @@ const LocationNodeComponent: React.FC<{
 }> = ({ data }) => {
   const { location, onCite, onEdit } = data;
 
-  const typeMap: Record<string, { label: string; color: string; icon: any }> = {
-    landmark: { label: '地标据点', color: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300', icon: Castle },
-    interior: { label: '室内空间', color: 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300', icon: Building },
-    exterior: { label: '旷野险境', color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300', icon: TreePine },
-    realm: { label: '秘境位面', color: 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300', icon: Layers },
+  const typeIcons: Record<LocationType, LucideIcon> = {
+    landmark: Castle,
+    interior: Building,
+    exterior: TreePine,
+    realm: Layers,
   };
 
-  const typeInfo = typeMap[location.type] || typeMap.landmark;
-  const TypeIcon = typeInfo.icon;
+  const TypeIcon = typeIcons[location.type] || typeIcons.landmark;
+  const typeLabel = LOCATION_TYPE_LABELS[location.type] || LOCATION_TYPE_LABELS.landmark;
 
   return (
-    <div className="bg-white dark:bg-gray-900 border-2 rounded-2xl shadow-xl p-3 w-64 text-xs select-none transition-all duration-200 border-emerald-400/60 dark:border-emerald-500/60 hover:shadow-2xl">
-      <Handle type="target" position={Position.Top} className="!w-2 !h-2 !bg-emerald-500" />
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-2">
-          <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs ${typeInfo.color}`}>
-            <TypeIcon className="w-4 h-4" />
+    <div className={NODE_CARD}>
+      <Handle type="target" position={Position.Top} className="!h-2 !w-2 !border-0 !bg-[var(--world-ink)]" />
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--world-tint)] text-[var(--world-ink)]">
+            <TypeIcon className="h-4 w-4" />
           </div>
-          <div>
-            <div className="font-bold text-gray-900 dark:text-gray-100 text-sm">
+          <div className="min-w-0">
+            <div className="truncate text-[14px] font-semibold text-[var(--label)]">
               {location.name}
             </div>
-            <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">
-              地理空间
-            </div>
+            <div className="text-[11px] text-[var(--label-tertiary)]">地点</div>
           </div>
         </div>
-        <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${typeInfo.color}`}>
-          {typeInfo.label}
-        </span>
+        <Tag>{typeLabel}</Tag>
       </div>
 
-      <p className="text-gray-600 dark:text-gray-300 text-[11px] leading-relaxed line-clamp-3 mb-2">
-        {location.summary || location.description || '暂无详细环境风貌'}
+      <p className="mb-3 line-clamp-3 text-[12px] leading-relaxed text-[var(--label-secondary)]">
+        {location.summary || location.description || '还没有简介'}
       </p>
 
       {location.visualAnchorPrompt && (
-        <div className="p-1.5 bg-emerald-50/60 dark:bg-emerald-950/30 rounded-lg border border-emerald-200/50 dark:border-emerald-800/50 mb-2">
-          <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
-            <Sparkles className="w-3 h-3" />
-            <span>外观描述：</span>
-          </div>
-          <div className="text-[9px] font-mono text-emerald-600 dark:text-emerald-400 truncate mt-0.5">
+        <div className="mb-3 rounded-md bg-[var(--fill-quaternary)] px-2.5 py-2">
+          <div className="text-[11px] font-medium text-[var(--label-secondary)]">外观描述</div>
+          <div className="mt-0.5 truncate font-mono text-[11px] text-[var(--label-tertiary)]">
             {location.visualAnchorPrompt}
           </div>
         </div>
       )}
 
-      <div className="flex justify-between items-center pt-1 border-t border-gray-100 dark:border-gray-800 text-[10px]">
-        <button
-          onClick={() => onEdit(location)}
-          className="text-accent dark:text-accent-ink hover:underline font-medium flex items-center gap-0.5 cursor-pointer"
-        >
-          <Edit3 className="w-2.5 h-2.5" />
-          <span>编辑场景</span>
-        </button>
-        <button
-          onClick={() => onCite(location.name)}
-          className="text-emerald-600 dark:text-emerald-400 hover:underline font-medium flex items-center gap-1 cursor-pointer"
-        >
-          <ArrowDownToLine className="w-3 h-3" />
-          <span>引用场景</span>
-        </button>
+      <div className="flex items-center justify-between">
+        <Button variant="link" size="sm" onClick={() => onEdit(location)}>
+          <Edit3 />
+          <span>编辑</span>
+        </Button>
+        <Button variant="link" size="sm" onClick={() => onCite(location.name)}>
+          <ArrowDownToLine />
+          <span>插入正文</span>
+        </Button>
       </div>
-      <Handle type="source" position={Position.Bottom} className="!w-2 !h-2 !bg-emerald-500" />
+      <Handle type="source" position={Position.Bottom} className="!h-2 !w-2 !border-0 !bg-[var(--world-ink)]" />
     </div>
   );
 };
@@ -212,43 +176,50 @@ const AxiomNodeComponent: React.FC<{
   const { axiom, onCite } = data;
 
   return (
-    <div className="bg-white dark:bg-[#18181B] border-2 rounded-2xl shadow-xl p-3 w-64 text-xs select-none transition-all duration-200 border-amber-400/60 dark:border-amber-500/60 hover:shadow-2xl">
-      <Handle type="target" position={Position.Top} className="!w-2 !h-2 !bg-amber-500" />
-      <div className="flex items-center justify-between mb-1.5">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300 flex items-center justify-center font-bold text-xs">
-            <Scroll className="w-4 h-4" />
+    <div className={NODE_CARD}>
+      <Handle type="target" position={Position.Top} className="!h-2 !w-2 !border-0 !bg-[var(--story-ink)]" />
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--story-tint)] text-[var(--story-ink)]">
+            <Scroll className="h-4 w-4" />
           </div>
-          <div>
-            <div className="font-bold text-zinc-900 dark:text-zinc-100 text-sm">
+          <div className="min-w-0">
+            <div className="truncate text-[14px] font-semibold text-[var(--label)]">
               {axiom.title}
             </div>
-            <div className="text-[10px] text-amber-600 dark:text-amber-400 font-mono">
-              规则
-            </div>
+            <div className="text-[11px] text-[var(--label-tertiary)]">规则</div>
           </div>
         </div>
-        <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">
-          {axiom.category}
-        </span>
+        <Tag tone="story">{axiom.category}</Tag>
       </div>
 
-      <p className="text-zinc-600 dark:text-zinc-300 text-[11px] leading-relaxed line-clamp-3 mb-2">
+      <p className="mb-3 line-clamp-3 text-[12px] leading-relaxed text-[var(--label-secondary)]">
         {axiom.content}
       </p>
 
-      <div className="flex justify-end pt-1 border-t border-zinc-100 dark:border-zinc-800">
-        <button
-          onClick={() => onCite(axiom.title, axiom.content)}
-          className="text-[10px] text-amber-600 dark:text-amber-400 hover:underline font-medium flex items-center gap-1 cursor-pointer"
-        >
-          <ArrowDownToLine className="w-3 h-3" />
+      <div className="flex justify-end">
+        <Button variant="link" size="sm" onClick={() => onCite(axiom.title, axiom.content)}>
+          <ArrowDownToLine />
           <span>插入正文</span>
-        </button>
+        </Button>
       </div>
-      <Handle type="source" position={Position.Bottom} className="!w-2 !h-2 !bg-amber-500" />
+      <Handle type="source" position={Position.Bottom} className="!h-2 !w-2 !border-0 !bg-[var(--story-ink)]" />
     </div>
   );
+};
+
+/** 连线配色与节点类别一致：人物、地点、规则各用语义变量（行内样式，暗色主题自动跟随） */
+const EDGE_COLOR = {
+  character: 'var(--character-ink)',
+  location: 'var(--world-ink)',
+  axiom: 'var(--story-ink)',
+} as const;
+
+const EDGE_LABEL = {
+  labelStyle: { fill: 'var(--label-secondary)', fontSize: 11 },
+  labelBgStyle: { fill: 'var(--surface)' },
+  labelBgPadding: [6, 3] as [number, number],
+  labelBgBorderRadius: 6,
 };
 
 const nodeTypes = {
@@ -297,21 +268,20 @@ export const WorldGraphModal: React.FC = () => {
   }, [isGraphModalOpen, currentProject?.id]);
 
   const closeGraph = () => setIsGraphModalOpen(false);
-  const dialogRef = useDialog(isGraphModalOpen, closeGraph);
 
   const handleCiteCharacter = (name: string) => {
     insertTextToEditor(` @${name} `);
-    showToast(`已在当前章节光标处插入角色【@${name}】`, 'success');
+    showToast(`已插入「${name}」`, 'success');
   };
 
   const handleCiteLocation = (name: string) => {
     insertTextToEditor(`【场景：${name}】`);
-    showToast(`已在当前章节光标处引用场景【${name}】`, 'success');
+    showToast(`已插入地点「${name}」`, 'success');
   };
 
   const handleCiteAxiom = (title: string, content: string) => {
     insertTextToEditor(`\n【规则：${title}】${content}\n`);
-    showToast(`已把规则「${title}」插入正文`, 'success');
+    showToast(`已插入规则「${title}」`, 'success');
   };
 
   // 生成真实节点与连线拓扑
@@ -411,22 +381,22 @@ export const WorldGraphModal: React.FC = () => {
         const edgeLabel =
           rel.description?.trim() ||
           rel.type ||
-          (isCharToChar ? '人物关系' : '地点/规则关联');
+          (isCharToChar ? '人物关系' : '相关');
 
         edges.push({
           id: `rel-${rel.id}`,
           source: sourceNodeId,
           target: targetNodeId,
           label: edgeLabel,
-          animated: isCharToChar,
+          ...EDGE_LABEL,
           style: isCharToChar
-            ? { stroke: '#5671CB', strokeWidth: 2 }
+            ? { stroke: EDGE_COLOR.character, strokeWidth: 2 }
             : sourceIsLoc || targetIsLoc
-            ? { stroke: '#10b981', strokeWidth: 1.5 }
-            : { stroke: '#d97706', strokeDasharray: '5,5', strokeWidth: 1.5 },
+            ? { stroke: EDGE_COLOR.location, strokeWidth: 1.5 }
+            : { stroke: EDGE_COLOR.axiom, strokeDasharray: '5,5', strokeWidth: 1.5 },
           markerEnd: {
             type: MarkerType.ArrowClosed,
-            color: isCharToChar ? '#5671CB' : sourceIsLoc || targetIsLoc ? '#10b981' : '#d97706',
+            color: isCharToChar ? EDGE_COLOR.character : sourceIsLoc || targetIsLoc ? EDGE_COLOR.location : EDGE_COLOR.axiom,
           },
         });
       }
@@ -447,9 +417,10 @@ export const WorldGraphModal: React.FC = () => {
               id: edgeId,
               source: `char-${char.id}`,
               target: `loc-${loc.id}`,
-              label: '驻留/羁绊',
-              style: { stroke: '#10b981', strokeDasharray: '4,4', strokeWidth: 1.5 },
-              markerEnd: { type: MarkerType.ArrowClosed, color: '#10b981' },
+              label: '相关地点',
+              style: { stroke: EDGE_COLOR.location, strokeDasharray: '4,4', strokeWidth: 1.5 },
+              markerEnd: { type: MarkerType.ArrowClosed, color: EDGE_COLOR.location },
+              ...EDGE_LABEL,
             });
           }
         }
@@ -481,8 +452,9 @@ export const WorldGraphModal: React.FC = () => {
                 source: `char-${char.id}`,
                 target: `axiom-${matchedAxiom.id}`,
                 label: '遵循规则',
-                style: { stroke: '#d97706', strokeDasharray: '5,5', strokeWidth: 1.5 },
-                markerEnd: { type: MarkerType.ArrowClosed, color: '#d97706' },
+                style: { stroke: EDGE_COLOR.axiom, strokeDasharray: '5,5', strokeWidth: 1.5 },
+                markerEnd: { type: MarkerType.ArrowClosed, color: EDGE_COLOR.axiom },
+                ...EDGE_LABEL,
               });
             }
           }
@@ -506,110 +478,62 @@ export const WorldGraphModal: React.FC = () => {
   }, [initialEdges, setEdges]);
 
   return (
-    <AnimatePresence>
-      {isGraphModalOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={closeGraph}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-6 select-none"
+    <Dialog
+      open={isGraphModalOpen}
+      onClose={closeGraph}
+      size="full"
+      padded={false}
+      className="select-none overscroll-contain"
+      title="人物关系图"
+      description={
+        <span className="tabular-nums">
+          《{currentProject?.name || '当前作品'}》 · {characters.length} 个人物 · {locations.length} 个地点 · {currentProject?.axioms?.length || 0} 条规则 · {edges.length} 条关联
+        </span>
+      }
+      headerExtra={
+        <div className="mr-2 flex items-center gap-3 text-[11px]">
+          {edges.length === 0 && (characters.length > 0 || locations.length > 0) && (
+            <span className="rounded-md bg-[var(--warning-soft)] px-3 py-1.5 text-[var(--warning-ink)]">
+              这本书还没有记录人物关系
+            </span>
+          )}
+          <span className="flex items-center gap-2 text-[var(--label-tertiary)]">
+            <span>拖动卡片调整位置</span>
+            <span aria-hidden="true">·</span>
+            <span>滚轮缩放</span>
+          </span>
+        </div>
+      }
+    >
+      {/* ReactFlow 画布主区域 */}
+      <div className="relative mx-8 mb-8 mt-6 min-h-0 flex-1 overflow-hidden rounded-lg bg-[var(--fill-quaternary)]">
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          fitView
+          fitViewOptions={{ padding: 0.3 }}
+          attributionPosition="bottom-left"
         >
-          <motion.div
-            ref={dialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="graph-dialog-title"
-            tabIndex={-1}
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            transition={{ type: 'spring', duration: 0.25, bounce: 0.1 }}
-            onClick={(event) => event.stopPropagation()}
-            className="w-full h-full bg-zinc-50 dark:bg-[#121214] rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col overflow-hidden relative overscroll-contain outline-none"
-          >
-            {/* 顶栏控制条 */}
-            <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-[#18181B]/80 backdrop-blur-md flex justify-between items-center z-10 shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-accent/10 text-accent flex items-center justify-center font-bold">
-                  <Network className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 id="graph-dialog-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-                    <span>人物与故事</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-300 font-mono">
-                      人物与势力图谱
-                    </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-accent/10 text-accent dark:bg-accent/20 dark:text-accent-ink font-mono">
-                      {characters.length} 人物
-                    </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300 font-mono">
-                      {locations.length} 场景
-                    </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-300 font-mono">
-                      {currentProject?.axioms?.length || 0} 条规则
-                    </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300 font-mono">
-                      {edges.length} 条关联
-                    </span>
-                  </h2>
-                  <p className="text-[11px] text-zinc-500">
-                    查看《{currentProject?.name || '当前作品'}》的人物关系、地点与规则
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {edges.length === 0 && (characters.length > 0 || locations.length > 0) && (
-                  <div className="text-[11px] text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-3 py-1.5 rounded-xl border border-amber-200 dark:border-amber-800 flex items-center gap-1.5">
-                    <span>提示：当前作品尚未录入角色关系或场景空间绑定</span>
-                  </div>
-                )}
-                <div className="text-[11px] text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 flex items-center gap-2">
-                  <span>拖拽节点移动位置</span>
-                  <span>·</span>
-                  <span>滚轮缩放画布</span>
-                </div>
-                <button
-                  type="button"
-                  aria-label="关闭"
-                  onClick={closeGraph}
-                  className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                  title="关闭"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {/* ReactFlow 画布主区域 */}
-            <div className="flex-1 w-full h-full relative">
-              <ReactFlow
-                nodes={nodes}
-                edges={edges}
-                nodeTypes={nodeTypes}
-                onNodesChange={onNodesChange}
-                onEdgesChange={onEdgesChange}
-                fitView
-                fitViewOptions={{ padding: 0.3 }}
-                attributionPosition="bottom-left"
-              >
-                <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#94a3b8" />
-                <Controls className="!bg-white dark:!bg-[#18181B] !border !border-zinc-200 dark:!border-zinc-800 !rounded-xl !shadow-lg !overflow-hidden" />
-                <MiniMap
-                  nodeColor={(node) => {
-                    if (node.type === 'characterNode') return '#5671CB';
-                    if (node.type === 'locationNode') return '#10b981';
-                    return '#d97706';
-                  }}
-                  maskColor="rgba(0, 0, 0, 0.4)"
-                  className="!bg-white dark:!bg-[#18181B] !border !border-zinc-200 dark:!border-zinc-800 !rounded-xl !shadow-xl !overflow-hidden"
-                />
-              </ReactFlow>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+          <Background
+            variant={BackgroundVariant.Dots}
+            gap={20}
+            size={1}
+            className="[&_circle]:fill-[var(--label-tertiary)] [&_circle]:opacity-40"
+          />
+          <Controls />
+          <MiniMap
+            nodeClassName={(node) => {
+              if (node.type === 'characterNode') return 'fill-[var(--character-ink)]';
+              if (node.type === 'locationNode') return 'fill-[var(--world-ink)]';
+              return 'fill-[var(--story-ink)]';
+            }}
+            className="!overflow-hidden !rounded-lg !border-0 !bg-[var(--surface)] !shadow-overlay [&_path]:fill-[var(--scrim)]"
+          />
+        </ReactFlow>
+      </div>
+    </Dialog>
   );
 };

@@ -36,23 +36,20 @@ export const StatusBar: React.FC = () => {
   const target = dailyTarget || 4000;
 
   return (
-    <footer className="h-7 border-t border-[var(--separator)] bg-[var(--sidebar)] px-2 text-[11px] text-[var(--label-secondary)] flex items-center justify-between select-none z-20 shrink-0 relative">
+    <footer className="h-8 border-t border-[var(--separator)] bg-[var(--sidebar)] px-3 text-[11px] text-[var(--label-tertiary)] flex items-center justify-between select-none z-20 shrink-0 relative">
       {/* 左侧：侧边栏展开 + 当前作品与章节路径 */}
       <div className="flex items-center gap-2 min-w-0 shrink whitespace-nowrap">
         {currentProject && (
-          <span className="truncate max-w-[100px] md:max-w-[140px] text-[var(--label)]">
+          <span className="truncate max-w-[100px] md:max-w-[140px] text-[var(--label-secondary)]">
             {currentProject.name}
           </span>
         )}
 
         {activeNode && (
           <>
-            <ChevronRight className="w-3 h-3 text-zinc-400 shrink-0" />
-            <span className="truncate max-w-[100px] md:max-w-[180px] text-[var(--label)]">
+            <ChevronRight className="w-3 h-3 text-[var(--label-tertiary)] shrink-0" />
+            <span className="truncate max-w-[100px] md:max-w-[180px] text-[var(--label-secondary)]">
               {activeNode.title}
-            </span>
-            <span className="text-[11px] text-[var(--label-tertiary)] tabular-nums hidden md:inline shrink-0">
-              ({activeNode.wordCount || 0} 字)
             </span>
           </>
         )}
@@ -62,7 +59,7 @@ export const StatusBar: React.FC = () => {
       <div className="relative flex items-center gap-2.5 shrink-0 whitespace-nowrap">
         {currentProject && (
         <>
-        <Tooltip content="点击调整今日目标字数" side="top">
+        <Tooltip content="调整今日目标" side="top">
           <button
             type="button"
             onClick={() => setIsGoalPopoverOpen(!isGoalPopoverOpen)}
@@ -97,18 +94,18 @@ export const StatusBar: React.FC = () => {
         {currentProject && (
         <div className="flex items-center gap-1 text-[11px] shrink-0 pr-1">
           {saveError ? (
-            <span className="text-amber-600 flex items-center gap-1 font-medium shrink-0">
+            <span className="text-[var(--warning-ink)] flex items-center gap-1 font-medium shrink-0">
               <span>尚未写入磁盘</span>
             </span>
           ) : isSaving ? (
-            <span className="text-zinc-500 flex items-center gap-1 shrink-0">
+            <span className="flex items-center gap-1 shrink-0">
               <Loader2 className="w-3 h-3 animate-spin shrink-0" />
               <span className="hidden sm:inline">正在保存…</span>
             </span>
           ) : (
-            <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium shrink-0">
-              <Check className="w-3 h-3 text-emerald-500 shrink-0" />
-              <span className="hidden sm:inline">已存盘</span>
+            <span className="flex items-center gap-1 shrink-0">
+              <Check className="w-3 h-3 shrink-0" />
+              <span className="hidden sm:inline">已保存</span>
             </span>
           )}
         </div>
@@ -116,7 +113,7 @@ export const StatusBar: React.FC = () => {
 
         {/* 专注模式快捷开关 */}
         {currentProject && (
-        <Tooltip content={isZenMode ? "退出专注模式 (⌘\\)" : "开启沉浸专注模式 (⌘\\)"} shortcut="⌘\" side="top">
+        <Tooltip content={isZenMode ? "退出专注模式" : "专注模式"} shortcut="⌘\" side="top">
           <button
             type="button"
             aria-label={isZenMode ? "退出专注" : "专注模式"}
@@ -134,7 +131,7 @@ export const StatusBar: React.FC = () => {
         )}
 
         {/* 全局命令面板唤出入口 */}
-        <Tooltip content="唤出快捷命令面板 (⌘K)" shortcut="⌘K" side="top">
+        <Tooltip content="搜索与命令" shortcut="⌘K" side="top">
           <button
             type="button"
             aria-label="搜索命令"

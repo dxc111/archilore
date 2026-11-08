@@ -9,7 +9,7 @@ import type { AuditViolation, ChatMessage, ChatSession, CowriteMode, CowriteStre
 import { useEditorStore } from './editor.store';
 import { useOutlineStore } from './outline.store';
 import { useProjectStore } from './project.store';
-import { showToast } from './toast.store';
+import { showError, showToast } from './toast.store';
 
 export interface AgentChatMessage {
   id: string;
@@ -350,7 +350,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
             {
               id: `welcome_${sessionId}`,
               role: 'assistant',
-              content: '新灵感会话已建立。你可以在此向助手咨询全书大纲、情节转折或正文推演。',
+              content: '新对话。可以聊大纲和情节，也可以让我接着写。',
               timestamp: Date.now(),
             },
           ],
@@ -371,7 +371,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     const session = await window.api.chat.createSession({
       projectId,
       nodeId: nodeId || null,
-      title: title || '新灵感会话',
+      title: title || '新对话',
       sessionType: 'cowrite',
     });
 
@@ -382,7 +382,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         {
           id: `welcome_${session.id}`,
           role: 'assistant',
-          content: '新灵感会话已建立。你可以随时与我交流大纲设计、新增分卷章节或续写故事。',
+          content: '新对话。可以聊大纲和情节，也可以让我接着写。',
           timestamp: Date.now(),
         },
       ],
@@ -437,7 +437,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     }
     let sessionId = get().currentSessionId;
     if (!sessionId) {
-      const initialTitle = prompt.trim().slice(0, 16) || '灵感对话';
+      const initialTitle = prompt.trim().slice(0, 16) || '新对话';
       try {
         const created = await get().createSession(projectId, activeNodeId || null, initialTitle);
         sessionId = created.id;
@@ -534,7 +534,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
 
       // 若会话是默认名称且这是第一条提问，自动根据用户问题重命名会话
       const currentSession = get().sessions.find((s) => s.id === sessionId);
-      if (currentSession && (currentSession.title === '新灵感会话' || !currentSession.title)) {
+      if (currentSession && (currentSession.title === '新对话' || !currentSession.title)) {
         const autoTitle = prompt.trim().slice(0, 18);
         if (autoTitle) {
           get().renameSession(sessionId, autoTitle);
@@ -649,7 +649,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     const modelId = state.activeModelId;
 
     if (!sessionId || !currentProject) {
-      showToast('缺少当前会话或作品上下文', 'error');
+      showToast('找不到当前对话，请重新打开作品', 'error');
       set({ isGenerating: false });
       return;
     }
@@ -673,7 +673,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     });
 
     try {
-      showToast('正在从断点处接着写...', 'info');
+      showToast('正在接着写…', 'info');
       const result = await window.api.chat.resumeMessage({
         sessionId,
         messageId: targetMsg.id,
@@ -724,7 +724,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         }));
       } else {
         console.error('Resume cowrite failed:', err);
-        showToast(`恢复续写异常: ${errObj?.message || String(err)}`, 'error');
+        showError('续写', err);
       }
     } finally {
       unsubscribe();

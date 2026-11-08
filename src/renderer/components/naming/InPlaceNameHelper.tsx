@@ -1,13 +1,14 @@
 // ============================================================================
-// Archilore — 行内灵感起名微组件 (InPlaceNameHelper)
+// Archilore — 名字旁的起名浮窗 (InPlaceNameHelper)
 // 适用于 CharacterModal 与 LocationModal，就近给出符合这本书文风的名字
 // ============================================================================
 
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Sparkles, RotateCw, Check, X, Tag } from 'lucide-react';
+import { RotateCw, X } from 'lucide-react';
 import { useNamingStore } from '../../stores/naming.store.js';
 import type { NamingCategory, NamingCandidate } from '@shared/types/index.js';
+import { Button, IconButton, Tag } from '../ui';
 
 interface InPlaceNameHelperProps {
   category: NamingCategory;
@@ -83,101 +84,80 @@ export const InPlaceNameHelper: React.FC<InPlaceNameHelperProps> = ({
 
   return (
     <div className={`relative inline-flex items-center ${className}`} ref={containerRef}>
-      <button
-        type="button"
+      <Button
+        variant="tinted"
+        size="sm"
         onClick={handleToggle}
-        className="px-2 py-0.5 text-[11px] font-medium text-accent bg-accent/8 hover:bg-accent/15 rounded-md flex items-center gap-1 transition cursor-pointer select-none border border-accent/15"
+        className="select-none"
         title="根据这本书的文风和设定，起几个名字"
       >
-        <Sparkles className="w-3 h-3 text-accent" />
-        <span>灵感起名</span>
-      </button>
+        <span>帮我起名</span>
+      </Button>
 
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, y: -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.15 }}
-            className="absolute left-0 top-full mt-1.5 w-72 max-w-[90vw] bg-white dark:bg-[#1E1E22] border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl z-50 p-2.5 space-y-2 select-none"
+            className="ui-popover absolute left-0 top-full z-50 mt-1.5 w-72 max-w-[90vw] space-y-2 p-3 select-none"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-1.5 border-b border-zinc-100 dark:border-zinc-800">
-              <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-accent" />
-                起名建议
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={handleFetchCandidates}
-                  disabled={isLoading}
-                  className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer disabled:opacity-50"
-                  title="换一批"
-                >
-                  <RotateCw className={`w-3 h-3 ${isLoading ? 'animate-spin text-accent' : ''}`} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsOpen(false)}
-                  className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-                >
-                  <X className="w-3 h-3" />
-                </button>
+            <div className="flex items-center justify-between">
+              <span className="ui-popover-title">起名建议</span>
+              <div className="flex items-center gap-0.5">
+                <IconButton label="换一批" size="sm" onClick={handleFetchCandidates} disabled={isLoading}>
+                  <RotateCw className={isLoading ? 'animate-spin text-accent-ink' : ''} />
+                </IconButton>
+                <IconButton label="收起起名建议" size="sm" onClick={() => setIsOpen(false)}>
+                  <X />
+                </IconButton>
               </div>
             </div>
 
             {isLoading && candidates.length === 0 ? (
-              <div className="py-6 text-center text-xs text-zinc-400 flex flex-col items-center gap-2">
-                <RotateCw className="w-4 h-4 animate-spin text-accent" />
+              <div className="flex flex-col items-center gap-2 py-6 text-center text-[12px] text-[var(--label-tertiary)]">
+                <RotateCw className="h-4 w-4 animate-spin text-accent-ink" />
                 <span>正在起名…</span>
               </div>
             ) : candidates.length === 0 ? (
-              <div className="py-4 text-center text-xs text-zinc-400">
-                暂无合适候选，请点击刷新重试
+              <div className="py-4 text-center text-[12px] text-[var(--label-tertiary)]">
+                没有合适的名字，点「换一批」再试。
               </div>
             ) : (
-              <div className="space-y-1 max-h-56 overflow-y-auto pr-0.5">
+              <div className="max-h-56 space-y-0.5 overflow-y-auto">
                 {candidates.map((c) => (
-                  <div
+                  <button
+                    type="button"
                     key={c.id}
                     onClick={() => {
                       onSelect(c.name, c);
                       setIsOpen(false);
                     }}
-                    className="p-2 rounded-lg hover:bg-accent/8 dark:hover:bg-accent/15 transition cursor-pointer group border border-transparent hover:border-accent/20 flex flex-col gap-0.5"
+                    className="group flex w-full flex-col gap-0.5 rounded-md p-2 text-left transition hover:bg-[var(--fill-tertiary)]"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-100 group-hover:text-accent transition-colors">
+                    <span className="flex w-full items-center justify-between gap-2">
+                      <span className="text-[13px] font-semibold text-[var(--label)] transition-colors group-hover:text-accent-ink">
                         {c.name}
                       </span>
-                      {c.tag && (
-                        <span className="text-[10px] text-zinc-400 dark:text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.2 rounded font-normal">
-                          {c.tag}
-                        </span>
-                      )}
-                    </div>
+                      {c.tag && <Tag>{c.tag}</Tag>}
+                    </span>
                     {c.meaning && (
-                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-relaxed">
+                      <span className="line-clamp-2 text-[12px] leading-relaxed text-[var(--label-secondary)]">
                         {c.meaning}
-                      </p>
+                      </span>
                     )}
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
 
-            <div className="pt-1 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between text-[10px] text-zinc-400">
-              <span>点击直接填入并关闭</span>
-              <button
-                type="button"
-                onClick={handleFetchCandidates}
-                disabled={isLoading}
-                className="text-accent hover:underline flex items-center gap-0.5 cursor-pointer disabled:opacity-50"
-              >
-                <span>换一批</span>
-              </button>
+            <div className="flex items-center justify-between pt-1 text-[11px] text-[var(--label-tertiary)]">
+              <span>点名字即可填入</span>
+              <Button variant="link" size="sm" onClick={handleFetchCandidates} disabled={isLoading} className="text-[11px]">
+                换一批
+              </Button>
             </div>
           </motion.div>
         )}
