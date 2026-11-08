@@ -23,6 +23,10 @@ pub enum MetaError {
 pub struct ProviderMeta {
     pub default_model: Option<String>,
     pub base_url: Option<String>,
+    /// 钥匙串里是否存了这家的密钥。只记有没有、不记内容：查看配置状态时不必读钥匙串，
+    /// 也就不会弹出系统授权；真正发请求时才读。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_key: Option<bool>,
     /// What the app has learned or the author has set about each model.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub models: HashMap<String, ModelProfile>,
@@ -119,6 +123,18 @@ pub fn set_base_url(data_root: &Path, provider: &str, base_url: &str) -> Result<
     save(data_root, &file)
 }
 
+pub fn set_key_saved(data_root: &Path, provider: &str, saved: bool) -> Result<(), MetaError> {
+    let _guard = META_LOCK
+        .lock()
+        .map_err(|_| std::io::Error::other("模型设置锁不可用"))?;
+    let mut file = load(data_root)?;
+    file.providers
+        .entry(normalize_provider(provider))
+        .or_default()
+        .has_key = Some(saved);
+    save(data_root, &file)
+}
+
 pub fn get_model_profile(
     data_root: &Path,
     provider: &str,
@@ -211,6 +227,24 @@ mod tests {
         assert_eq!(
             get_meta(&root, "ollama").unwrap().default_model.as_deref(),
             Some("qwen")
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn key_presence_is_answered_from_metadata_without_the_keychain() {
+        // 查看配置状态不读钥匙串：已记下有无的，直接按记录回答
+        let root = std::env::temp_dir().join(format!("archilore-meta-key-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        set_default_model(&root, "openai", "gpt").unwrap();
+        set_key_saved(&root, "openai", true).unwrap();
+        set_key_saved(&root, "deepseek", false).unwrap();
+        assert!(crate::key_configured(&root, "OpenAI").unwrap());
+        assert!(!crate::key_configured(&root, "deepseek").unwrap());
+        assert_eq!(
+            get_meta(&root, "openai").unwrap().default_model.as_deref(),
+            Some("gpt"),
+            "other fields stay"
         );
         fs::remove_dir_all(root).unwrap();
     }

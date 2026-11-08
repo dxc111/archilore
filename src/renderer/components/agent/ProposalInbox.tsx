@@ -138,7 +138,23 @@ export const ProposalInbox: React.FC<{ projectId: string }> = ({ projectId }) =>
 
 /** 伴写回复里的设定或状态提议（已写入待确认清单，按 id 采纳）。 */
 export const SessionProposalCard: React.FC<{ proposalId: string; kind: Proposal['kind']; payload: Record<string, unknown> }> = ({ proposalId, kind, payload }) => {
+  const projectId = useProjectStore((state) => state.currentProject?.id);
   const [settled, setSettled] = useState<'accepted' | 'rejected' | null>(null);
+  // 重新打开会话时，卡片按库里的状态显示，已处理过的不再给按钮
+  useEffect(() => {
+    if (!projectId) return;
+    let cancelled = false;
+    window.api.proposals
+      .list(projectId)
+      .then((rows) => {
+        const status = rows.find((row) => row.id === proposalId)?.status;
+        if (!cancelled && (status === 'accepted' || status === 'rejected')) setSettled(status);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, proposalId]);
   if (settled) {
     return <p className="text-[10px] text-zinc-400 px-2">{settled === 'accepted' ? '已采纳' : '已放弃'}：{describeProposal(kind, payload).title}</p>;
   }

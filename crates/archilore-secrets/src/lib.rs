@@ -15,6 +15,8 @@ const SERVICE: &str = "com.archilore.app";
 pub enum SecretError {
     #[error("keyring: {0}")]
     Keyring(#[from] keyring::Error),
+    #[error("{0}")]
+    Meta(#[from] MetaError),
 }
 
 fn account(provider: &str) -> String {
@@ -71,4 +73,15 @@ pub fn delete_api_key(provider: &str) -> Result<(), SecretError> {
 
 pub fn has_api_key(provider: &str) -> Result<bool, SecretError> {
     Ok(get_api_key(provider)?.is_some())
+}
+
+/// 设置页显示“已配置/未配置”用：按 provider-meta 里记下的有无判断，不读钥匙串。
+/// 还没记过的（这台机器上第一次查看）读一次钥匙串并记下。
+pub fn key_configured(data_root: &std::path::Path, provider: &str) -> Result<bool, SecretError> {
+    if let Some(saved) = get_meta(data_root, provider)?.has_key {
+        return Ok(saved);
+    }
+    let saved = has_api_key(provider)?;
+    set_key_saved(data_root, provider, saved)?;
+    Ok(saved)
 }

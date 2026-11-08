@@ -11,7 +11,7 @@ use archilore_models::{
     test_connection, ProviderStatus, TestConnectionParams, TestConnectionResult,
 };
 use archilore_secrets::{
-    get_meta, has_api_key, save_api_key, set_base_url, set_default_model, KNOWN_PROVIDERS,
+    get_meta, save_api_key, set_base_url, set_default_model, KNOWN_PROVIDERS,
 };
 use tauri::{AppHandle, Emitter};
 
@@ -261,8 +261,9 @@ pub fn content_save_blocks(
 
 #[tauri::command(rename_all = "camelCase")]
 pub fn byok_save_key(app: AppHandle, provider: String, key: String) -> Result<Success, String> {
-    let _ = host::data_root(&app)?;
+    let root = host::data_root(&app)?;
     save_api_key(&provider, &key).map_err(map_err)?;
+    archilore_secrets::set_key_saved(root, &provider, !key.trim().is_empty()).map_err(map_err)?;
     Ok(Success { success: true })
 }
 
@@ -271,7 +272,7 @@ pub fn byok_get_providers(app: AppHandle) -> Result<Vec<ProviderStatus>, String>
     let root = host::data_root(&app)?;
     let mut out = Vec::new();
     for provider in KNOWN_PROVIDERS {
-        let has = has_api_key(provider).map_err(map_err)?;
+        let has = archilore_secrets::key_configured(root, provider).map_err(map_err)?;
         let meta = get_meta(root, provider).map_err(map_err)?;
         out.push(ProviderStatus {
             provider: (*provider).to_string(),
