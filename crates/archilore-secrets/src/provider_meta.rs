@@ -241,6 +241,9 @@ mod tests {
         set_key_saved(&root, "deepseek", false).unwrap();
         assert!(crate::key_configured(&root, "OpenAI").unwrap());
         assert!(!crate::key_configured(&root, "deepseek").unwrap());
+        // 没有记录的也不去读钥匙串，直接当作未配置
+        assert!(!crate::key_configured(&root, "groq").unwrap());
+        assert_eq!(crate::cached_api_key("groq"), None);
         assert_eq!(
             get_meta(&root, "openai").unwrap().default_model.as_deref(),
             Some("gpt"),

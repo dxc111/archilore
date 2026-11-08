@@ -47,7 +47,7 @@ pub fn save_api_key(provider: &str, api_key: &str) -> Result<(), SecretError> {
 }
 
 pub fn get_api_key(provider: &str) -> Result<Option<String>, SecretError> {
-    if let Some(hit) = CACHE.lock().ok().and_then(|c| c.get(&account(provider)).cloned()) {
+    if let Some(hit) = cached_api_key(provider) {
         return Ok(hit);
     }
     let entry = Entry::new(SERVICE, &account(provider))?;
@@ -71,17 +71,14 @@ pub fn delete_api_key(provider: &str) -> Result<(), SecretError> {
     }
 }
 
-pub fn has_api_key(provider: &str) -> Result<bool, SecretError> {
-    Ok(get_api_key(provider)?.is_some())
+/// 只查本进程已经读过的结果，不碰钥匙串。外层 `None` 表示本次启动还没读过这家。
+/// 后台整理（作者没有主动发请求时）用它，避免凭空弹出系统授权。
+pub fn cached_api_key(provider: &str) -> Option<Option<String>> {
+    CACHE.lock().ok()?.get(&account(provider)).cloned()
 }
 
-/// 设置页显示“已配置/未配置”用：按 provider-meta 里记下的有无判断，不读钥匙串。
-/// 还没记过的（这台机器上第一次查看）读一次钥匙串并记下。
+/// 设置页显示“已配置/未配置”用：只按 provider-meta 里记下的有无判断，从不读钥匙串。
+/// 没有记录的按未配置处理；保存密钥时会记下。
 pub fn key_configured(data_root: &std::path::Path, provider: &str) -> Result<bool, SecretError> {
-    if let Some(saved) = get_meta(data_root, provider)?.has_key {
-        return Ok(saved);
-    }
-    let saved = has_api_key(provider)?;
-    set_key_saved(data_root, provider, saved)?;
-    Ok(saved)
+    Ok(get_meta(data_root, provider)?.has_key.unwrap_or(false))
 }

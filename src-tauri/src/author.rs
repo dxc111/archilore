@@ -36,6 +36,36 @@ pub(crate) fn creds(
     provider: Option<String>,
     model_id: Option<String>,
 ) -> Result<ModelConfig, String> {
+    creds_from(app, provider, model_id, |provider| {
+        archilore_secrets::get_api_key(provider).map_err(map_err)
+    })
+}
+
+/// 后台整理用：只取本次启动已经读过的密钥，不读钥匙串，所以不会弹出系统授权。
+/// 作者这次还没用过这家模型时返回 `Ok(None)`，调用方跳过这次整理。
+pub(crate) fn background_creds(
+    app: &AppHandle,
+    provider: Option<String>,
+    model_id: Option<String>,
+) -> Result<Option<ModelConfig>, String> {
+    let mut unread = false;
+    let config = creds_from(app, provider, model_id, |provider| {
+        let cached = archilore_secrets::cached_api_key(provider);
+        unread = cached.is_none();
+        Ok(cached.flatten())
+    });
+    if unread {
+        return Ok(None);
+    }
+    config.map(Some)
+}
+
+fn creds_from(
+    app: &AppHandle,
+    provider: Option<String>,
+    model_id: Option<String>,
+    mut read_key: impl FnMut(&str) -> Result<Option<String>, String>,
+) -> Result<ModelConfig, String> {
     let active = lib(app)?.get_setting(ACTIVE_MODEL).unwrap_or(Value::Null);
     let active_provider = active["provider"].as_str().map(str::to_string);
     let explicit = provider.is_some();
@@ -52,9 +82,7 @@ pub(crate) fn creds(
     });
     let root = host::data_root(app)?.clone();
     let meta = archilore_secrets::get_meta(&root, &provider).map_err(map_err)?;
-    let key = archilore_secrets::get_api_key(&provider)
-        .map_err(map_err)?
-        .unwrap_or_default();
+    let key = read_key(&provider)?.unwrap_or_default();
     if key.is_empty() && provider != "custom" && provider != "ollama" {
         return Err("未保存 API Key，请先在设置里测试并保存".into());
     }
@@ -518,7 +546,9 @@ pub async fn chat_metabolize(app: AppHandle, session_id: String) -> Result<Value
         .rev()
         .find(|m| m.role == "assistant")
         .map(|m| &m.metadata["turn"]);
-    let config = creds(
+    // 切换会话时由界面在后台调用，作者没有发请求：不读钥匙串。
+    // 本次启动还没用过这家模型，说明会话这次没有新内容，保留原来的备忘。
+    let config = match background_creds(
         &app,
         last_turn
             .and_then(|t| t["provider"].as_str())
@@ -526,7 +556,11 @@ pub async fn chat_metabolize(app: AppHandle, session_id: String) -> Result<Value
         last_turn
             .and_then(|t| t["modelId"].as_str())
             .map(str::to_string),
-    );
+    ) {
+        Ok(Some(config)) => Ok(config),
+        Ok(None) => return Ok(json!({"success": true, "digest": null, "skipped": true})),
+        Err(reason) => Err(reason),
+    };
     archilore_agent::metabolize_session(lib(&app)?, &session_id, config).await
 }
 
