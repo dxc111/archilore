@@ -46,7 +46,8 @@ export function describeProposal(kind: Proposal['kind'], payload: Record<string,
           : payload.op === 'update'
             ? `修改「${text(payload.currentTitle)}」${text(node.title) ? ` → ${text(node.title)}` : ''}`
             : `新建：${text(node.title)}`;
-      return { title: `大纲改动 · ${title}`, detail: text(payload.summary) || text(node.synopsis) };
+      const into = payload.op !== 'update' && text(payload.parentTitle) ? `（放进「${text(payload.parentTitle)}」）` : '';
+      return { title: `大纲改动 · ${title}${into}`, detail: text(payload.summary) || text(node.synopsis) };
     }
     default:
       return { title: '提议', detail: '' };

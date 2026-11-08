@@ -57,7 +57,7 @@ import { useAgentStore, type AgentChatMessage } from '../../stores/agent.store';
 import { useProjectStore } from '../../stores/project.store';
 import { ChapterReviewList } from './ChapterReviewList';
 import { OutlineDraftList } from './OutlineDraftList';
-import { MANUSCRIPT_LEAVES_NOTICE, bookPov, bookWritingStyle, insertableDraft } from '@shared/manuscript-rules';
+import { MANUSCRIPT_LEAVES_NOTICE, bookPov, bookWritingStyle, insertableDraft, plainReply } from '@shared/manuscript-rules';
 import { useLocationStore } from '../../stores/location.store';
 import { useSeriesStore } from '../../stores/series.store';
 import { useOutlineStore } from '../../stores/outline.store';
@@ -996,7 +996,7 @@ export const AgentPanel: React.FC = () => {
                   }`}
                 >
                   {m.content ? (
-                    m.content
+                    plainReply(m.content)
                   ) : isGenerating && m === messages[messages.length - 1] ? (
                     <div className="flex items-center gap-2 text-zinc-500 dark:text-zinc-400 py-0.5">
                       <Sparkles className="w-3.5 h-3.5 animate-spin text-accent dark:text-accent-ink" />

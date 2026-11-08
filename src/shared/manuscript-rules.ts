@@ -204,8 +204,19 @@ export function extractOutlineDraft(text: string): OutlineDraftItem[] {
 }
 
 /** 伴写草稿里可插入正文的部分。暂停与失败记录在消息元数据里，不混进正文。 */
+/**
+ * 去掉模型仍会写出的 Markdown 粗体与标题记号。面板显示和插入正文都用它，
+ * 避免星号、井号进入作品；列表序号与引号等正文标点不动。
+ */
+export function plainReply(content: string): string {
+  return (content || '')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/__(.+?)__/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '');
+}
+
 export function insertableDraft(content: string): string | null {
-  return (content || '').trim() || null;
+  return plainReply(content).trim() || null;
 }
 
 export function extractArchiveCandidates(text: string): ArchiveCandidate[] {

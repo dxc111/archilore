@@ -285,3 +285,49 @@ async fn a_mode_policy_refuses_tools_it_does_not_allow() {
         .is_err());
     assert!(lib.list_proposals(&project.id, None).unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn new_chapters_default_to_the_volume_being_written() {
+    // 真机：作者说“给第一卷再规划两章”，模型没填 parentId，采纳后章节落在最外层
+    let dir = tempfile::tempdir().unwrap();
+    let lib = Arc::new(Library::open(&dir.path().join("db"), dir.path().into()).unwrap());
+    let project = lib
+        .create_project(from_value(json!({"name":"雾港"})).unwrap())
+        .unwrap();
+    let volume = lib
+        .create_outline_node(
+            from_value(json!({"projectId":project.id,"title":"第一卷","level":"volume"})).unwrap(),
+        )
+        .unwrap();
+    let chapter = lib
+        .create_outline_node(
+            from_value(json!({"projectId":project.id,"parentId":volume.id,"title":"第一章","level":"chapter"}))
+                .unwrap(),
+        )
+        .unwrap();
+    let tools = cowrite_tools(
+        lib.clone(),
+        &project.id,
+        None,
+        ToolOptions {
+            current_node: Some(chapter.id.clone()),
+            ..ToolOptions::default()
+        },
+    );
+    let call = |name: &str| tools.iter().find(|t| t.name().as_str() == name).unwrap();
+    let batch = call("propose_outline_change")
+        .run(json!({"op":"batch","chapters":[{"title":"第二章"},{"title":"第三章"}]}))
+        .await
+        .unwrap();
+    let payload = &batch.as_json().unwrap()["payload"];
+    assert_eq!(payload["parentId"], volume.id.as_str());
+    assert_eq!(payload["parentTitle"], "第一卷");
+    lib.accept_proposal(
+        batch.as_json().unwrap()["proposalId"].as_str().unwrap(),
+        None,
+    )
+    .unwrap();
+    let outline = lib.load_outline(&project.id).unwrap();
+    assert_eq!(outline.roots.len(), 1, "nothing lands outside the volume");
+    assert_eq!(outline.roots[0].children.len(), 3);
+}

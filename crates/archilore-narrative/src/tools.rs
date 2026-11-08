@@ -568,6 +568,14 @@ fn execute(
         }
         "propose_outline_change" => {
             let op = required(&args, "op")?.to_string();
+            // 模型没指定放进哪一卷时，默认放进作者正在写的这一章所在的卷；卡片上写明，采纳前看得到
+            let default_parent = options
+                .current_node
+                .as_deref()
+                .and_then(|id| lib.require_node(project, id).ok())
+                .filter(|n| !matches!(n.level.as_str(), "volume" | "part"))
+                .and_then(|n| n.parent_id)
+                .and_then(|id| lib.require_node(project, &id).ok());
             let mut payload =
                 json!({"op": op, "summary": args.get("summary").cloned().unwrap_or(json!(""))});
             let level_ok = |v: &Value| {
@@ -594,8 +602,19 @@ fn execute(
                         payload["nodeId"] = json!(id);
                         payload["currentTitle"] = json!(current.title);
                     }
+                    let mut node = node;
+                    let is_chapter = node
+                        .get("level")
+                        .and_then(Value::as_str)
+                        .is_none_or(|l| !matches!(l, "volume" | "part"));
+                    if op == "create" && is_chapter && node.get("parentId").is_none_or(Value::is_null) {
+                        if let Some(parent) = &default_parent {
+                            node["parentId"] = json!(parent.id);
+                        }
+                    }
                     if let Some(parent) = node.get("parentId").and_then(Value::as_str) {
-                        lib.require_node(project, parent).map_err(invalid)?;
+                        let parent = lib.require_node(project, parent).map_err(invalid)?;
+                        payload["parentTitle"] = json!(parent.title);
                     }
                     payload["node"] = node;
                 }
@@ -607,11 +626,15 @@ fn execute(
                     for chapter in chapters {
                         required(chapter, "title")?;
                     }
-                    if let Some(parent) = args.get("parentId").and_then(Value::as_str) {
-                        lib.require_node(project, parent).map_err(invalid)?;
-                    }
+                    let parent = match args.get("parentId").and_then(Value::as_str) {
+                        Some(id) => Some(lib.require_node(project, id).map_err(invalid)?),
+                        None => default_parent.clone(),
+                    };
                     payload["chapters"] = json!(chapters);
-                    payload["parentId"] = args.get("parentId").cloned().unwrap_or(Value::Null);
+                    payload["parentId"] = parent.as_ref().map(|p| json!(p.id)).unwrap_or(Value::Null);
+                    if let Some(parent) = &parent {
+                        payload["parentTitle"] = json!(parent.title);
+                    }
                 }
                 _ => return Err(invalid("大纲改动只能是 create、update 或 batch")),
             }
