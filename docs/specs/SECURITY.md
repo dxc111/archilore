@@ -12,7 +12,7 @@
 | Windows | `windows-native` | 已配置，待实机验证 |
 | Linux | `sync-secret-service` + `crypto-rust` | 已配置，需要系统 Secret Service，待实机验证 |
 
-钥匙串服务名是 `com.archilore.app`，账户为 `byok:{规范化厂商名}`。密钥不进入 SQLite、日志或测试快照。`provider-meta.json` 只保存默认模型、端点，以及按模型记录的窗口、token 估算校准值和是否支持工具；临时文件同步后替换，损坏配置不以空值覆盖。
+钥匙串服务名是 `com.archilore.app`，账户为 `byok:{规范化厂商名}`。每个厂商的密钥每次启动最多从钥匙串读一次，之后留在 Rust 进程内存里，保存或删除时同步更新，退出即释放；读取被拒绝时不缓存，下次使用会再询问。密钥不进入 SQLite、日志或测试快照。`provider-meta.json` 只保存默认模型、端点，以及按模型记录的窗口、token 估算校准值和是否支持工具；临时文件同步后替换，损坏配置不以空值覆盖。
 
 ## 模型请求
 

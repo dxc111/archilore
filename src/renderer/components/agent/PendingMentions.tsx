@@ -19,13 +19,26 @@ export const ChapterPendingStrip: React.FC = () => {
 
   const reload = async () => {
     if (!currentProject) return;
-    const list = await window.api.mention.list(currentProject.id);
-    setRows(list.filter((row) => row.status === 'pending'));
+    try {
+      const list = await window.api.mention.list(currentProject.id);
+      setRows(list.filter((row) => row.status === 'pending'));
+    } catch {
+      setRows([]);
+    }
   };
 
   useEffect(() => {
     void reload();
   }, [currentProject?.id, characters.length, lastSavedAt]);
+
+  // 定稿整理可能发现新称呼，整理完成后刷新
+  useEffect(() => {
+    if (!currentProject) return;
+    const projectId = currentProject.id;
+    return window.api.memory.onUpdated((event) => {
+      if (event.projectId === projectId) void reload();
+    });
+  }, [currentProject?.id]);
 
   if (!currentProject) return null;
   const known = new Set(characters.map((character) => character.name));
@@ -36,7 +49,8 @@ export const ChapterPendingStrip: React.FC = () => {
     setSavingId(row.id);
     const saved = await createCharacter({
       name: row.name,
-      summary: identityId === row.id && identity.trim() ? identity.trim() : row.note,
+      // note 记的是在哪里发现的，不是身份，不写进人物简介
+      summary: identityId === row.id ? identity.trim() : '',
       role: 'supporting',
     });
     setSavingId(null);
@@ -61,6 +75,7 @@ export const ChapterPendingStrip: React.FC = () => {
             <div className="min-w-0">
               <span className="text-zinc-400 mr-2">待确认</span>
               <span className="text-zinc-800 dark:text-zinc-100">{row.name}</span>
+              {row.note && <span className="ml-2 text-[11px] text-zinc-400">{row.note}</span>}
             </div>
             <div className="flex items-center gap-3 shrink-0">
               <button
@@ -69,7 +84,7 @@ export const ChapterPendingStrip: React.FC = () => {
                 className="text-accent cursor-pointer disabled:opacity-50"
                 onClick={() => void saveUpgrade(row)}
               >
-                {savingId === row.id ? '写入中…' : '升级'}
+                {savingId === row.id ? '写入中…' : '加入人物'}
               </button>
               <button
                 type="button"

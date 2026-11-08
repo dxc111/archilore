@@ -109,11 +109,8 @@ export const ProposalInbox: React.FC<{ projectId: string }> = ({ projectId }) =>
   useEffect(() => {
     void reload();
     const stop = window.api.memory.onUpdated((event) => {
-      if (event.projectId !== projectId) return;
-      void reload();
-      if (event.ok && (event.report?.proposals ?? 0) > 0) {
-        showToast(`这一章整理好了，有 ${event.report?.proposals} 条变化等你确认`, 'info');
-      }
+      // 提示由编辑器统一发出，这里只刷新清单
+      if (event.projectId === projectId) void reload();
     });
     return stop;
   }, [projectId, reload]);

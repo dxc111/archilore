@@ -27,7 +27,8 @@ struct Extract {
     key_events: Vec<Value>,
     state_changes: Vec<StateChange>,
     threads: Vec<ThreadMove>,
-    new_names: Vec<String>,
+    /// 本章出场或被提到的所有人名；哪些是新名字由代码对照资料判断
+    people: Vec<String>,
 }
 
 #[derive(Default, Deserialize, Clone)]
@@ -47,11 +48,11 @@ struct ThreadMove {
     thread_id: String,
 }
 
-const CHAPTER_PROMPT: &str = "你在帮作者整理一章已定稿的正文。只依据正文，不补造正文以外的事实。只返回 JSON：{\"summary\":\"约 200 字的剧情摘要\",\"brief\":\"不超过 40 字的一句话\",\"keyEvents\":[{\"event\":\"\",\"storyTime\":\"\"}],\"stateChanges\":[{\"subject\":\"资料里的名字\",\"aspect\":\"所在/境界/伤病/持有/身份/已知/目标/与某人的关系\",\"value\":\"变化后的状态\",\"evidence\":\"引用原句\"}],\"threads\":[{\"action\":\"plant 或 payoff\",\"description\":\"\",\"threadId\":\"回收时填已知线索的 id\"}],\"newNames\":[\"正文里出现、资料里没有的人名\"]}。stateChanges 只写本章里真正发生变化的状态。";
+const CHAPTER_PROMPT: &str = "你在帮作者整理一章已定稿的正文。只依据正文，不补造正文以外的事实。只返回 JSON：{\"summary\":\"约 200 字的剧情摘要\",\"brief\":\"不超过 40 字的一句话\",\"keyEvents\":[{\"event\":\"\",\"storyTime\":\"\"}],\"stateChanges\":[{\"subject\":\"资料里的名字\",\"aspect\":\"所在/境界/伤病/持有/身份/已知/目标/与某人的关系\",\"value\":\"变化后的状态\",\"evidence\":\"引用原句\"}],\"threads\":[{\"action\":\"plant 或 payoff\",\"description\":\"\",\"threadId\":\"回收时填已知线索的 id\"}],\"people\":[\"本章出场或被提到的每个人名，资料里已有的也要列出\"]}。stateChanges 只写本章里真正发生变化的状态。people 用正文里的写法，不要合并或改写称呼。";
 
 const MERGE_PROMPT: &str = "下面是同一章按顺序分段的摘要。合成一章的摘要，只返回 JSON：{\"summary\":\"约 200 字\",\"brief\":\"不超过 40 字\"}。";
 
-const VOLUME_PROMPT: &str = "下面是一卷里各章的摘要，按顺序排列。合成这一卷的摘要，只返回 JSON：{\"summary\":\"约 300 字，写清这一卷的主线推进与结局\",\"brief\":\"不超过 40 字\"}。";
+const VOLUME_PROMPT: &str = "下面是一卷里各章的摘要，按顺序排列。合成这一卷的摘要：只依据这些摘要，不补造情节、伏笔或后续走向；卷还没写完时只写到最后一章为止。只返回 JSON：{\"summary\":\"写清这一卷的主线推进，最多 300 字，章数少时相应写短\",\"brief\":\"不超过 40 字\"}。";
 
 /// What the model is told about the book: names it may use as subjects and
 /// the open threads it may resolve.
@@ -161,9 +162,9 @@ async fn extract(
                 merged.threads.push(thread);
             }
         }
-        for name in piece.new_names {
-            if !merged.new_names.contains(&name) {
-                merged.new_names.push(name);
+        for name in piece.people {
+            if !merged.people.contains(&name) {
+                merged.people.push(name);
             }
         }
         if total == 1 {
@@ -307,8 +308,20 @@ pub async fn distill_chapter(
             proposed += 1;
         }
     }
+    // 新名字由代码对照资料判断：模型列出的出场人物与状态变化的主语，资料里没有的进待确认称呼
+    let mut candidates: Vec<String> = Vec::new();
+    for name in extracted
+        .people
+        .iter()
+        .chain(extracted.state_changes.iter().map(|c| &c.subject))
+    {
+        let name = name.trim();
+        if !name.is_empty() && !candidates.iter().any(|c| c == name) {
+            candidates.push(name.to_string());
+        }
+    }
     let mut noted = 0;
-    for name in extracted.new_names.iter().take(12) {
+    for name in candidates.iter().take(12) {
         if names.contains_key(&name.trim().to_lowercase()) {
             continue;
         }

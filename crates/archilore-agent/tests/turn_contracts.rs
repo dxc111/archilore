@@ -190,6 +190,67 @@ async fn long_session_and_chapter_memory_include_latest_events_in_real_model_req
 }
 
 #[tokio::test]
+async fn people_missing_from_the_cast_become_names_to_confirm() {
+    let _guard = TURN_TEST_LOCK.lock().unwrap();
+    let (_dir, lib, req) = fixture();
+    lib.create_character(json!({"projectId": req.project_id, "name": "林霜"}))
+        .unwrap();
+    let n = lib
+        .create_outline_node(
+            serde_json::from_value(json!({"projectId":req.project_id,"level":"chapter"})).unwrap(),
+        )
+        .unwrap();
+    lib.save_blocks(
+        &req.project_id,
+        &n.id,
+        serde_json::from_value(json!([{"id":"b","content":"老周把空茶盏推到林霜面前。"}])).unwrap(),
+    )
+    .unwrap();
+    // 真机上 gpt-4o-mini 曾漏掉新人物：只在状态变化里写到老周，出场人物里也没列全
+    let (url, worker) = server(1, |_, _, socket| {
+        let content = json!({
+            "summary": "林霜在茶楼见到老周",
+            "brief": "茶楼相见",
+            "stateChanges": [
+                {"subject": "老周", "aspect": "已知", "value": "认出林霜", "evidence": "老周把空茶盏推到林霜面前"},
+                {"subject": "林霜", "aspect": "所在", "value": "雾港茶楼", "evidence": "推到林霜面前"}
+            ],
+            "people": ["林霜", "老三"]
+        })
+        .to_string();
+        let reply=json!({"id":"summary","object":"chat.completion","created":0,"model":"fixture","choices":[{"index":0,"message":{"role":"assistant","content":content},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":10,"total_tokens":110}}).to_string();
+        write!(socket,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",reply.len()).unwrap();
+    });
+    let model = archilore_agent::ModelConfig {
+        provider: "custom".into(),
+        model: "fixture".into(),
+        key: "sk-test-secret".into(),
+        base: url,
+    };
+    let report = archilore_agent::distill_chapter(
+        &lib,
+        &req.project_id,
+        &n.id,
+        Ok(model),
+        archilore_agent::DistillOptions { proposals: true },
+    )
+    .await
+    .unwrap();
+    worker.join().unwrap();
+    assert_eq!(report["proposals"], 1, "only the known person gets a state proposal: {report}");
+    assert_eq!(report["newNames"], 2, "{report}");
+    let mut names: Vec<String> = lib
+        .list_mentions(&req.project_id)
+        .unwrap()
+        .iter()
+        .map(|m| m["name"].as_str().unwrap().to_string())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["老三", "老周"], "known 林霜 is not asked about again");
+    assert_eq!(lib.list_characters(&req.project_id).unwrap().len(), 1, "nothing is written to the cast");
+}
+
+#[tokio::test]
 async fn anthropic_custom_model_sends_an_explicit_output_budget() {
     let _guard = TURN_TEST_LOCK.lock().unwrap();
     let (url, worker) = server(1, |_, body, socket| {

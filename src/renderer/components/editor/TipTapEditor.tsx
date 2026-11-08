@@ -39,6 +39,9 @@ import {
   Type,
   MoreHorizontal,
   ShieldCheck,
+  BookCheck,
+  RefreshCw,
+  Undo2,
 } from 'lucide-react';
 import { useEditorStore } from '../../stores/editor.store';
 import { useProjectStore } from '../../stores/project.store';
@@ -661,6 +664,34 @@ export const TipTapEditor: React.FC = () => {
     openAgentWithTab('audit');
   };
 
+  // 定稿后由后台整理本章：摘要直接写入前情，状态与线索变化进入待确认
+  const isProseNode = activeNode?.level !== 'volume' && activeNode?.level !== 'part';
+  const isFinalized = activeNode?.status === 'finalized';
+  const setChapterStatus = async (status: 'finalized' | 'revised') => {
+    if (!currentProject || !activeNode) return;
+    const id = activeNode.id;
+    await updateNode(id, { status, projectId: currentProject.id });
+    const now = useOutlineStore.getState().activeNode;
+    if (now?.id !== id || now.status !== status) return;
+    if (status === 'finalized') showToast(isFinalized ? '正在重新整理这一章' : '已定稿，正在后台整理这一章的前情', 'info');
+    else showToast('已取消定稿', 'info');
+  };
+
+  useEffect(() => {
+    if (!currentProject) return;
+    const projectId = currentProject.id;
+    return window.api.memory.onUpdated((event) => {
+      if (event.projectId !== projectId) return;
+      if (!event.ok) {
+        showToast(`这一章没有整理完：${event.error ?? '请检查模型后重试'}`, 'error');
+        return;
+      }
+      const count = event.report?.proposals ?? 0;
+      if (event.report?.usedFallback) showToast('没有可用的模型，只记下了这一章的开头和结尾', 'info');
+      else showToast(count > 0 ? `这一章整理好了，有 ${count} 条变化等你确认` : '这一章整理好了', count > 0 ? 'info' : 'success');
+    });
+  }, [currentProject]);
+
   // 角色卡片微交互鼠标悬浮跟踪
   const handleEditorMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = (e.target as HTMLElement).closest('.mention-capsule');
@@ -868,6 +899,14 @@ export const TipTapEditor: React.FC = () => {
           </Tooltip>
           <AgentActionMenu label="更多写作工具" items={[
             { label: isChapterOutlineOpen ? '收起章节目录' : '章节目录', icon: ListTree, onSelect: toggleChapterOutline },
+            ...(isProseNode
+              ? isFinalized
+                ? [
+                    { label: '重新整理本章', icon: RefreshCw, onSelect: () => { void setChapterStatus('finalized'); } },
+                    { label: '取消定稿', icon: Undo2, onSelect: () => { void setChapterStatus('revised'); } },
+                  ]
+                : [{ label: '定稿本章', icon: BookCheck, onSelect: () => { void setChapterStatus('finalized'); } }]
+              : []),
             { label: '核对本章', icon: ShieldCheck, onSelect: handleAudit },
             { label: '润色正文', icon: Eraser, onSelect: handleScanChapterDeAi },
             { label: '拟定章节标题', icon: Sparkles, onSelect: () => setIsTitleModalOpen(true), disabled: activeNode.level === 'volume' },
