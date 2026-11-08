@@ -5,18 +5,19 @@
 import React, { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { CowritePacketProvenance } from '@shared/types/index.js';
-import { summarizePacket } from '@shared/cowrite-provenance';
+import { packetModeLabel, summarizePacket } from '@shared/cowrite-provenance';
 import type { BranchInfo } from '../../stores/agent.store';
 
 export const TurnProvenance: React.FC<{ packet?: CowritePacketProvenance }> = ({ packet }) => {
   const [open, setOpen] = useState(false);
   if (!packet) return null;
   const { included, omitted } = summarizePacket(packet);
+  const modeLabel = packetModeLabel(packet);
   if (included.length === 0 && omitted.length === 0) return null;
   return (
     <div className="max-w-[95%] mt-1 text-[10px] text-zinc-400 dark:text-zinc-500">
       <button type="button" onClick={() => setOpen(!open)} className="text-left hover:text-zinc-600 dark:hover:text-zinc-300">
-        这次带上了：{included.join(' · ') || '只有本轮的话'}{omitted.length > 0 ? `；有 ${omitted.length} 项没带上` : ''}
+        {modeLabel ? `${modeLabel} · ` : ''}这次带上了：{included.join(' · ') || '只有本轮的话'}{omitted.length > 0 ? `；有 ${omitted.length} 项没带上` : ''}
       </button>
       {open && (
         <ul className="mt-1 space-y-0.5 pl-2">

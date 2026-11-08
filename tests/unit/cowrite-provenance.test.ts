@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { summarizePacket } from '../../src/shared/cowrite-provenance';
+import { packetModeLabel, summarizePacket } from '../../src/shared/cowrite-provenance';
 import type { CowritePacketProvenance } from '../../src/shared/types/index';
 
 // 与真机一轮续写记下的来源说明同形：规则与“总是带上”的技法在 S1，“需要时取用”的只在目录
@@ -27,5 +27,11 @@ describe('cowrite provenance line', () => {
     const { included, omitted } = summarizePacket(packet);
     expect(included).toEqual(['规则 1 条', '青灯会', '场景卡', '本章光标前 53 字', '写作技法 去套话']);
     expect(omitted).toEqual(['相关设定：老周']);
+  });
+
+  it('names the mode a reply ran in, except plain chat', () => {
+    expect(packetModeLabel(packet)).toBe('续写');
+    expect(packetModeLabel({ ...packet, mode: 'rewrite' })).toBe('改写');
+    expect(packetModeLabel({ ...packet, mode: 'chat' })).toBeNull();
   });
 });

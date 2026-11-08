@@ -14,6 +14,20 @@ const LAYER_LABELS: Record<string, string> = {
   P: '本章',
 };
 
+const MODE_LABELS: Record<string, string> = {
+  draft: '续写',
+  rewrite: '改写',
+  plan: '规划',
+  brainstorm: '构思',
+  ask: '查设定',
+  check: '核对',
+};
+
+/** 这一轮按什么做的；对话是默认，不单独标出。入口（如选段气泡）可能与面板上选的不同。 */
+export function packetModeLabel(packet: CowritePacketProvenance): string | null {
+  return MODE_LABELS[packet.mode] ?? null;
+}
+
 /**
  * 一行概括：带上了哪些层、哪些具体条目。
  * 写作技法只算正文真正发出去的（S1 里的）；“需要时取用”且没被取用的只在目录里，不算带上。

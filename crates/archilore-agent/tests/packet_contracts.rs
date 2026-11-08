@@ -411,6 +411,38 @@ fn long_conversations_fold_in_blocks_and_alternate() {
 }
 
 #[test]
+fn a_short_conversation_that_fits_is_sent_whole() {
+    // 真机：一轮续写后改写选段，两条消息就被说成“对话太长，只带了结尾”
+    let b = book(1, 4, 400, 3, "novel");
+    let session = b
+        .lib
+        .create_session(ChatSessionInput {
+            project_id: Some(b.project.clone()),
+            ..Default::default()
+        })
+        .unwrap();
+    let draft = "林霜坐下，目光扫过茶楼昏暗的角落。".repeat(40);
+    let user = b
+        .lib
+        .append_message(&session.id, None, "user", "续写下一段", &json!({}))
+        .unwrap();
+    b.lib
+        .append_message(&session.id, Some(&user.id), "assistant", &draft, &json!({}))
+        .unwrap();
+    let history = b.lib.active_path(&session.id).unwrap();
+    for selection in [None, Some("老周微微皱眉。")] {
+        let p = packet(&b, &history, "再看看", selection, 49_152).unwrap();
+        assert_eq!(p.history.len(), 2);
+        assert_eq!(p.history[1].1, draft, "the draft is not cut");
+        assert!(
+            p.omissions.iter().all(|o| !o.contains("对话太长")),
+            "{:?}",
+            p.omissions
+        );
+    }
+}
+
+#[test]
 fn story_memory_reaches_the_packet_as_of_this_chapter() {
     let b = book(3, 40, 400, 6, "novel");
     let chars = b.lib.list_characters(&b.project).unwrap();

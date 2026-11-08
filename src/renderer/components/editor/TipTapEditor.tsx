@@ -60,6 +60,7 @@ import { AgentActionMenu } from '../agent/AgentActionMenu';
 import { showToast } from '../../stores/toast.store';
 import { Tooltip } from '../common/Tooltip';
 import { paragraphFocusWindow } from './focus-band';
+import { insertRange } from './insert-range';
 import type { ContentBlock, Character, CowriteRequestContext } from '@shared/types/index.js';
 import { cowriteAnchor } from '@shared/cowrite-anchor';
 import { recentCharacterStatus } from '@shared/manuscript-rules';
@@ -555,8 +556,7 @@ export const TipTapEditor: React.FC = () => {
         showToast('正文尚未读入，请先重试读取', 'error');
         return;
       }
-      editor.commands.insertContent(proseHtml(text));
-      editor.commands.focus();
+      editor.chain().focus().insertContentAt(insertRange(editor.state.selection), proseHtml(text)).run();
     });
   }, [editor, registerInsertHandler]);
 

@@ -1318,12 +1318,17 @@ fn conversation(
     } else {
         0
     };
-    let verbatim_cap = cap * 3 / 4;
     let cost = |items: &[(String, String)]| {
         items
             .iter()
             .map(|(_, c)| budget.tokens(c) + 4)
             .sum::<usize>()
+    };
+    // 四分之一留给较早对话的备忘；没有需要折叠的较早对话、整段放得下时不必留
+    let verbatim_cap = if boundary == 0 && cost(&turns) <= cap {
+        cap
+    } else {
+        cap * 3 / 4
     };
     while boundary + 2 < n && cost(&turns[boundary..]) > verbatim_cap {
         boundary += 2;
