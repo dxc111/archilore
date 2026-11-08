@@ -4,6 +4,7 @@
 
 import { create } from 'zustand';
 import { getDefaultModelForProvider } from '@shared/models';
+import { storedRequestContext } from '@shared/cowrite-anchor';
 import type { AuditViolation, ChatMessage, ChatSession, CowriteMode, CowriteStreamEvent, CowriteMessageMetadata, CowriteRequestContext } from '@shared/types/index.js';
 import { useEditorStore } from './editor.store';
 import { useOutlineStore } from './outline.store';
@@ -239,9 +240,13 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     const sessionId = get().currentSessionId;
     const projectId = useProjectStore.getState().currentProject?.id;
     if (!sessionId || !projectId || get().isGenerating) return false;
+    // 同一处重发时按原来的材料（选段、光标、模式）再写一版
+    let asked: CowriteRequestContext | undefined;
     try {
       const all = await window.api.chat.getAllMessages(sessionId);
-      const parent = all.find((m) => m.id === userMessageId)?.parentId;
+      const original = all.find((m) => m.id === userMessageId);
+      asked = storedRequestContext(original?.metadata);
+      const parent = original?.parentId;
       if (parent) {
         await window.api.chat.switchBranch(sessionId, parent);
         await get().selectSession(sessionId);
@@ -249,8 +254,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     } catch (err) {
       console.error('Failed to fork:', err);
     }
-    const nodeId = useOutlineStore.getState().activeNode?.id || '';
-    return get().generateCowrite(projectId, nodeId, prompt);
+    const nodeId = asked?.cursor?.nodeId || useOutlineStore.getState().activeNode?.id || '';
+    return get().generateCowrite(projectId, nodeId, prompt, undefined, undefined, undefined, asked);
   },
   activeProvider: 'zai-coding-cn',
   activeModelId: 'glm-5.3-flash',

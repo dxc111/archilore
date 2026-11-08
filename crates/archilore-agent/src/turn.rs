@@ -373,6 +373,17 @@ pub async fn run_turn(
     };
     let mut omissions = packet.omissions.clone();
     let user_message = if original.is_none() {
+        // 记下这一轮的材料，“换一种写法”从同一处重发时按原样带上（选段、光标、模式）
+        let mut asked = json!({ "mode": mode.as_str() });
+        if let Some(sel) = selection {
+            asked["selection"] = json!({ "text": sel });
+        }
+        if let Some(cursor) = &request.cursor {
+            asked["cursor"] = json!(cursor);
+        }
+        if !request.attached_lore_ids.is_empty() {
+            asked["attachedLoreIds"] = json!(request.attached_lore_ids);
+        }
         Some(
             library
                 .append_message(
@@ -380,7 +391,7 @@ pub async fn run_turn(
                     history.last().map(|m| m.id.as_str()),
                     "user",
                     &request.prompt,
-                    &json!({}),
+                    &json!({ "request": asked }),
                 )
                 .map_err(|e| e.to_string())?,
         )

@@ -26,3 +26,45 @@ export function cowriteAnchor(
   }
   return context;
 }
+
+const MODES = ['chat', 'draft', 'rewrite', 'plan', 'brainstorm', 'ask', 'check'] as const;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * 读回作者消息上记下的这一轮材料（后端写在 metadata.request），
+ * 供“换一种写法”从同一处按原样重发：模式、选段、光标、附加设定。
+ */
+export function storedRequestContext(metadata: unknown): CowriteRequestContext | undefined {
+  let raw: unknown = metadata;
+  if (typeof raw === 'string') {
+    try {
+      raw = JSON.parse(raw);
+    } catch {
+      return undefined;
+    }
+  }
+  if (!isRecord(raw) || !isRecord(raw.request)) return undefined;
+  const asked = raw.request;
+  const context: CowriteRequestContext = {};
+  const mode = MODES.find((m) => m === asked.mode);
+  if (mode) context.mode = mode;
+  if (isRecord(asked.selection) && typeof asked.selection.text === 'string' && asked.selection.text.trim()) {
+    context.selection = { text: asked.selection.text };
+  }
+  const cursor = asked.cursor;
+  if (isRecord(cursor) && typeof cursor.nodeId === 'string' && typeof cursor.offset === 'number') {
+    context.cursor = {
+      nodeId: cursor.nodeId,
+      offset: cursor.offset,
+      quoteBefore: typeof cursor.quoteBefore === 'string' ? cursor.quoteBefore : '',
+    };
+  }
+  if (Array.isArray(asked.attachedLoreIds)) {
+    const ids = asked.attachedLoreIds.filter((id): id is string => typeof id === 'string');
+    if (ids.length > 0) context.attachedLoreIds = ids;
+  }
+  return context;
+}

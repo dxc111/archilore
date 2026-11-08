@@ -720,6 +720,16 @@ async fn a_long_selection_is_rewritten_in_segments_that_carry_the_previous_endin
         "no request carries the whole selection"
     );
     assert!(result["turn"]["omissions"].to_string().contains("分成"));
+    // “换一种写法”要从作者消息上读回同一份选段与模式
+    let asked = lib
+        .active_path(&req.session_id)
+        .unwrap()
+        .into_iter()
+        .find(|m| m.role == "user")
+        .unwrap()
+        .metadata;
+    assert_eq!(asked["request"]["mode"], "rewrite");
+    assert_eq!(asked["request"]["selection"]["text"], selection.trim());
 }
 
 #[tokio::test]

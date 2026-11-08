@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { cowriteAnchor } from '../../src/shared/cowrite-anchor';
+import { cowriteAnchor, storedRequestContext } from '../../src/shared/cowrite-anchor';
 import fixture from '../fixtures/prose-offset.json';
 
 // The same fixture is checked in Rust (archilore-agent context::sources):
@@ -25,5 +25,30 @@ describe('cowrite anchor', () => {
     expect(context.fallbackWindow?.before.length).toBe(4000);
     expect(context.fallbackWindow?.after.length).toBe(1000);
     expect(cowriteAnchor('n1', before, '', '   ', true).selection).toBeUndefined();
+  });
+});
+
+describe('regenerating from the same place', () => {
+  it('reads back the mode, selection, cursor and attached lore saved with the author message', () => {
+    const metadata = JSON.stringify({
+      request: {
+        mode: 'rewrite',
+        selection: { text: '老周微微皱眉。' },
+        cursor: { nodeId: 'n1', offset: 28, quoteBefore: '林霜推门。' },
+        attachedLoreIds: ['c1', 7],
+      },
+    });
+    expect(storedRequestContext(metadata)).toEqual({
+      mode: 'rewrite',
+      selection: { text: '老周微微皱眉。' },
+      cursor: { nodeId: 'n1', offset: 28, quoteBefore: '林霜推门。' },
+      attachedLoreIds: ['c1'],
+    });
+  });
+
+  it('ignores messages written before anything was recorded', () => {
+    expect(storedRequestContext({})).toBeUndefined();
+    expect(storedRequestContext('not json')).toBeUndefined();
+    expect(storedRequestContext({ request: { mode: 'unknown' } })).toEqual({});
   });
 });
