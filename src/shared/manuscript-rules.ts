@@ -215,6 +215,13 @@ export function plainReply(content: string): string {
     .replace(/^#{1,6}\s+/gm, '');
 }
 
+/** 写作技法的正文给作者读：去掉与包名相同的开头标题，以及 Markdown 记号 */
+export function skillReading(name: string, body: string): string {
+  const lines = (body || '').trim().split('\n');
+  if (lines[0] && lines[0].replace(/^#{1,6}\s*/, '').trim() === name.trim()) lines.shift();
+  return plainReply(lines.join('\n')).trim();
+}
+
 export function insertableDraft(content: string): string | null {
   return plainReply(content).trim() || null;
 }

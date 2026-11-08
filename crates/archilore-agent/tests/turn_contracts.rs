@@ -560,6 +560,23 @@ async fn turns_send_real_history_and_keep_the_system_prefix_byte_identical() {
 }
 
 #[tokio::test]
+async fn cliches_in_a_draft_are_listed_beside_the_reply() {
+    let _guard = TURN_TEST_LOCK.lock().unwrap();
+    let (_dir, lib, mut req) = fixture();
+    let (url, worker) = server(1, |_, _, socket| {
+        complete(socket, "老周终于抬起头，眼中闪过一丝复杂的情绪。");
+    });
+    req.base_url = url;
+    req.mode = Some("draft".into());
+    let result = run_turn(lib.clone(), req.clone(), |_| {}).await.unwrap();
+    worker.join().unwrap();
+    let cliches = result["turn"]["cliches"].as_array().unwrap();
+    assert_eq!(cliches.len(), 1, "{result}");
+    assert_eq!(cliches[0]["text"], "眼中闪过一丝复杂");
+    assert!(cliches[0]["suggestion"].as_str().unwrap().contains("瞳孔"));
+}
+
+#[tokio::test]
 async fn anthropic_turns_ask_for_prompt_caching() {
     let _guard = TURN_TEST_LOCK.lock().unwrap();
     let (_dir, lib, mut req) = fixture();

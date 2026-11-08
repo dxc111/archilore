@@ -8,6 +8,7 @@ import { FolderOpen, Trash2 } from 'lucide-react';
 import { useProjectStore } from '../../stores/project.store';
 import { showToast } from '../../stores/toast.store';
 import type { WritingSkill, WritingSkillMode } from '@shared/types/index.js';
+import { skillReading } from '@shared/manuscript-rules';
 
 const MODE_LABELS: Record<WritingSkillMode | 'off', string> = {
   always: '总是带上',
@@ -103,7 +104,7 @@ export const WritingSkillsTab: React.FC = () => {
               </div>
             </div>
             {open === skill.name && (
-              <pre className="mt-2 whitespace-pre-wrap text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-300 font-sans">{skill.body}</pre>
+              <pre className="mt-2 whitespace-pre-wrap text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-300 font-sans">{skillReading(skill.name, skill.body)}</pre>
             )}
           </div>
         ))}

@@ -777,7 +777,20 @@ pub async fn run_turn(
     let mut provenance = packet.provenance.clone();
     provenance["actualInput"] = json!(first_input);
     let full = join_continuation(base, &text);
-    let record = json!({"turnId":turn_id,"provider":provider,"modelId":request.model_id,"mode":mode.as_str(),"ttftMs":ttft,"totalMs":started.elapsed().as_millis() as u64,"usage":{"input":usage[0],"output":usage[1],"cacheRead":usage[2],"cacheWrite":usage[3]},"tools":traces,"omissions":omissions,"packet":provenance,"contextLevel":packet.level,"retriedAfterContextExceeded":retried,"status":status,"error":error,"proposals":metadata["proposals"],"locationProposals":metadata["locationProposals"],"foreshadowingProposals":metadata["foreshadowingProposals"],"outlineDeletions":metadata["outlineDeletions"],"entryProposals":metadata["entryProposals"],"stateProposals":metadata["stateProposals"],"outlineChanges":metadata["outlineChanges"],"skillsUsed":skills_used});
+    // 正文草稿里的常见套话列在回复旁；模型即使带着“去套话”也会漏写，作者插入前能看到
+    let cliches: Vec<Value> = if matches!(mode, Mode::Draft | Mode::Rewrite | Mode::Chat) {
+        archilore_narrative::lint_de_ai(&full)["issues"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|i| i["category"] == "cliche")
+            .take(8)
+            .map(|i| json!({"text": i["matchedText"], "suggestion": i["suggestion"]}))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let record = json!({"cliches": cliches, "turnId":turn_id,"provider":provider,"modelId":request.model_id,"mode":mode.as_str(),"ttftMs":ttft,"totalMs":started.elapsed().as_millis() as u64,"usage":{"input":usage[0],"output":usage[1],"cacheRead":usage[2],"cacheWrite":usage[3]},"tools":traces,"omissions":omissions,"packet":provenance,"contextLevel":packet.level,"retriedAfterContextExceeded":retried,"status":status,"error":error,"proposals":metadata["proposals"],"locationProposals":metadata["locationProposals"],"foreshadowingProposals":metadata["foreshadowingProposals"],"outlineDeletions":metadata["outlineDeletions"],"entryProposals":metadata["entryProposals"],"stateProposals":metadata["stateProposals"],"outlineChanges":metadata["outlineChanges"],"skillsUsed":skills_used});
     metadata["turn"] = record.clone();
     metadata["isPaused"] = json!(status == "paused");
     metadata["omissions"] = record["omissions"].clone();

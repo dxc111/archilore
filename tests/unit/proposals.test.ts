@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backfillReason, insertableDraft, plainReply, recentCharacterStatus } from '../../src/shared/manuscript-rules';
+import { backfillReason, insertableDraft, plainReply, recentCharacterStatus, skillReading } from '../../src/shared/manuscript-rules';
 
 describe('story memory wording', () => {
   it('shows the most useful recorded states first', () => {
@@ -21,5 +21,12 @@ describe('伴写回复里的 Markdown 记号', () => {
   it('去掉粗体与标题记号，正文标点不动', () => {
     expect(plainReply('## 规划\n1. **第二章 · 官府风波**\n   - **概述**：林霜前往官府。')).toBe('规划\n1. 第二章 · 官府风波\n   - 概述：林霜前往官府。');
     expect(insertableDraft('**“我只想知道。”**她说。')).toBe('“我只想知道。”她说。');
+  });
+});
+
+describe('写作技法正文', () => {
+  it('去掉重复包名的标题与 Markdown 记号', () => {
+    expect(skillReading('去套话', '# 去套话\n\n写作时遵守：\n\n1. **不写**套话。')).toBe('写作时遵守：\n\n1. 不写套话。');
+    expect(skillReading('悬疑诡计', '## 布线\n线索要公平。')).toBe('布线\n线索要公平。');
   });
 });

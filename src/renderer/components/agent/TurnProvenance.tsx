@@ -49,3 +49,22 @@ export const BranchSwitcher: React.FC<{ info?: BranchInfo; onSwitch: (messageId:
     </div>
   );
 };
+
+/** 草稿里的常见套话：只提示，不改稿，作者自己决定 */
+export const ClicheNote: React.FC<{ cliches?: Array<{ text: string; suggestion: string }> }> = ({ cliches }) => {
+  const [open, setOpen] = useState(false);
+  if (!cliches || cliches.length === 0) return null;
+  return (
+    <div className="max-w-[95%] mt-1 text-[10px] text-amber-700/80 dark:text-amber-300/80">
+      <button type="button" onClick={() => setOpen(!open)} className="text-left hover:text-amber-800 dark:hover:text-amber-200">
+        有 {cliches.length} 处常见套话：{cliches.slice(0, 2).map((c) => `「${c.text}」`).join('、')}{cliches.length > 2 ? ' 等' : ''}
+      </button>
+      {open && (
+        <ul className="mt-1 space-y-0.5 pl-2 text-zinc-500 dark:text-zinc-400">
+          {cliches.map((c, i) => <li key={`${c.text}-${i}`}>「{c.text}」：{c.suggestion}</li>)}
+        </ul>
+      )}
+    </div>
+  );
+};
+

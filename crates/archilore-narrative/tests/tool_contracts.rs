@@ -331,3 +331,17 @@ async fn new_chapters_default_to_the_volume_being_written() {
     assert_eq!(outline.roots.len(), 1, "nothing lands outside the volume");
     assert_eq!(outline.roots[0].children.len(), 3);
 }
+
+#[test]
+fn cliches_match_with_or_without_le() {
+    // 真机草稿：去套话已发给模型，仍写了“眼中闪过一丝复杂的情绪”，而原规则只认“了一丝”
+    for text in [
+        "老周终于抬起头，眼中闪过一丝复杂的情绪。",
+        "他眼底闪过了一抹冷冽的杀机。",
+        "她嘴角勾起一抹玩味的弧度。",
+    ] {
+        let found = lint_de_ai(text);
+        assert_eq!(found["totalIssues"], 1, "{text}: {found}");
+    }
+    assert_eq!(lint_de_ai("他抬眼看了看门口，又低下头。")["totalIssues"], 0);
+}

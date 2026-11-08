@@ -217,6 +217,8 @@ export interface CowriteTurnRecord {
   locationProposals?: LocationProposalPayload[];
   foreshadowingProposals?: ForeshadowingProposalPayload[];
   outlineDeletions?: OutlineDeletionPayload[];
+  /** 草稿里检出的常见套话，作者插入前参考 */
+  cliches?: Array<{ text: string; suggestion: string }>;
 }
 
 export interface CowriteMessageMetadata {

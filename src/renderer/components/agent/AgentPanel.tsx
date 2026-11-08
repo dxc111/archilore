@@ -82,7 +82,7 @@ import { ForeshadowConfirm, OutlineDeletionConfirm } from './PendingConfirmCard'
 import { LoreEntriesTab } from './LoreEntriesTab';
 import { ProposalInbox, SessionProposalCard } from './ProposalInbox';
 import { MemoryBackfillCard } from './MemoryBackfillCard';
-import { BranchSwitcher, TurnProvenance } from './TurnProvenance';
+import { BranchSwitcher, ClicheNote, TurnProvenance } from './TurnProvenance';
 import { replyIsProse } from '@shared/cowrite-provenance';
 import type { Axiom, AxiomCategory, CowriteMessageMetadata, LoreScope } from '@shared/types/index.js';
 
@@ -1010,6 +1010,7 @@ export const AgentPanel: React.FC = () => {
                   <BranchSwitcher info={branches[m.id]} disabled={isGenerating} onSwitch={(id) => void switchToBranch(id)} />
                 )}
                 {m.role === 'assistant' && !isGenerating && <TurnProvenance packet={m.metadata?.turn?.packet} />}
+                {m.role === 'assistant' && !isGenerating && <ClicheNote cliches={m.metadata?.turn?.cliches} />}
                 {turnError(m) && (
                   <div className="w-full mt-1 space-y-2 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-300" role="status">
                     <p>{m.content ? '这次生成未完成，已有草稿已保留。' : '这次未能生成草稿。'}可以检查模型后重试。</p>
