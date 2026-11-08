@@ -1081,7 +1081,11 @@ export const AgentPanel: React.FC = () => {
                     <OutlineDeletionConfirm key={`del_${m.id}_${prop.nodeId}`} proposal={prop} messageId={m.id} />
                   ))}
 
-                {m.role === 'assistant' && <OutlineDraftList text={m.content} />}
+                {/* 已有大纲提议卡时，不再从回复文字里另列章节，免得同一批章节有两个入口 */}
+                {m.role === 'assistant' &&
+                  !((m.metadata as { outlineChanges?: unknown[] } | undefined)?.outlineChanges?.length) && (
+                    <OutlineDraftList text={m.content} />
+                  )}
 
                 {m.role === 'assistant' && m.id !== 'init' && !isGenerating && draftPaused(m.metadata) && (
                   <div className="mt-2 flex w-full items-center justify-between gap-2 text-[11px]">
