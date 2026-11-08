@@ -7,6 +7,7 @@ import { History } from 'lucide-react';
 import { showToast } from '../../stores/toast.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import type { BackfillEstimate, BackfillProgress } from '@shared/types/index.js';
+import { backfillReason } from '@shared/manuscript-rules';
 
 export const MemoryBackfillCard: React.FC<{ projectId: string }> = ({ projectId }) => {
   const [estimate, setEstimate] = useState<BackfillEstimate | null>(null);
@@ -60,7 +61,7 @@ export const MemoryBackfillCard: React.FC<{ projectId: string }> = ({ projectId 
       ) : (
         <>
           <p className="text-[11px] text-zinc-500 leading-relaxed">
-            有 {estimate.chapters} 章还没有摘要，伴写写后面的章节时看不到它们的前情。整理会把这些章节发给所选模型，约读取 {Math.ceil(estimate.estimatedTokens / 1000)}k token；可以随时停止，下次接着整理。
+            {backfillReason(estimate)}整理会把这些章节发给所选模型，约读取 {Math.ceil(estimate.estimatedTokens / 1000)}k token；可以随时停止，下次接着整理。
           </p>
           <button type="button" onClick={() => void start()} className="btn-primary h-7 px-3 text-[11px]">开始整理</button>
         </>

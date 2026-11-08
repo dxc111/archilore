@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { packetModeLabel, summarizePacket } from '../../src/shared/cowrite-provenance';
+import { packetModeLabel, replyIsProse, summarizePacket } from '../../src/shared/cowrite-provenance';
 import type { CowritePacketProvenance } from '../../src/shared/types/index';
 
 // 与真机一轮续写记下的来源说明同形：规则与“总是带上”的技法在 S1，“需要时取用”的只在目录
@@ -33,5 +33,18 @@ describe('cowrite provenance line', () => {
     expect(packetModeLabel(packet)).toBe('续写');
     expect(packetModeLabel({ ...packet, mode: 'rewrite' })).toBe('改写');
     expect(packetModeLabel({ ...packet, mode: 'chat' })).toBeNull();
+  });
+
+  it('lists the outline that planning carries', () => {
+    const planning = { ...packet, mode: 'plan' as const, layers: [{ layer: 'M0', included: [{ kind: 'outline', label: '6 项' }], omitted: [], estimatedTokens: 40 }] };
+    expect(summarizePacket(planning).included).toEqual(['大纲 6 项']);
+  });
+
+  it('offers inserting only for replies that are prose drafts', () => {
+    expect(replyIsProse('draft')).toBe(true);
+    expect(replyIsProse('chat')).toBe(true);
+    expect(replyIsProse(undefined)).toBe(true);
+    expect(replyIsProse('plan')).toBe(false);
+    expect(replyIsProse('check')).toBe(false);
   });
 });

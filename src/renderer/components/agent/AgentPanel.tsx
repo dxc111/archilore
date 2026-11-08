@@ -83,6 +83,7 @@ import { LoreEntriesTab } from './LoreEntriesTab';
 import { ProposalInbox, SessionProposalCard } from './ProposalInbox';
 import { MemoryBackfillCard } from './MemoryBackfillCard';
 import { BranchSwitcher, TurnProvenance } from './TurnProvenance';
+import { replyIsProse } from '@shared/cowrite-provenance';
 import type { Axiom, AxiomCategory, CowriteMessageMetadata, LoreScope } from '@shared/types/index.js';
 
 function draftPaused(metadata: CowriteMessageMetadata | undefined): boolean {
@@ -1100,7 +1101,7 @@ export const AgentPanel: React.FC = () => {
                 {m.role === 'assistant' && m.id !== 'init' && !m.id.startsWith('welcome_') && Boolean(m.content?.trim()) && !isGenerating && (
                   <div className="mt-1.5 flex w-full flex-wrap items-center justify-end gap-2 text-[11px] text-zinc-500">
                     {(() => {
-                      const prose = insertableDraft(m.content);
+                      const prose = replyIsProse(m.metadata?.turn?.mode) ? insertableDraft(m.content) : null;
                       if (prose && currentProject && activeNode) {
                         return (
                           <button

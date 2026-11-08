@@ -2,8 +2,7 @@
 // Archilore — 当前版本稿纸规则
 // 与 docs/PROJECT-SPEC.md 的验收对齐：确认前不入库、核对只出清单、按预算说明少了什么。
 // ============================================================================
-
-import type { Project, Series, WritingStyleProfile } from './types/index.js';
+import type { BackfillEstimate, Project, Series, WritingStyleProfile } from './types/index.js';
 
 export const MANUSCRIPT_LEAVES_NOTICE =
   '稿件文件在本机。使用云端模型时，这次发送的正文和设定会离开电脑；只有本地模型不离开这台电脑。';
@@ -424,4 +423,12 @@ export function bookWritingStyle(
   if (!owner) return own;
   const shared = owner.settings?.writingStyle ?? {};
   return own.pov ? { ...shared, pov: own.pov } : shared;
+}
+
+/** 卡片第一句：没有摘要与摘要过期分开说，作者才知道为什么要整理 */
+export function backfillReason(estimate: Pick<BackfillEstimate, 'missing' | 'stale'>): string {
+  const parts: string[] = [];
+  if (estimate.missing > 0) parts.push(`${estimate.missing} 章还没有摘要`);
+  if (estimate.stale > 0) parts.push(`${estimate.stale} 章改过之后摘要还没更新`);
+  return parts.length > 0 ? `有 ${parts.join('，')}，伴写写后面的章节时用不上它们的前情。` : '';
 }

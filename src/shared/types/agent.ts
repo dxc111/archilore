@@ -40,5 +40,7 @@ export interface AuditViolation {
   message: string;
   rule: string;
   suggestion: string;
+  /** 正文里的原句，点开可定位 */
+  quote?: string;
   relatedId?: string;
 }

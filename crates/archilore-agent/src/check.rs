@@ -100,12 +100,38 @@ fn reference(
     Ok(material.join("\n\n"))
 }
 
-fn valid(row: &Value) -> bool {
-    ["message", "rule", "suggestion"]
-        .iter()
-        .all(|k| row[k].is_string())
-        && TYPES.contains(&row["type"].as_str().unwrap_or(""))
-        && ["error", "warning"].contains(&row["severity"].as_str().unwrap_or(""))
+/// 把模型列出的一条疑点整理成固定字段。只要有说明就保留：小模型常写错类型、
+/// 漏掉建议，整条丢掉会让作者以为“没有冲突”。
+fn normalize(row: &Value) -> Option<Value> {
+    let text = |k: &str| row[k].as_str().map(str::trim).unwrap_or("").to_string();
+    let message = text("message");
+    if message.is_empty() {
+        return None;
+    }
+    let raw_type = text("type");
+    let kind = if TYPES.contains(&raw_type.as_str()) {
+        raw_type.as_str()
+    } else {
+        match raw_type.as_str() {
+            t if t.contains("人物") || t.contains("角色") => "character",
+            t if t.contains("地") => "geography",
+            t if t.contains("时间") => "timeline",
+            t if t.contains("伏笔") || t.contains("线索") => "foreshadowing",
+            _ => "axiom",
+        }
+    };
+    let severity = match text("severity").as_str() {
+        "error" | "high" | "严重" | "错误" => "error",
+        _ => "warning",
+    };
+    Some(json!({
+        "type": kind,
+        "severity": severity,
+        "message": message,
+        "rule": text("rule"),
+        "suggestion": text("suggestion"),
+        "quote": text("quote"),
+    }))
 }
 
 /// Check one chapter. `node` gives "as of this chapter"; without it the
@@ -155,14 +181,14 @@ pub async fn check_chapter(
         let Some(rows) = value["violations"].as_array() else {
             return fallback("核对结果格式无效".into());
         };
-        for row in rows.iter().filter(|r| valid(r)) {
+        for row in rows.iter().filter_map(normalize) {
             let duplicate = violations.iter().any(|v| {
                 v["message"] == row["message"]
                     || (!row["quote"].as_str().unwrap_or("").is_empty()
                         && v["quote"] == row["quote"])
             });
             if !duplicate {
-                violations.push(row.clone());
+                violations.push(row);
             }
         }
     }

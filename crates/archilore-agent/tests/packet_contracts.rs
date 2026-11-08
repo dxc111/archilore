@@ -411,6 +411,47 @@ fn long_conversations_fold_in_blocks_and_alternate() {
 }
 
 #[test]
+fn planning_with_a_chapter_open_sees_the_existing_outline() {
+    // 真机：打开第一章时规划，模型看不到已有章节，把“第一章”又提议新建一遍
+    let b = book(2, 3, 400, 3, "novel");
+    let plan = |mode: Mode| {
+        build_packet(
+            &b.lib,
+            &PacketInput {
+                project_id: &b.project,
+                node_id: Some(&b.current),
+                mode,
+                history: &[],
+                request: "再规划两章",
+                selection: None,
+                cursor: None,
+                fallback: None,
+                attached: &[],
+                draft_tail: None,
+                tools: true,
+                session_skills: &[],
+            },
+            &budget(49_152),
+            0,
+        )
+        .unwrap()
+    };
+    let p = plan(Mode::Plan);
+    assert!(p.system.contains("【大纲】"), "{}", p.system);
+    for title in ["第一卷", "第二卷", "第1章", "第6章"] {
+        assert!(p.system.contains(title), "outline lists {title}: {}", p.system.split("【大纲】").nth(1).unwrap_or(""));
+    }
+    assert!(
+        p.system.contains("- 第一卷（id："),
+        "volumes carry the id that new chapters go under"
+    );
+    assert!(
+        !plan(Mode::Draft).system.contains("【大纲】"),
+        "drafting keeps its prefix as before"
+    );
+}
+
+#[test]
 fn a_short_conversation_that_fits_is_sent_whole() {
     // 真机：一轮续写后改写选段，两条消息就被说成“对话太长，只带了结尾”
     let b = book(1, 4, 400, 3, "novel");

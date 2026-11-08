@@ -63,6 +63,8 @@ interface AgentState {
   forkFrom: (userMessageId: string, prompt: string) => Promise<boolean>;
   isAuditing: boolean;
   auditError: string | null;
+  /** 最近一次核对完成的章节；用来区分“核对过、没有冲突”和“还没核对” */
+  auditedNodeId: string | null;
   streamText: string;
   violations: AuditViolation[];
   dismissedProposalKeys: string[];
@@ -218,6 +220,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   isGenerating: false,
   isAuditing: false,
   auditError: null,
+  auditedNodeId: null,
   streamText: '',
   violations: [],
   dismissedProposalKeys: readDismissedProposals(),
@@ -734,7 +737,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     try {
       const nodeId = useOutlineStore.getState().activeNode?.id;
       const result = await window.api.agent.audit({ projectId, text, nodeId });
-      set({ violations: result?.violations || [], auditError: null });
+      set({ violations: result?.violations || [], auditError: null, auditedNodeId: nodeId ?? null });
       return result?.violations || [];
     } catch (err) {
       console.error('Audit failed:', err);

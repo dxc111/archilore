@@ -448,7 +448,20 @@ fn backfill_targets(lib: &Library, project: &str) -> Result<Vec<(OutlineNode, St
 pub fn backfill_estimate(lib: &Library, project: &str) -> Result<Value, String> {
     let targets = backfill_targets(lib, project)?;
     let tokens: usize = targets.iter().map(|(_, t)| estimate_tokens(t) + 800).sum();
-    Ok(json!({"chapters": targets.len(), "estimatedTokens": tokens}))
+    // 有摘要但正文改过的章节，界面说“摘要还没更新”，不说“没有摘要”
+    let summarized: std::collections::HashSet<String> = lib
+        .rolling_summaries(project)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter_map(|s| s["nodeId"].as_str().map(str::to_string))
+        .collect();
+    let stale = targets.iter().filter(|(n, _)| summarized.contains(&n.id)).count();
+    Ok(json!({
+        "chapters": targets.len(),
+        "missing": targets.len() - stale,
+        "stale": stale,
+        "estimatedTokens": tokens
+    }))
 }
 
 /// Summarize every chapter that needs it, in reading order. Resumable:

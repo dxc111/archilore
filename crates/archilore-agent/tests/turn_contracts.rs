@@ -784,3 +784,40 @@ async fn chapter_checks_read_long_chapters_in_segments_and_merge_findings() {
             .unwrap();
     assert_eq!(offline["usedFallback"], true);
 }
+
+#[tokio::test]
+async fn loosely_written_findings_are_kept_not_dropped() {
+    let _guard = TURN_TEST_LOCK.lock().unwrap();
+    let (_dir, lib, req) = fixture();
+    // 小模型常写中文类型、漏掉建议；整条丢掉会让作者以为“没有冲突”
+    let (url, worker) = server(1, |_, _, socket| {
+        let content = json!({"violations":[
+            {"type":"规则","severity":"high","message":"青灯会的人进了官府","rule":"青灯不入官府","quote":"走进了雾港官府"},
+            {"type":"axiom","severity":"warning","message":"  "}
+        ]})
+        .to_string();
+        json_reply(socket, &content);
+    });
+    let model = archilore_agent::ModelConfig {
+        provider: "custom".into(),
+        model: "fixture".into(),
+        key: "sk-test-secret".into(),
+        base: url,
+    };
+    let result = archilore_agent::check_chapter(
+        &lib,
+        &req.project_id,
+        None,
+        "昨夜，青灯会的三个人走进了雾港官府。",
+        Ok(model),
+    )
+    .await
+    .unwrap();
+    worker.join().unwrap();
+    let rows = result["violations"].as_array().unwrap();
+    assert_eq!(rows.len(), 1, "{result}");
+    assert_eq!(rows[0]["type"], "axiom");
+    assert_eq!(rows[0]["severity"], "error");
+    assert_eq!(rows[0]["suggestion"], "");
+    assert_eq!(rows[0]["quote"], "走进了雾港官府");
+}

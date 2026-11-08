@@ -19,6 +19,8 @@ export const ChapterReviewList: React.FC = () => {
   const auditError = useAgentStore((state) => state.auditError);
   const auditContent = useAgentStore((state) => state.auditContent);
   const dismissViolation = useAgentStore((state) => state.dismissViolation);
+  const auditedNodeId = useAgentStore((state) => state.auditedNodeId);
+  const checkedHere = Boolean(activeNode?.id) && auditedNodeId === activeNode?.id;
   const [hooks, setHooks] = useState<PlotHook[]>([]);
 
   useEffect(() => {
@@ -84,8 +86,10 @@ export const ChapterReviewList: React.FC = () => {
         <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-100">本章核对</div>
         <p className="text-[11px] text-zinc-400 mt-1">清单只供你自己改。打开它不会替换正文。</p>
       </div>
-      {findings.length === 0 ? (
-        <p className="text-xs text-zinc-500">这一章暂时没有列出疑点。</p>
+      {findings.length === 0 && violations.length === 0 && !isAuditing ? (
+        <p className="text-xs text-zinc-500">
+          {checkedHere ? '模型看过了，没有发现和设定冲突的地方。' : '这一章暂时没有列出疑点。'}
+        </p>
       ) : (
         findings.map((finding) => (
           <div key={finding.id} className="px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-900">
@@ -110,8 +114,17 @@ export const ChapterReviewList: React.FC = () => {
 
       {violations.map((violation, index) => (
         <div key={`${violation.type}-${index}`} className="px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-900">
-          <div className="text-xs font-medium text-zinc-800 dark:text-zinc-100">模型记下的一处</div>
-          <div className="text-[11px] text-zinc-500 mt-0.5">{violation.message}</div>
+          <button
+            type="button"
+            disabled={!violation.quote}
+            onClick={() => violation.quote && requestFocusSnippet(violation.quote)}
+            className="w-full text-left cursor-pointer disabled:cursor-default"
+          >
+            <div className="text-xs font-medium text-zinc-800 dark:text-zinc-100">{violation.message}</div>
+            {violation.rule && <div className="text-[11px] text-zinc-500 mt-0.5">对照：{violation.rule}</div>}
+            {violation.quote && <div className="text-[11px] text-zinc-400 mt-0.5">原句：{violation.quote}</div>}
+            {violation.suggestion && <div className="text-[11px] text-zinc-500 mt-0.5">可以：{violation.suggestion}</div>}
+          </button>
           <button
             type="button"
             className="mt-1.5 text-[11px] text-zinc-400 cursor-pointer"

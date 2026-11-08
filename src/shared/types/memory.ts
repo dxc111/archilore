@@ -114,6 +114,10 @@ export interface SkillImportReport {
 
 export interface BackfillEstimate {
   chapters: number;
+  /** 从没整理过的章节 */
+  missing: number;
+  /** 有摘要、但正文改过还没更新的章节 */
+  stale: number;
   estimatedTokens: number;
   running: boolean;
 }

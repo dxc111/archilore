@@ -23,6 +23,13 @@ const MODE_LABELS: Record<string, string> = {
   check: '核对',
 };
 
+/** 这些模式的回复是方案或说明，不是可以插进正文的草稿 */
+const NOT_PROSE = new Set(['plan', 'brainstorm', 'ask', 'check']);
+
+export function replyIsProse(mode: string | undefined): boolean {
+  return !mode || !NOT_PROSE.has(mode);
+}
+
 /** 这一轮按什么做的；对话是默认，不单独标出。入口（如选段气泡）可能与面板上选的不同。 */
 export function packetModeLabel(packet: CowritePacketProvenance): string | null {
   return MODE_LABELS[packet.mode] ?? null;
@@ -44,6 +51,9 @@ export function summarizePacket(packet: CowritePacketProvenance): { included: st
       skills.push(...layer.included.filter((i) => i.kind === 'skill').map((i) => i.label));
     } else if (layer.layer === 'K' && layer.included.length > 0) {
       included.push(layer.included.slice(0, 4).map((i) => i.label).join('、') + (layer.included.length > 4 ? ` 等 ${layer.included.length} 条` : ''));
+    } else if (layer.layer === 'M0' && layer.included.some((i) => i.kind === 'outline')) {
+      const outline = layer.included.find((i) => i.kind === 'outline');
+      if (outline) included.push(`大纲 ${outline.label}`);
     } else if (layer.layer === 'M0' && layer.included.length > 0) {
       const chapters = layer.included.filter((i) => i.kind === 'summary').length;
       const texts = layer.included.filter((i) => i.kind === 'chapter_text').length;
