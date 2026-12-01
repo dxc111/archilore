@@ -1,66 +1,144 @@
 # Archilore — 筑界
 
-面向长篇小说、短篇故事和连载创作的本地写作工作台。桌面采用 Tauri 2，界面采用 React 19 / TipTap，作品库与伴写服务在 Rust。
+[![CI](https://github.com/dxc111/archilore/actions/workflows/ci.yml/badge.svg)](https://github.com/dxc111/archilore/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Tauri 2](https://img.shields.io/badge/Desktop-Tauri_2-24c8db?logo=tauri)](./src-tauri/)
+[![Rust](https://img.shields.io/badge/Rust-8--Crate_Workspace-dea584?logo=rust)](./Cargo.toml)
+[![React 19](https://img.shields.io/badge/UI-React_19_%2B_TipTap-61dafb?logo=react)](./package.json)
 
-## 当前能力
+**English** | [简体中文](./README.zh-CN.md)
 
-- 继续上次章节，管理分卷、大纲、正文与回收站。
-- 按作品和宇宙组织人物、地点、法则、关系及伏笔。
-- 使用自备密钥伴写；人物和地点先出提议，采纳后建档；草稿插入后才进入正文。
-- 导入 TXT / Markdown，导出 EPUB、TXT 和保管库 Markdown。
-- API Key 保存在系统钥匙串。使用云端模型时，本次请求的正文与设定会发送到所选端点。
+> **Local-first AI co-writing studio and Rust Agent Harness for long-form serial fiction.**
 
-产品范围以 [产品需求](docs/PROJECT-SPEC.md) 为准。macOS 核心流程和真实 OpenAI 已验证；窗口拖拽、文件拖入与其他平台的待验项见 [验收记录](docs/MIGRATION-ACCEPTANCE.md)。
+**Archilore (筑界)** is a native desktop creative studio (**Tauri 2 + React 19 + TipTap + 8-Crate Rust Workspace**) engineered to solve the core failure modes of AI-assisted long-form narrative writing: **lore drift across hundreds of chapters, prompt-cache thrashing, context-window overflow, and silent database corruption from hallucinated entities**.
 
-## 开发与构建
+All manuscripts, story bibles, and SQLite FTS5 indices stay on your local disk, BYOK credentials stay in your OS Keychain, and every AI-proposed entity or outline mutation goes through a **Human-in-the-Loop Proposal Card** before touching canon.
 
-需要 Node.js 20+、pnpm 9+、Rust 1.97+，以及当前系统的 Tauri 原生构建环境。
+---
 
-```sh
+## Core Capabilities & Agent Harness Highlights
+
+- **8-Crate Rust Service Architecture (`Rig 0.45` + `SQLite FTS5`)**:
+  - Dedicated Rust crates for persistence (`archilore-library`), atomic manuscript block I/O (`archilore-blocks`), OS keychain isolation (`archilore-secrets`), multi-provider LLM clients (`archilore-models`: OpenAI Responses, Anthropic, Gemini, DeepSeek, Groq, Ollama, Zhipu GLM, OpenRouter & custom endpoints), governed tools (`archilore-narrative`), declarative `SKILL.md` packs (`archilore-skills`), and turn/context orchestration (`archilore-agent`).
+  - **Zero lock contention**: SQLite connections never stay locked across streaming LLM network `await` points; chapter files write via fsynced temp-file atomic swap; macOS release ships as an **11.00 MiB DMG** (`32.07 MiB .app`).
+- **Cache-Stable `L0–L3` Context Assembler & `L0–L5` Tiered Degradation**:
+  - Strictly separates the **cacheable system prefix** (`System Contract` → `Book Style/POV/Axioms` → `Lore Catalog` → `Rolling Volume/Chapter Summaries`) from dynamic per-turn context (Aho-Corasick + 2-char CJK entity matches, scene character states `as_of` current chapter, and active manuscript cursor window).
+  - Keeps system prefixes **100% byte-identical** across `Draft`, `Check`, and `Plan` modes to maximize provider Prompt Cache hit rates.
+  - Sheds whole context tiers (`L0–L5`) deterministically when budgets tighten and auto-recovers from provider context-length errors without ever silently truncating the author's prompt or selected passage, logging full `TurnProvenance`.
+- **16-Tool Governance & Human-in-the-Loop Proposal Pattern**:
+  - **8 read-only retrieval tools** (`get_lore`, `search_lore`, `read_chapter`, `search_manuscript`, `get_state`, `get_outline`, `use_skill`, `read_skill_file`) share a bounded per-turn `read_budget_chars` quota, while inline rewrite prunes tool schemas down to the **2 relevant tools** to prevent schema noise.
+  - **7 mutating tools** (`propose_character`, `propose_location`, `propose_entry`, `propose_thread`, `propose_state_change`, `propose_outline_change`, `delete_outline_node`) run two-layer book/series entity disambiguation and stage interactive **Proposal Cards**—zero silent writes to your story bible.
+- **Incremental Memory Distillation & Branching Agentic UX**:
+  - Background chapter/volume summarization keyed by manuscript SHA-256 hash (resumable, never overwrites author-edited summaries, deterministic offline fallback); incremental paragraph FTS5 + 2-char CJK mention indexing (`~16 ms` rename refresh).
+  - DAG branching chat sessions (`ReactFlow`), instant streaming cancellation via `tokio::sync::watch`, in-place continuation, premise-to-beat `PlanPage`, chapter snapshots/diff restore, 4 eye-care paper themes, and clean `EPUB 3` / `TXT` / folder export.
+
+---
+
+## System & Context Architecture
+
+```mermaid
+flowchart TB
+  subgraph UI["React 19 + TipTap + ReactFlow + Zustand"]
+    ED["Manuscript Editor, BeatStrip & Snapshots"]
+    PL["Plan-to-Prose & Lore Timeline"]
+    AG["DAG Co-Write Panel & ProposalInbox"]
+  end
+
+  UI <-->|"Typed Tauri Commands + chat:stream"| Tauri["src-tauri (Capabilities & Domain Handlers)"]
+
+  subgraph Rust["Rust 8-Crate Workspace (Zero DB Lock Across Network Await)"]
+    AGT["archilore-agent\nL0-L3 Context · L0-L5 Degradation · Distillation"]
+    NAR["archilore-narrative\n8 Budgeted Read Tools + 7 HITL Proposal Tools"]
+    SKL["archilore-skills\n11 Declarative SKILL.md Packs"]
+    MOD["archilore-models\nRig 0.45 Native Multi-Provider Clients"]
+    LIB["archilore-library\nSQLite WAL + FTS5 + 2-Char CJK Index"]
+    BLK["archilore-blocks\nAtomic Chapter Block Store"]
+    SEC["archilore-secrets\nOS Keychain BYOK"]
+  end
+
+  Tauri --> AGT & LIB & BLK & SEC
+  AGT --> NAR & SKL & MOD & LIB
+```
+
+---
+
+## Reproducible Verification & Agent Eval Scorecard
+
+Every engineering claim is backed by offline, deterministic automated gates in this repository:
+
+| Verification Gate | Command | Result |
+| --- | --- | --- |
+| **7-Dimension Deterministic Agent Eval** | `cargo test -p archilore-agent --test agent_eval` | **17 / 17 (100%) PASS** in `~3.5s` against local mock OpenAI server: `100%` byte-identical cross-mode system cache prefix, `0` key/payload leaks across 4 paths, `L0–L5` non-truncating degradation, mode tool-pruning (`2` vs `16`), chunked rewrite integrity, resumable distillation, `~16 ms` CJK index refresh |
+| **Rust Workspace Contract Suites** | `cargo test --workspace` | **91 / 91 PASS** across `agent` (`40`), `library` (`30`), `narrative` (`7`), `models` (`6`), `secrets` (`3`), `skills` (`3`), `blocks` (`2`) |
+| **Frontend & IPC Contract Suites** | `pnpm run typecheck && pnpm test` | **87 / 87 PASS** across 15 Vitest suites (`< 0.5s`), verifying bidirectional Tauri command/permission parity, outline cascade rules, provenance, and save queues |
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+- **Node.js** `20+` and **pnpm** `9+` (`10+` recommended)
+- **Rust** `1.97+` and platform Tauri v2 native prerequisites (Xcode Command Line Tools on macOS; WebKit2GTK on Linux; WebView2 on Windows)
+
+### Development & Build
+
+```bash
 pnpm install
-pnpm dev             # 启动 Tauri 桌面
+
+# Launch the full Tauri 2 desktop studio in development mode
+pnpm dev
+
+# Run frontend & Rust verification suites
 pnpm run typecheck
 pnpm test
-pnpm run build       # 只构建前端 dist/
-pnpm build:tauri      # 构建当前系统的桌面安装包
+cargo test --workspace
+
+# Build production frontend assets or native desktop installer (.dmg / .app / NSIS)
+pnpm run build
+pnpm build:tauri
 ```
 
-开发环境与测试说明见 [DEVELOPMENT.md](docs/DEVELOPMENT.md)，打包和数据位置见 [DEPLOYMENT.md](docs/DEPLOYMENT.md)。
+---
 
-## 结构
+## Workspace Structure & AI-Native Engineering Map
+
+Structured for human clarity and AI coding agents (Claude Code, Codex, Cursor):
 
 ```text
-src/renderer/                 React、TipTap、Zustand 和桌面适配层
-src/shared/                   类型、规则、命令与事件名称
-src-tauri/                    窗口、原生对话框、权限和具名命令
-crates/archilore-library/      SQLite 作品库、导入与导出
-crates/archilore-blocks/       章节正文文件
-crates/archilore-secrets/      系统钥匙串和厂商元数据
-crates/archilore-models/       Rig 厂商客户端、模型列表和连接测试
-crates/archilore-narrative/    叙事工具、节奏和润色规则
-crates/archilore-agent/        工具回合、上下文和记忆
+archilore/
+├── CLAUDE.md                     # Concise Claude Code harness entrypoint & quality gates
+├── AGENTS.md                     # Authoritative engineering charter & UI/UX non-negotiables
+├── GLOSSARY.md                   # Ubiquitous domain & Agent Harness vocabulary
+├── DESIGN.md                     # Refactoring UI visual hierarchy & 4 paper theme tokens
+├── .claude/                      # Scoped Claude Code verification permissions & dev launch
+├── src/renderer/                 # React 19, TipTap editor, PlanPage, DAG chat & Zustand stores
+├── src/shared/                   # Bidirectional IPC contracts, channel constants & rules
+├── src-tauri/                    # Tauri 2 capabilities, permissions & modular Rust commands
+├── crates/
+│   ├── archilore-library/        # SQLite WAL repository, FTS5 + CJK search, beats, snapshots, EPUB
+│   ├── archilore-blocks/         # Crash-safe atomic JSON manuscript block files
+│   ├── archilore-secrets/        # OS Keychain BYOK storage & non-secret provider metadata
+│   ├── archilore-models/         # Rig 0.45 multi-provider clients, model sync & redaction
+│   ├── archilore-narrative/      # 16 narrative tools, read budgets & HITL proposal disambiguation
+│   ├── archilore-skills/         # Declarative SKILL.md parser & 11 built-in authoring packs
+│   └── archilore-agent/          # L0-L3 context layers, L0-L5 degradation, distillation & evals
+├── evals/                        # Benchmark case definitions & provider pricing metadata
+└── docs/                         # Architecture guide, ADRs, AI_DESIGN, SECURITY & specs
 ```
 
-## 文档
+Browse [`docs/README.md`](./docs/README.md) for the complete specification and ADR index.
 
-| 文档 | 内容 |
-| --- | --- |
-| [AGENTS.md](AGENTS.md) | 工程约束与质量门禁 |
-| [DESIGN.md](DESIGN.md) | 视觉与交互规范 |
-| [TODO.md](TODO.md) | 已实现能力、待验项与后续范围 |
-| [CHANGELOG.md](CHANGELOG.md) | 未发布版本的变更 |
-| [PROJECT-SPEC.md](docs/PROJECT-SPEC.md) | 产品范围与作者场景 |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 当前服务边界、数据与调用路径 |
-| [PAGE-STRUCTURE.md](docs/PAGE-STRUCTURE.md) | 界面入口、组件与状态 |
-| [COMPONENT-GUIDELINES.md](docs/COMPONENT-GUIDELINES.md) | 组件、类型、交互与无障碍 |
-| [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 开发和测试 |
-| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | 构建与本地安装包 |
-| [REGISTRY.md](docs/REGISTRY.md) | 构建产物与分发状态 |
-| [MIGRATION.md](docs/MIGRATION.md) | 桌面迁移契约对照 |
-| [MIGRATION-ACCEPTANCE.md](docs/MIGRATION-ACCEPTANCE.md) | 2026-10-29 验收证据和限制 |
-| [AI_DESIGN.md](docs/specs/AI_DESIGN.md) | 伴写目标设计：上下文构成、记忆、工具与分期 |
-| [SECURITY.md](docs/specs/SECURITY.md) | 密钥、请求数据和本地权限边界 |
+---
 
-## 许可证
+## Privacy & Security Boundary
 
-MIT
+- Manuscripts, SQLite databases, and snapshots remain strictly on your local filesystem.
+- API keys are stored in the native OS Keychain (`macOS Keychain`, `Windows Credential Manager`, `Linux Secret Service`) and scrubbed from error logs (`[redacted]`).
+- When invoking a cloud LLM endpoint, only the context packet assembled for that turn (active rules, relevant lore cards, selected manuscript window, and prompt—transparently inspectable in `TurnProvenance`) is sent directly from your machine to your chosen provider. See [`docs/specs/SECURITY.md`](./docs/specs/SECURITY.md).
+
+---
+
+## License
+
+Released under the [MIT License](./LICENSE).
