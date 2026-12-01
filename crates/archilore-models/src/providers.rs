@@ -2,8 +2,18 @@
 
 use crate::ModelError;
 use archilore_secrets::normalize_provider;
+use rig::completion::options::Effort;
+use rig::completion::{FinishReason, GenerationOptions, OnUnsupported};
 use rig::operation::Completion;
 use rig::prelude::AgentBuilder;
+use std::time::Duration;
+
+/// A slow but working vendor's output speed, used to size one-shot timeouts.
+const SLOW_TOKENS_PER_SEC: u64 = 25;
+/// Upper bound for a whole one-shot reply.
+const MAX_WAIT: Duration = Duration::from_secs(600);
+/// Extra output tokens for models that reason by default.
+const REASONING_ROOM: usize = 4096;
 use rig::providers::anthropic::{Anthropic, AnthropicConfig};
 use rig::providers::gemini::{Gemini, GeminiConfig};
 use rig::providers::ollama::{Ollama, OllamaConfig};
@@ -100,17 +110,53 @@ pub async fn complete_with_provider(
     user: &str,
 ) -> Result<String, ModelError> {
     let model = completion_model(provider, api_key, base_url, model_id)?;
-    let reply = AgentBuilder::new(model)
+    let mut max_tokens = crate::model_limits(provider, model_id).1;
+    let mut options = GenerationOptions::new().on_unsupported(OnUnsupported::Ignore);
+    if crate::reasons_by_default(provider, model_id) {
+        // Reasoning tokens count against max_tokens: lower the effort and
+        // leave room so the JSON itself is not cut short.
+        options = options.reasoning(Effort::Low);
+        max_tokens = (max_tokens + REASONING_ROOM).min(
+            crate::model_caps(provider, model_id, None)
+                .max_output
+                .max(max_tokens),
+        );
+    }
+    let agent = AgentBuilder::new(model)
         .provider_option(rig::providers::openai::extension::OpenAiOptions::default().store(false))
+        .options(options)
         .preamble(system)
-        .max_tokens(crate::model_limits(provider, model_id).1 as u64)
-        .build()
-        .prompt(user)
+        .max_tokens(max_tokens as u64)
+        .build();
+    // Non-streaming, so the limit must cover writing the whole budget at a
+    // slow vendor's pace, not just the first byte.
+    let limit = Duration::from_secs(60 + max_tokens as u64 / SLOW_TOKENS_PER_SEC).min(MAX_WAIT);
+    let reply = tokio::time::timeout(limit, agent.prompt(user))
         .await
+        .map_err(|_| {
+            ModelError::Message(format!(
+                "模型 {} 秒仍未写完，请检查网络或代理，或换一个更快的模型后重试",
+                limit.as_secs()
+            ))
+        })?
         .map_err(|error| ModelError::Message(error.to_string()))?;
-    let text = reply.output().trim().to_string();
+    let truncated = reply
+        .completion_calls()
+        .iter()
+        .any(|call| matches!(call.finish_reason, Some(FinishReason::Length)));
+    let text = reply.output();
+    let text = text.trim().to_string();
     if text.is_empty() {
-        return Err(ModelError::Message("模型没有返回正文".into()));
+        return Err(ModelError::Message(if truncated {
+            "模型把输出额度用在了思考上，没有写出正文，请换一个模型重试".into()
+        } else {
+            "模型没有返回正文".into()
+        }));
+    }
+    if truncated {
+        return Err(ModelError::Message(
+            "模型的回复超出输出上限被截断，请把要求写得更具体，或换一个模型重试".into(),
+        ));
     }
     Ok(text)
 }

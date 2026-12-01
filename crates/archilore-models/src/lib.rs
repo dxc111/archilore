@@ -76,6 +76,19 @@ pub fn model_caps(provider: &str, model: &str, window_override: Option<u32>) -> 
     }
 }
 
+/// Whether the catalog says the model reasons by default above the low level.
+/// One-shot calls lower these to low effort: the reasoning tokens count against
+/// the output budget and slow the reply without improving a JSON draft.
+pub fn reasons_by_default(provider: &str, model: &str) -> bool {
+    use rig::completion::options::Effort;
+    let reference = format!("{}/{model}", normalize_provider(provider));
+    rig::catalog::Catalog::builtin()
+        .resolve(&reference)
+        .ok()
+        .and_then(|r| r.spec.reasoning.default_effort())
+        .is_some_and(|effort| !matches!(effort, Effort::Minimal | Effort::Low))
+}
+
 /// Input and output budget for one-shot calls (authoring, summaries): the
 /// standard tier, without the per-turn packet planning.
 pub fn model_limits(provider: &str, model: &str) -> (usize, usize) {
@@ -153,6 +166,13 @@ pub fn parse_prompt_tokens(error: &str) -> Option<u32> {
 #[cfg(test)]
 mod limit_tests {
     use super::*;
+
+    #[test]
+    fn one_shot_calls_lower_default_reasoning() {
+        assert!(reasons_by_default("openai", "gpt-6.1-sol"));
+        assert!(!reasons_by_default("openai", "gpt-4o"));
+        assert!(!reasons_by_default("custom", "unknown-model"));
+    }
 
     #[test]
     fn vendor_limits_are_read_from_errors() {
@@ -400,20 +420,18 @@ pub struct ModelConfig {
 }
 
 impl ModelConfig {
+    /// The timeout scales with the output budget (see providers), so a slow
+    /// model writing a full draft is not cut off after a fixed minute.
     pub async fn complete(&self, system: &str, prompt: &str) -> Result<String, String> {
-        tokio::time::timeout(
-            std::time::Duration::from_secs(60),
-            chat_complete(
-                &self.provider,
-                &self.base,
-                &self.key,
-                &self.model,
-                system,
-                prompt,
-            ),
+        chat_complete(
+            &self.provider,
+            &self.base,
+            &self.key,
+            &self.model,
+            system,
+            prompt,
         )
         .await
-        .map_err(|_| "模型请求超时，请稍后重试".to_string())?
         .map_err(|e| redact_error(&e.to_string(), &self.key))
     }
 

@@ -45,3 +45,32 @@ fn imports_text_only_and_refuses_bad_packs() {
     let empty = tempfile::tempdir().unwrap();
     assert!(install(data.path(), empty.path()).is_err());
 }
+
+#[test]
+fn job_prompts_parse_override_and_reset_safely() {
+    use archilore_skills::{get_job, list_jobs, reset_job_override, save_job_override};
+    let dir = tempfile::tempdir().unwrap();
+    let jobs = list_jobs(dir.path(), Some("project_p1"));
+    assert!(jobs.iter().any(|j| j.id == "draft" && !j.overridden));
+    assert!(jobs.iter().any(|j| j.id == "expand" && !j.overridden));
+    assert!(jobs.iter().any(|j| j.id == "read" && !j.overridden));
+    assert!(jobs.iter().any(|j| j.id == "reconcile" && !j.overridden));
+
+    let saved = save_job_override(dir.path(), "project_p1", "draft", "保持白描，少用形容词。").unwrap();
+    assert!(saved.overridden);
+    assert_eq!(saved.body, "保持白描，少用形容词。");
+    assert_eq!(
+        get_job(dir.path(), Some("project_p1"), "draft").unwrap().body,
+        "保持白描，少用形容词。"
+    );
+    // Other scopes remain unaffected.
+    assert!(!get_job(dir.path(), Some("project_p2"), "draft").unwrap().overridden);
+    // Path traversal is rejected.
+    assert!(save_job_override(dir.path(), "../evil", "draft", "x").is_err());
+    assert!(save_job_override(dir.path(), "project_p1", "../evil", "x").is_err());
+
+    assert!(reset_job_override(dir.path(), "project_p1", "draft").unwrap());
+    let restored = get_job(dir.path(), Some("project_p1"), "draft").unwrap();
+    assert!(!restored.overridden);
+    assert_eq!(restored.body, restored.builtin_body);
+}

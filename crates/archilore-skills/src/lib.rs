@@ -51,6 +51,30 @@ const BUILTIN: &[&str] = &[
     include_str!("../builtin/人物起名/SKILL.md"),
 ];
 
+const BUILTIN_JOBS: &[&str] = &[
+    include_str!("../builtin/jobs/chat/SKILL.md"),
+    include_str!("../builtin/jobs/draft/SKILL.md"),
+    include_str!("../builtin/jobs/rewrite/SKILL.md"),
+    include_str!("../builtin/jobs/plan/SKILL.md"),
+    include_str!("../builtin/jobs/expand/SKILL.md"),
+    include_str!("../builtin/jobs/brainstorm/SKILL.md"),
+    include_str!("../builtin/jobs/ask/SKILL.md"),
+    include_str!("../builtin/jobs/check/SKILL.md"),
+    include_str!("../builtin/jobs/read/SKILL.md"),
+    include_str!("../builtin/jobs/distill/SKILL.md"),
+    include_str!("../builtin/jobs/reconcile/SKILL.md"),
+];
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct JobPrompt {
+    pub id: String,
+    pub description: String,
+    pub body: String,
+    pub builtin_body: String,
+    pub overridden: bool,
+}
+
 fn valid_name(name: &str) -> bool {
     let count = name.chars().count();
     (1..=40).contains(&count)
@@ -261,4 +285,114 @@ pub fn read_file(data_root: &Path, name: &str, path: &str) -> Result<String> {
     Ok(fs::read_to_string(
         root(data_root).join(name).join(relative),
     )?)
+}
+
+fn valid_scope(scope: &str) -> bool {
+    let count = scope.chars().count();
+    (1..=80).contains(&count)
+        && scope
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn job_override_path(data_root: &Path, scope_key: &str, id: &str) -> Result<PathBuf> {
+    if !valid_scope(scope_key) || !valid_name(id) {
+        return Err(SkillError::Invalid("任务说明路径无效".into()));
+    }
+    Ok(data_root
+        .join("job-prompts")
+        .join(scope_key)
+        .join(id)
+        .join("SKILL.md"))
+}
+
+pub fn builtin_job(id: &str) -> Option<Skill> {
+    BUILTIN_JOBS
+        .iter()
+        .filter_map(|raw| parse(raw, true).ok())
+        .find(|s| s.name == id)
+}
+
+pub fn list_jobs(data_root: &Path, scope_key: Option<&str>) -> Vec<JobPrompt> {
+    BUILTIN_JOBS
+        .iter()
+        .filter_map(|raw| parse(raw, true).ok())
+        .map(|base| {
+            let mut overridden = false;
+            let mut body = base.body.clone();
+            if let Some(scope) = scope_key.filter(|s| valid_scope(s)) {
+                if let Ok(path) = job_override_path(data_root, scope, &base.name) {
+                    if let Ok(meta) = fs::metadata(&path) {
+                        if meta.len() <= SKILL_MAX {
+                            if let Ok(raw) = fs::read_to_string(&path) {
+                                if let Ok(parsed) = parse(&raw, false) {
+                                    if !parsed.body.trim().is_empty() {
+                                        body = parsed.body;
+                                        overridden = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            JobPrompt {
+                id: base.name,
+                description: base.description,
+                body,
+                builtin_body: base.body,
+                overridden,
+            }
+        })
+        .collect()
+}
+
+pub fn get_job(data_root: &Path, scope_key: Option<&str>, id: &str) -> Option<JobPrompt> {
+    list_jobs(data_root, scope_key)
+        .into_iter()
+        .find(|j| j.id == id)
+}
+
+pub fn save_job_override(
+    data_root: &Path,
+    scope_key: &str,
+    id: &str,
+    body: &str,
+) -> Result<JobPrompt> {
+    let base = builtin_job(id)
+        .ok_or_else(|| SkillError::Invalid(format!("没有名为「{id}」的任务说明")))?;
+    let trimmed = body.trim();
+    if trimmed.is_empty() {
+        return Err(SkillError::Invalid("任务说明不能为空".into()));
+    }
+    let content = format!(
+        "---\nname: {}\ndescription: \"{}\"\n---\n\n{}\n",
+        base.name,
+        base.description.replace('"', "\\\""),
+        trimmed
+    );
+    if content.len() as u64 > SKILL_MAX {
+        return Err(SkillError::Invalid("任务说明超过 64 KB".into()));
+    }
+    let path = job_override_path(data_root, scope_key, id)?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(&path, content)?;
+    Ok(JobPrompt {
+        id: base.name,
+        description: base.description,
+        body: trimmed.to_string(),
+        builtin_body: base.body,
+        overridden: true,
+    })
+}
+
+pub fn reset_job_override(data_root: &Path, scope_key: &str, id: &str) -> Result<bool> {
+    let path = job_override_path(data_root, scope_key, id)?;
+    if path.is_file() {
+        fs::remove_file(&path)?;
+        return Ok(true);
+    }
+    Ok(false)
 }
