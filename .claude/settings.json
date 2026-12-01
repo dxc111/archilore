@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm run typecheck*)",
+      "Bash(pnpm test*)",
+      "Bash(pnpm run build*)",
+      "Bash(cargo check*)",
+      "Bash(cargo test*)",
+      "Bash(cargo clippy*)"
+    ],
+    "deny": [
+      "Read(.env*)"
+    ]
+  }
+}
