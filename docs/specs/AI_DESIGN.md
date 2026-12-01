@@ -2,6 +2,8 @@
 
 > 状态：三期均已实现。更新：2026-11-07。
 >
+> 后续方向（写作日循环、读者视角、越写越懂这本书）见 [WRITING_LOOP.md](WRITING_LOOP.md)，尚未实现。
+>
 > 本文取代了原 `CONTEXT_WINDOW_GOVERNANCE.md`、`MEMORY_SYSTEM.md` 与 `AGENT_SYSTEM.md`。回合、事件与回归入口见第 12.6–12.8 节；各期实现与设计的差异见第 16–18 节。产品边界见 [PROJECT-SPEC.md](../PROJECT-SPEC.md)，工程禁则见 [AGENTS.md](../../AGENTS.md)。
 
 ---

@@ -249,6 +249,7 @@ archilore/
 │   ├── DEPLOYMENT.md                      # 项目构建与部署说明
 │   └── specs/                             # 当前实现说明
 │       ├── AI_DESIGN.md                  # 伴写目标设计：上下文、记忆、工具与分期
+│       ├── WRITING_LOOP.md               # 后续方案（未实现）：写作日循环、读者视角、越写越懂这本书
 │       └── SECURITY.md                   # 密钥、请求数据与权限边界
 ├── src-tauri/                             # Tauri 壳：窗口与具名命令，启动时不打开库
 ├── crates/                                # library, blocks, secrets, models, narrative, agent, skills

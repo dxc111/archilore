@@ -1,7 +1,12 @@
 {
   "name": "archilore",
   "version": "0.1.0",
-  "description": "Archilore (筑界) — AI 驱动的全模态 IP 创世工坊",
+  "description": "Archilore (筑界) — Local-first AI co-writing studio and Rust agent harness for long-form fiction",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dxc111/archilore.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "tauri dev",

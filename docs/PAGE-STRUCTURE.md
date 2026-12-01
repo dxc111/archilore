@@ -36,6 +36,11 @@ Cmd/Ctrl+S、退出和导出会刷新待保存内容。成功后更新章节字�
 | 故事向导 | `wizard/StoryWizardModal.tsx` | 欢迎页及作品菜单的草稿入口 |
 | 人物、地点、提议与提取 | `character/`、`location/`、`agent/` | 伴写面板、章节待确认栏、图谱 |
 | 润色和章节标题 | `editor/DeAiModal.tsx`、`ChapterTitleModal.tsx` | 编辑器工具栏 |
+| 全书查找与替换 | `editor/ManuscriptSearchModal.tsx` | ⌘/Ctrl+Shift+F、大纲顶栏、命令面板 |
+| 细纲总览 | `outline/OutlineBoardModal.tsx` | 大纲顶栏、命令面板 |
+| 章节历史版本与对照 | `editor/ChapterSnapshotModal.tsx` | 编辑器「更多写作工具」、命令面板 |
+| 只读对照分栏 | `editor/ReferencePane.tsx` | 编辑器「更多写作工具」、命令面板 |
+| 随章状态时间线 | `common/LoreStateTimeline.tsx` | 人物工坊「随章状态」分页、设定条目编辑区 |
 | 起名 | `naming/NamingForgeModal.tsx`、`InPlaceNameHelper.tsx` | 档案工坊、命令面板 |
 | 关系图谱、伏笔、节奏 | `graph/`、`hooks/`、`pacing/` | 侧栏及命令入口 |
 | EPUB/TXT 导出 | `export/ExportModal.tsx` | 作品菜单 |

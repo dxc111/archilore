@@ -13,7 +13,8 @@ members = [
 
 [workspace.package]
 edition = "2021"
-license = "UNLICENSED"
+license = "MIT"
+repository = "https://github.com/dxc111/archilore"
 rust-version = "1.97"
 
 [workspace.dependencies]

@@ -1,5 +1,6 @@
 # Dependencies
 node_modules/
+.pnpm-store/
 
 # Build output
 out/
@@ -29,6 +30,7 @@ Thumbs.db
 # Test
 coverage/
 test-results/
+evals/runs/
 
 # Logs
 *.log
