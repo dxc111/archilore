@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  frontend:
+    name: Frontend Typecheck, Vitest & Bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript check (node + web)
+        run: pnpm run typecheck
+
+      - name: Run Vitest unit & IPC contract suites
+        run: pnpm test
+
+      - name: Build production frontend bundle
+        run: pnpm run build
+
+  rust-harness-and-evals:
+    name: Rust Core Crates & 7-Dim Agent Eval Suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run Rust workspace crate tests & deterministic 7-dim agent_eval
+        run: >-
+          cargo test --locked
+          -p archilore-blocks
+          -p archilore-library
+          -p archilore-secrets
+          -p archilore-models
+          -p archilore-narrative
+          -p archilore-skills
+          -p archilore-agent
