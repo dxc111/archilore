@@ -5,6 +5,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BookMarked, Plus, Trash2 } from 'lucide-react';
 import { ConfirmPopover } from '../common/ConfirmPopover';
+import { LoreStateTimeline } from '../common/LoreStateTimeline';
 import { showError } from '../../stores/toast.store';
 import { Button, IconButton, SectionTitle } from '../ui';
 import {
@@ -22,6 +23,7 @@ const MODES = Object.keys(CONTEXT_MODE_LABELS) as ContextMode[];
 const emptyDraft = (): LoreEntryInput => ({ kind: 'faction', name: '', aliases: [], summary: '', body: '', contextMode: 'auto' });
 
 interface EntryFormProps {
+  projectId: string;
   draft: LoreEntryInput;
   onChange: (next: LoreEntryInput) => void;
   onSave: () => void;
@@ -29,7 +31,7 @@ interface EntryFormProps {
   saving: boolean;
 }
 
-const EntryForm: React.FC<EntryFormProps> = ({ draft, onChange, onSave, onCancel, saving }) => (
+const EntryForm: React.FC<EntryFormProps> = ({ projectId, draft, onChange, onSave, onCancel, saving }) => (
   <div className="ui-card ui-card--flat space-y-2">
     <div className="flex gap-2">
       <select
@@ -87,6 +89,14 @@ const EntryForm: React.FC<EntryFormProps> = ({ draft, onChange, onSave, onCancel
         <Button variant="primary" size="sm" onClick={onSave} disabled={saving || !draft.name?.trim()}>保存</Button>
       </div>
     </div>
+    {draft.id && (
+      <LoreStateTimeline
+        projectId={projectId}
+        subjectKind="entry"
+        subjectId={draft.id}
+        compact
+      />
+    )}
   </div>
 );
 
@@ -143,7 +153,7 @@ export const LoreEntriesTab: React.FC<{ projectId: string }> = ({ projectId }) =
           </Button>
         )}
       </div>
-      {draft && !draft.id && <EntryForm draft={draft} onChange={setDraft} onSave={save} onCancel={() => setDraft(null)} saving={saving} />}
+      {draft && !draft.id && <EntryForm projectId={projectId} draft={draft} onChange={setDraft} onSave={save} onCancel={() => setDraft(null)} saving={saving} />}
       {entries.length === 0 && !draft && (
         <div className="ui-empty">
           <span className="ui-empty-mark" aria-hidden="true"><BookMarked /></span>
@@ -158,7 +168,7 @@ export const LoreEntriesTab: React.FC<{ projectId: string }> = ({ projectId }) =
             <h3 className="ui-eyebrow px-3 pt-1">{LORE_ENTRY_KIND_LABELS[kind]}</h3>
             {group.map((entry) =>
               draft?.id === entry.id ? (
-                <EntryForm key={entry.id} draft={draft} onChange={setDraft} onSave={save} onCancel={() => setDraft(null)} saving={saving} />
+                <EntryForm key={entry.id} projectId={projectId} draft={draft} onChange={setDraft} onSave={save} onCancel={() => setDraft(null)} saving={saving} />
               ) : (
                 <div key={entry.id} className="group relative rounded-md px-3 py-2 hover:bg-[var(--fill-quaternary)]">
                   <button type="button" onClick={() => setDraft({ ...entry })} className="w-full pr-7 text-left">

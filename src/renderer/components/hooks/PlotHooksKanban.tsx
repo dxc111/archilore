@@ -12,13 +12,14 @@ import {
   ChevronRight,
   TrendingUp,
 } from 'lucide-react';
-import { useHookStore } from '../../stores/hook.store';
+import { useThreadStore } from '../../stores/thread.store';
 import { usePacingStore } from '../../stores/pacing.store';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { ConfirmPopover } from '../common/ConfirmPopover';
 import { Button, Dialog, Field, IconButton, Tag } from '../ui';
 import type { TagProps } from '../ui';
+import { groupHooksByColumn } from '@shared/manuscript-rules';
 import type {
   PlotHook,
   HookCategory,
@@ -57,7 +58,7 @@ export const PlotHooksKanban: React.FC = () => {
     deleteHook,
     addBreadcrumb,
     resolveHook,
-  } = useHookStore();
+  } = useThreadStore();
 
   const { currentProject } = useProjectStore();
   const { roots, activeNodeId, setActiveNodeId } = useOutlineStore();
@@ -109,11 +110,9 @@ export const PlotHooksKanban: React.FC = () => {
     return true;
   });
 
-  // 四列分组
-  const plantedCol = filteredHooks.filter((h) => h.status === 'planted');
-  const hintedCol = filteredHooks.filter((h) => h.status === 'hinted');
-  const overdueCol = filteredHooks.filter((h) => h.status === 'overdue');
-  const resolvedCol = filteredHooks.filter((h) => h.status === 'resolved');
+  // 三列分组（R10：不因隔章未收判为失败，旧 overdue 和平并入推进中）
+  const { planted: plantedCol, inProgress: hintedCol, resolved: resolvedCol } =
+    groupHooksByColumn(filteredHooks);
 
   // 提交新建
   const handleCreateSubmit = async (e: React.FormEvent) => {
@@ -158,13 +157,19 @@ export const PlotHooksKanban: React.FC = () => {
   const handleResolveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentProject || !activeHookForAction) return;
+    const targetNode = resolveNodeId || activeNodeId || '';
     const ok = await resolveHook(
       activeHookForAction.id,
-      resolveNodeId || activeNodeId || '',
+      targetNode,
       resolveNotes.trim(),
       currentProject.id
     );
     if (ok) {
+      if (targetNode) {
+        void window.api.read
+          .recordTouch(currentProject.id, activeHookForAction.id, targetNode, 'resolve', resolveNotes.trim())
+          .catch(() => undefined);
+      }
       setIsResolveModalOpen(false);
       setResolveNotes('');
       setActiveHookForAction(null);
@@ -278,21 +283,13 @@ export const PlotHooksKanban: React.FC = () => {
               <span>推进中 <b className="font-medium text-[var(--label-secondary)]">{hintedCol.length}</b></span>
               <span aria-hidden="true">·</span>
               <span>已回收 <b className="font-medium text-[var(--label-secondary)]">{resolvedCol.length}</b></span>
-              {overdueCol.length > 0 && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-medium text-[var(--warning-ink)]">
-                    尚未回收 {overdueCol.length}
-                  </span>
-                </>
-              )}
             </span>
             <span>当前章节：<b className="font-medium text-[var(--label-secondary)]">{allNodes.find((n) => n.id === activeNodeId)?.title || '未选择'}</b></span>
           </div>
         </div>
 
-        {/* 四列看板主体 */}
-        <div className="grid min-h-0 flex-1 grid-cols-4 gap-4 overflow-x-auto px-8 pb-8">
+        {/* 三列看板主体（R10：不因隔章判失败） */}
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-x-auto px-8 pb-8 md:grid-cols-3">
           {/* 第 1 列：已埋下 */}
           <KanbanColumn
             title="已埋下"
@@ -311,7 +308,7 @@ export const PlotHooksKanban: React.FC = () => {
             title="推进中"
             count={hintedCol.length}
             dotClass="bg-accent"
-            emptyHint="记过推进的线索会移到这里。"
+            emptyHint="记过推进的线索会移到这里。隔多少章都不会判为失败。"
             hooks={hintedCol}
             onAddBreadcrumb={openBreadcrumb}
             onResolve={openResolve}
@@ -319,21 +316,7 @@ export const PlotHooksKanban: React.FC = () => {
             onJumpNode={jumpToNode}
           />
 
-          {/* 第 3 列：尚未回收 */}
-          <KanbanColumn
-            title="尚未回收"
-            count={overdueCol.length}
-            dotClass="bg-[var(--warning)]"
-            emptyHint="隔多少章都不会把线索判为失败，没回收的留在前两列。"
-            isWarningCol
-            hooks={overdueCol}
-            onAddBreadcrumb={openBreadcrumb}
-            onResolve={openResolve}
-            onDelete={removeHook}
-            onJumpNode={jumpToNode}
-          />
-
-          {/* 第 4 列：已回收 */}
+          {/* 第 3 列：已回收 */}
           <KanbanColumn
             title="已回收"
             count={resolvedCol.length}
@@ -613,7 +596,7 @@ const KanbanColumn: React.FC<KanbanColumnProps> = ({
                 {/* 状态 */}
                 {!isResolvedCol && h.status !== 'abandoned' && (
                   <span title="隔多少章都不判为失败" className="shrink-0">
-                    <Tag>尚未回收</Tag>
+                    <Tag>{h.status === 'overdue' && h.expectedNodeId ? '已到计划章' : '尚未回收'}</Tag>
                   </span>
                 )}
               </div>

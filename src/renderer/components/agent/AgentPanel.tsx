@@ -56,6 +56,8 @@ import {
   PenLine,
   ListPlus,
   Type,
+  Paperclip,
+  X,
 } from 'lucide-react';
 import { useAgentStore, type AgentChatMessage } from '../../stores/agent.store';
 import { useProjectStore } from '../../stores/project.store';
@@ -89,7 +91,7 @@ import { ProposalInbox, SessionProposalCard } from './ProposalInbox';
 import { MemoryBackfillCard } from './MemoryBackfillCard';
 import { BranchSwitcher, ClicheNote, TurnProvenance } from './TurnProvenance';
 import { replyIsProse } from '@shared/cowrite-provenance';
-import type { Axiom, AxiomCategory, CowriteMessageMetadata, LoreScope } from '@shared/types/index.js';
+import type { Axiom, AxiomCategory, CowriteMessageMetadata, LoreEntry, LoreScope } from '@shared/types/index.js';
 import { LOCATION_TYPE_LABELS } from '@shared/types/location';
 
 function draftPaused(metadata: CowriteMessageMetadata | undefined): boolean {
@@ -229,6 +231,13 @@ export const AgentPanel: React.FC = () => {
   const [models, setModels] = useState<ModelMeta[]>(() => getModelsForProvider(activeProvider || 'zai-coding-cn'));
   const [isSyncingModels, setIsSyncingModels] = useState(false);
   const [modelError, setModelError] = useState('');
+  const [attachedLoreIds, setAttachedLoreIds] = useState<string[]>([]);
+  const [isAttachPickerOpen, setIsAttachPickerOpen] = useState(false);
+  const [attachSearch, setAttachSearch] = useState('');
+  const [loreEntriesForAttach, setLoreEntriesForAttach] = useState<LoreEntry[]>([]);
+  const attachTriggerRef = useRef<HTMLButtonElement>(null);
+  const attachMenuRef = useDialog(isAttachPickerOpen, () => setIsAttachPickerOpen(false), attachTriggerRef);
+  const attachMenuStyle = useAnchoredPopup(isAttachPickerOpen, attachTriggerRef, attachMenuRef, { width: 280, align: 'start' });
   const modelTriggerRef = useRef<HTMLButtonElement>(null);
   const historyTriggerRef = useRef<HTMLButtonElement>(null);
   const styleTriggerRef = useRef<HTMLButtonElement>(null);
@@ -239,10 +248,59 @@ export const AgentPanel: React.FC = () => {
 
   // 监听当前作品变化，自动拉取历史会话记录
   useEffect(() => {
+    setAttachedLoreIds([]);
     if (currentProject?.id) {
       loadSessions(currentProject.id);
+      void window.api.entries
+        .list(currentProject.id)
+        .then((list) => setLoreEntriesForAttach(list))
+        .catch(() => setLoreEntriesForAttach([]));
+    } else {
+      setLoreEntriesForAttach([]);
     }
   }, [currentProject?.id, loadSessions]);
+
+  useEffect(() => {
+    if (!isAttachPickerOpen) return;
+    if (currentProject?.id) {
+      void window.api.entries
+        .list(currentProject.id)
+        .then((list) => setLoreEntriesForAttach(list))
+        .catch(() => undefined);
+    }
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        attachMenuRef.current &&
+        !attachMenuRef.current.contains(e.target as Node) &&
+        !attachTriggerRef.current?.contains(e.target as Node)
+      ) {
+        setIsAttachPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isAttachPickerOpen, currentProject?.id, attachMenuRef]);
+
+  const attachableItems = useMemo(() => {
+    const items: Array<{ id: string; name: string; kind: '人物' | '地点' | '设定条目' }> = [
+      ...characters.map((c) => ({ id: c.id, name: c.name, kind: '人物' as const })),
+      ...locations.map((l) => ({ id: l.id, name: l.name, kind: '地点' as const })),
+      ...loreEntriesForAttach.map((e) => ({ id: e.id, name: e.name, kind: '设定条目' as const })),
+    ];
+    return items;
+  }, [characters, locations, loreEntriesForAttach]);
+
+  const attachedItems = useMemo(
+    () =>
+      attachedLoreIds
+        .map((id) => attachableItems.find((item) => item.id === id))
+        .filter((item): item is { id: string; name: string; kind: '人物' | '地点' | '设定条目' } => Boolean(item)),
+    [attachedLoreIds, attachableItems]
+  );
+
+  const toggleAttachedLore = (id: string) => {
+    setAttachedLoreIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  };
 
   // 点击历史记录浮层外部自闭与 Esc 退出
   useEffect(() => {
@@ -291,6 +349,19 @@ export const AgentPanel: React.FC = () => {
     if (pov === 'third_omniscient') return '全知';
     return '限知';
   }, [activeWritingStyle?.pov, currentProject?.settings]);
+
+  useEffect(() => {
+    const onOpenJob = (event: Event) => {
+      const detail = (event as CustomEvent<{ mode?: typeof cowriteMode; prompt?: string }>).detail;
+      if (detail?.mode) setCowriteMode(detail.mode);
+      if (detail?.prompt) {
+        setInputText(detail.prompt);
+        requestAnimationFrame(() => inputRef.current?.focus());
+      }
+    };
+    window.addEventListener('archilore:open-agent-job', onOpenJob);
+    return () => window.removeEventListener('archilore:open-agent-job', onOpenJob);
+  }, [setCowriteMode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -373,8 +444,19 @@ export const AgentPanel: React.FC = () => {
       return;
     }
     const submittedText = inputText;
-    const completed = await generateCowrite(currentProject?.id || '', activeNode?.id || '', submittedText.trim());
-    if (completed) setInputText((current) => current === submittedText ? '' : current);
+    const requestContext = attachedLoreIds.length > 0 ? { attachedLoreIds } : undefined;
+    const completed = await generateCowrite(
+      currentProject?.id || '',
+      activeNode?.id || '',
+      submittedText.trim(),
+      undefined,
+      undefined,
+      undefined,
+      requestContext
+    );
+    if (completed) {
+      setInputText((current) => (current === submittedText ? '' : current));
+    }
   };
 
   const handleRegenerate = async (msgIndex: number) => {
@@ -1036,16 +1118,21 @@ export const AgentPanel: React.FC = () => {
                 {m.role === 'assistant' && (['entryProposals', 'stateProposals', 'outlineChanges'] as const).flatMap((key) => {
                   const list = (m.metadata as Record<string, unknown> | undefined)?.[key];
                   if (!Array.isArray(list)) return [];
-                  return (list as Array<{ proposalId?: string; payload?: Record<string, unknown> }>)
+                  return (list as Array<{ proposalId?: string; kind?: string; payload?: Record<string, unknown> }>)
                     .filter((item) => typeof item.proposalId === 'string' && item.payload)
-                    .map((item) => (
-                      <SessionProposalCard
-                        key={`${key}_${item.proposalId}`}
-                        proposalId={item.proposalId as string}
-                        kind={key === 'entryProposals' ? 'entry' : key === 'stateProposals' ? 'state' : 'outline_change'}
-                        payload={item.payload as Record<string, unknown>}
-                      />
-                    ));
+                    .map((item) => {
+                      const defaultKind =
+                        key === 'entryProposals' ? 'entry' : key === 'stateProposals' ? 'state' : 'outline_change';
+                      const resolvedKind = (item.kind ?? defaultKind) as import('@shared/types/index.js').ProposalKind;
+                      return (
+                        <SessionProposalCard
+                          key={`${key}_${item.proposalId}`}
+                          proposalId={item.proposalId as string}
+                          kind={resolvedKind}
+                          payload={item.payload as Record<string, unknown>}
+                        />
+                      );
+                    });
                 })}
                 {m.role === 'assistant' && Array.isArray((m.metadata as { outlineDeletions?: unknown[] } | undefined)?.outlineDeletions) &&
                   ((m.metadata as { outlineDeletions: Array<{ nodeId: string; title: string }> }).outlineDeletions).map((prop) => (
@@ -1107,6 +1194,27 @@ export const AgentPanel: React.FC = () => {
 
           <div className="shrink-0 px-3 pb-3 pt-1">
             <div className="composer rounded-lg bg-[var(--content)] p-2.5">
+              {attachedItems.length > 0 && (
+                <div className="mb-1.5 flex flex-wrap items-center gap-1">
+                  {attachedItems.map((item) => (
+                    <span
+                      key={item.id}
+                      className="inline-flex items-center gap-1 rounded-sm bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] text-accent-ink"
+                    >
+                      <span className="opacity-70">{item.kind}</span>
+                      <span className="font-medium max-w-[120px] truncate">{item.name}</span>
+                      <button
+                        type="button"
+                        aria-label={`移除附带设定 ${item.name}`}
+                        onClick={() => toggleAttachedLore(item.id)}
+                        className="hover:opacity-70 cursor-pointer"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
               <textarea
                 ref={inputRef}
                 rows={2}
@@ -1136,9 +1244,12 @@ export const AgentPanel: React.FC = () => {
                   <option value="chat">对话</option>
                   <option value="draft">续写</option>
                   <option value="plan">规划</option>
+                  <option value="expand">往下展开</option>
                   <option value="brainstorm">构思</option>
                   <option value="ask">查设定</option>
                   <option value="check">核对</option>
+                  <option value="reconcile">对照大纲</option>
+                  <option value="read">试读本章</option>
                 </select>
                 <AgentActionMenu
                   label="常用要求"
@@ -1154,6 +1265,96 @@ export const AgentPanel: React.FC = () => {
                 >
                   <ListPlus className="h-3.5 w-3.5 shrink-0" />常用要求<ChevronDown className="h-3 w-3 shrink-0" />
                 </AgentActionMenu>
+                {currentProject && attachableItems.length > 0 && (
+                  <Tooltip content="这一轮额外带入的人物、地点或设定条目" side="top">
+                    <button
+                      ref={attachTriggerRef}
+                      type="button"
+                      disabled={isGenerating}
+                      aria-label="附带设定"
+                      aria-expanded={isAttachPickerOpen}
+                      onClick={() => {
+                        setIsAttachPickerOpen(!isAttachPickerOpen);
+                        setAttachSearch('');
+                      }}
+                      className={`btn-ghost h-7 px-2 text-[12px] flex items-center gap-1 shrink-0 ${
+                        attachedItems.length > 0 || isAttachPickerOpen ? 'is-open text-accent-ink' : ''
+                      }`}
+                    >
+                      <Paperclip className="h-3.5 w-3.5" />
+                      <span>附带</span>
+                      {attachedItems.length > 0 && (
+                        <span className="text-[11px] tabular-nums">{attachedItems.length}</span>
+                      )}
+                    </button>
+                  </Tooltip>
+                )}
+                {isAttachPickerOpen &&
+                  createPortal(
+                    <div
+                      ref={attachMenuRef}
+                      role="dialog"
+                      aria-label="选择本轮附带设定"
+                      tabIndex={-1}
+                      style={{
+                        ...attachMenuStyle,
+                        visibility: typeof attachMenuStyle.top === 'number' ? 'visible' : 'hidden',
+                      }}
+                      className="ui-popover popover-panel max-h-72 flex flex-col gap-2 text-[12px]"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-medium text-[var(--label)]">本轮附带设定</span>
+                        {attachedLoreIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setAttachedLoreIds([])}
+                            className="text-[11px] text-[var(--label-tertiary)] hover:text-[var(--label)] cursor-pointer"
+                          >
+                            清空
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        type="text"
+                        aria-label="筛选附带设定"
+                        value={attachSearch}
+                        onChange={(e) => setAttachSearch(e.target.value)}
+                        placeholder="搜索人物、地点或条目…"
+                        className="ui-input ui-input--sm"
+                      />
+                      <div className="overflow-y-auto space-y-1 max-h-48">
+                        {attachableItems
+                          .filter((item) =>
+                            !attachSearch.trim()
+                              ? true
+                              : item.name.toLowerCase().includes(attachSearch.trim().toLowerCase()) ||
+                                item.kind.includes(attachSearch.trim())
+                          )
+                          .map((item) => {
+                            const checked = attachedLoreIds.includes(item.id);
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => toggleAttachedLore(item.id)}
+                                className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left transition cursor-pointer ${
+                                  checked
+                                    ? 'bg-[var(--accent-soft)] text-accent-ink font-medium'
+                                    : 'text-[var(--label-secondary)] hover:bg-[var(--fill-quaternary)] hover:text-[var(--label)]'
+                                }`}
+                              >
+                                <span className="truncate">{item.name}</span>
+                                <span className="flex items-center gap-1.5 shrink-0 text-[11px] opacity-75">
+                                  <span>{item.kind}</span>
+                                  {checked && <Check className="h-3.5 w-3.5" />}
+                                </span>
+                              </button>
+                            );
+                          })}
+                      </div>
+                    </div>,
+                    document.body
+                  )}
                 </div>
                 {isGenerating ? (
                   <Button size="sm" className="shrink-0 [&>svg]:w-3 [&>svg]:h-3" onClick={abortCowrite}>

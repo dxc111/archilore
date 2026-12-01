@@ -27,6 +27,9 @@ import {
   Plus,
   PenLine,
   Type,
+  LayoutGrid,
+  History,
+  Columns2,
 } from 'lucide-react';
 import { useUIStore } from '../../stores/ui.store';
 import { useProjectStore } from '../../stores/project.store';
@@ -51,11 +54,16 @@ export const CommandPalette: React.FC = () => {
     toggleLeftSidebar,
     toggleRightSidebar,
     setIsGraphModalOpen,
+    setIsManuscriptSearchOpen,
+    setIsOutlineBoardOpen,
+    setIsChapterSnapshotOpen,
+    isReferencePaneOpen,
+    toggleReferencePane,
     openWritingStylePanel,
   } = useUIStore();
 
   const { currentProject, characters, startNewProject, setIsSettingsOpen, setIsExportModalOpen } = useProjectStore();
-  const { roots, setActiveNodeId } = useOutlineStore();
+  const { roots, activeNode, setActiveNodeId } = useOutlineStore();
   const { insertTextToEditor } = useEditorStore();
   const { auditContent, generateCowrite } = useAgentStore();
 
@@ -197,6 +205,65 @@ export const CommandPalette: React.FC = () => {
                   </Command.Item>
 
                   {currentProject && (
+                  <>
+                  <Command.Item
+                    onSelect={() => {
+                      closePalette();
+                      setIsManuscriptSearchOpen(true);
+                    }}
+                    className="cmdk-item"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Search />
+                      <span>全书查找与替换</span>
+                    </div>
+                    <kbd className="ui-kbd">⌘⇧F</kbd>
+                  </Command.Item>
+
+                  <Command.Item
+                    onSelect={() => {
+                      closePalette();
+                      setIsOutlineBoardOpen(true);
+                    }}
+                    className="cmdk-item"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <LayoutGrid />
+                      <span>细纲总览</span>
+                    </div>
+                    <CornerDownLeft className="!w-3.5 !h-3.5 opacity-50" />
+                  </Command.Item>
+
+                  {activeNode && activeNode.level !== 'volume' && activeNode.level !== 'part' && (
+                    <Command.Item
+                      onSelect={() => {
+                        closePalette();
+                        setIsChapterSnapshotOpen(true);
+                      }}
+                      className="cmdk-item"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <History />
+                        <span>本章历史版本</span>
+                      </div>
+                      <CornerDownLeft className="!w-3.5 !h-3.5 opacity-50" />
+                    </Command.Item>
+                  )}
+
+                  <Command.Item
+                    onSelect={() => {
+                      closePalette();
+                      toggleReferencePane();
+                    }}
+                    className="cmdk-item"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Columns2 />
+                      <span>{isReferencePaneOpen ? '关闭对照分栏' : '打开对照分栏'}</span>
+                    </div>
+                    <CornerDownLeft className="!w-3.5 !h-3.5 opacity-50" />
+                  </Command.Item>
+
                   <Command.Item
                     onSelect={() => {
                       closePalette();
@@ -210,6 +277,7 @@ export const CommandPalette: React.FC = () => {
                     </div>
                     <CornerDownLeft className="!w-3.5 !h-3.5 opacity-50" />
                   </Command.Item>
+                  </>
                   )}
 
                   <Command.Item

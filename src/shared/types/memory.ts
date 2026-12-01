@@ -77,7 +77,11 @@ export type ProposalKind =
   | 'state'
   | 'relationship'
   | 'thread'
+  | 'thread_touch'
   | 'summary'
+  | 'premise'
+  | 'beats'
+  | 'beat_status'
   | 'outline_change'
   | 'outline_delete';
 
@@ -86,9 +90,11 @@ export interface Proposal {
   projectId: string;
   kind: ProposalKind;
   payload: Record<string, unknown>;
-  sourceKind: 'session' | 'distill' | 'import';
+  sourceKind: 'session' | 'distill' | 'import' | 'expand' | 'reconcile';
   sourceId: string | null;
   nodeId: string | null;
+  groupId?: string | null;
+  baseHash?: string | null;
   status: 'pending' | 'accepted' | 'rejected';
   createdAt: string;
   updatedAt: string;
@@ -138,4 +144,68 @@ export interface MemoryUpdatedEvent {
   ok: boolean;
   report?: { proposals?: number; newNames?: number; usedFallback?: boolean };
   error?: string;
+}
+
+export interface RollingSummary {
+  nodeId: string;
+  nodeTitle: string;
+  summary: string;
+  brief: string;
+  source: 'chapter_text' | 'author';
+  stale: boolean;
+  level: string;
+}
+
+export interface ManuscriptSearchHit {
+  nodeId: string;
+  nodeTitle: string;
+  ord: number;
+  text: string;
+  matchCount: number;
+}
+
+export interface ManuscriptSearchResult {
+  hits: ManuscriptSearchHit[];
+  totalHits: number;
+  totalMatches: number;
+  truncated: boolean;
+}
+
+export interface ManuscriptReplaceChapterResult {
+  nodeId: string;
+  nodeTitle: string;
+  replacements: number;
+  wordCount: number;
+}
+
+export interface ManuscriptReplaceResult {
+  totalReplacements: number;
+  chaptersChanged: number;
+  chapters: ManuscriptReplaceChapterResult[];
+}
+
+export type SnapshotReason = 'manual' | 'finalize' | 'rewrite' | 'replace' | 'restore';
+
+export interface ChapterSnapshotMeta {
+  id: string;
+  nodeId: string;
+  label: string;
+  reason: SnapshotReason;
+  wordCount: number;
+  proseHash: string;
+  createdAt: string;
+  preview: string;
+  deduplicated?: boolean;
+}
+
+export interface ChapterSnapshotDetail {
+  id: string;
+  nodeId: string;
+  label: string;
+  reason: SnapshotReason;
+  wordCount: number;
+  proseHash: string;
+  createdAt: string;
+  prose: string;
+  blocks: unknown[];
 }

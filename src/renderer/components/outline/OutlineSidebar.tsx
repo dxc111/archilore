@@ -32,19 +32,22 @@ import {
   Users,
   MapPin,
   ScrollText,
+  BookMarked,
   Type,
+  LayoutGrid,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useProjectStore } from '../../stores/project.store';
+import { usePlanStore } from '../../stores/plan.store';
 import { useOutlineStore } from '../../stores/outline.store';
 import { useSeriesStore } from '../../stores/series.store';
-import { useHookStore } from '../../stores/hook.store';
+import { useThreadStore } from '../../stores/thread.store';
 import { usePacingStore } from '../../stores/pacing.store';
 import { useUIStore } from '../../stores/ui.store';
 import { Tooltip } from '../common/Tooltip';
 import { ConfirmPopover } from '../common/ConfirmPopover';
 import { ChapterTitleModal } from '../editor/ChapterTitleModal';
-import type { OutlineNode } from '@shared/types/index.js';
+import type { OutlineNode, RollingSummary } from '@shared/types/index.js';
 import { subtreeWordCount } from '@shared/outline-words';
 import { Button, Dialog, IconButton } from '../ui';
 import { showError } from '../../stores/toast.store';
@@ -68,9 +71,21 @@ export const OutlineSidebar: React.FC = () => {
     moveNode,
     changeNodeLevel,
     moveToVolume,
+    reorderNode,
   } = useOutlineStore();
-  const { toggleLeftSidebar, setIsGraphModalOpen, openWritingStylePanel, openAgentWithTab, agentActiveTab, isRightSidebarOpen } = useUIStore();
+  const {
+    toggleLeftSidebar,
+    setIsGraphModalOpen,
+    setIsManuscriptSearchOpen,
+    setIsOutlineBoardOpen,
+    openWritingStylePanel,
+    openAgentWithTab,
+    agentActiveTab,
+    isRightSidebarOpen,
+  } = useUIStore();
   const { getSeries, openSeriesModal } = useSeriesStore();
+  const centerView = usePlanStore((s) => s.centerView);
+  const setCenterView = usePlanStore((s) => s.setCenterView);
   const currentSeries = getSeries(currentProject?.seriesId);
 
   const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
@@ -118,6 +133,69 @@ export const OutlineSidebar: React.FC = () => {
     node: OutlineNode;
     isVolume: boolean;
   } | null>(null);
+
+  // 分卷前情摘要查看与作者覆盖编辑弹窗
+  const [volumeSummaryNode, setVolumeSummaryNode] = useState<OutlineNode | null>(null);
+  const [volumeSummaryRow, setVolumeSummaryRow] = useState<RollingSummary | null>(null);
+  const [volumeSummaryDraft, setVolumeSummaryDraft] = useState('');
+  const [savingVolumeSummary, setSavingVolumeSummary] = useState(false);
+
+  // 大纲拖拽重排状态
+  const [draggedNode, setDraggedNode] = useState<{ id: string; isVolume: boolean } | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    targetId: string;
+    parentId: string | null;
+    index: number;
+    position: 'before' | 'inside' | 'after';
+  } | null>(null);
+
+  const openVolumeSummary = async (node: OutlineNode) => {
+    if (!currentProject) return;
+    setVolumeSummaryNode(node);
+    setVolumeSummaryRow(null);
+    setVolumeSummaryDraft('');
+    try {
+      const list = await window.api.memory.listSummaries(currentProject.id);
+      const match = list.find((s) => s.nodeId === node.id) ?? null;
+      setVolumeSummaryRow(match);
+      setVolumeSummaryDraft(match?.summary ?? '');
+    } catch (err) {
+      showError('读取分卷摘要', err);
+    }
+  };
+
+  const handleSaveVolumeSummary = async () => {
+    if (!currentProject || !volumeSummaryNode || !volumeSummaryDraft.trim()) return;
+    setSavingVolumeSummary(true);
+    try {
+      await window.api.memory.saveAuthorSummary(
+        currentProject.id,
+        volumeSummaryNode.id,
+        volumeSummaryDraft.trim()
+      );
+      toast.success('本卷前情摘要已保存');
+      setVolumeSummaryNode(null);
+    } catch (err) {
+      showError('保存分卷摘要', err);
+    } finally {
+      setSavingVolumeSummary(false);
+    }
+  };
+
+  const handleDropReorder = async (
+    targetParentId: string | null,
+    targetIndex: number
+  ) => {
+    if (!currentProject || !draggedNode) return;
+    const { id } = draggedNode;
+    setDraggedNode(null);
+    setDropTarget(null);
+    try {
+      await reorderNode(id, targetParentId, targetIndex, currentProject.id);
+    } catch (err) {
+      showError('调整章节顺序', err);
+    }
+  };
 
   // 就近删除确认目标状态（彻底杜绝跨屏大范围鼠标移动与 Toast 倒计时误触）
   const [deleteConfirmTarget, setDeleteConfirmTarget] = useState<{
@@ -255,15 +333,35 @@ export const OutlineSidebar: React.FC = () => {
 
           <div className="flex items-center gap-0.5 app-no-drag shrink-0">
             {currentProject && (
-              <Tooltip content="人物关系图" side="bottom">
-                <button
-                  onClick={() => setIsGraphModalOpen(true)}
-                  className="p-1.5 text-[var(--label-tertiary)] hover:text-[var(--label)] hover:bg-[var(--fill-tertiary)] rounded-md transition cursor-pointer"
-                  aria-label="人物关系图"
-                >
-                  <Network className="w-3.5 h-3.5" />
-                </button>
-              </Tooltip>
+              <>
+                <Tooltip content="全书查找与替换" shortcut="⌘+Shift+F" side="bottom">
+                  <button
+                    onClick={() => setIsManuscriptSearchOpen(true)}
+                    className="p-1.5 text-[var(--label-tertiary)] hover:text-[var(--label)] hover:bg-[var(--fill-tertiary)] rounded-md transition cursor-pointer"
+                    aria-label="全书查找与替换"
+                  >
+                    <Search className="w-3.5 h-3.5" />
+                  </button>
+                </Tooltip>
+                <Tooltip content="细纲总览" side="bottom">
+                  <button
+                    onClick={() => setIsOutlineBoardOpen(true)}
+                    className="p-1.5 text-[var(--label-tertiary)] hover:text-[var(--label)] hover:bg-[var(--fill-tertiary)] rounded-md transition cursor-pointer"
+                    aria-label="细纲总览"
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                  </button>
+                </Tooltip>
+                <Tooltip content="人物关系图" side="bottom">
+                  <button
+                    onClick={() => setIsGraphModalOpen(true)}
+                    className="p-1.5 text-[var(--label-tertiary)] hover:text-[var(--label)] hover:bg-[var(--fill-tertiary)] rounded-md transition cursor-pointer"
+                    aria-label="人物关系图"
+                  >
+                    <Network className="w-3.5 h-3.5" />
+                  </button>
+                </Tooltip>
+              </>
             )}
             <Tooltip content="收起大纲侧栏" shortcut="⌘+Shift+L" side="bottom">
               <button
@@ -586,7 +684,16 @@ export const OutlineSidebar: React.FC = () => {
           )}
 
           <div className="flex items-center justify-between pl-5 pr-3 pt-4 pb-1.5">
-            <span className="section-label">章节目录</span>
+            <div className="flex items-center gap-2">
+              <span className="section-label">章节目录</span>
+              <button
+                type="button"
+                onClick={() => setCenterView(centerView === 'plan' ? 'editor' : 'plan')}
+                className="h-5 px-1.5 rounded text-[11px] text-[var(--label-secondary)] hover:text-[var(--label)] hover:bg-[var(--fill-tertiary)] cursor-pointer"
+              >
+                {centerView === 'plan' ? '回正文' : '大纲页'}
+              </button>
+            </div>
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -714,15 +821,67 @@ export const OutlineSidebar: React.FC = () => {
                 )}
               </div>
             ) : (
-          filteredRoots.map((node) => {
+          filteredRoots.map((node, rootIndex) => {
             const isVolume = node.level === 'volume';
             const isExpanded = expandedVolumes[node.id] !== false; // 默认展开
             const isActive = activeNodeId === node.id;
+            const rootDropClass =
+              dropTarget?.targetId === node.id
+                ? dropTarget.position === 'before'
+                  ? 'border-t-2 border-accent'
+                  : dropTarget.position === 'inside'
+                  ? 'ring-1 ring-accent bg-[var(--accent-soft)]'
+                  : 'border-b-2 border-accent'
+                : '';
 
             return (
               <div key={node.id} className="space-y-0.5">
                 {/* 节点行 */}
                 <div
+                  draggable={!searchQuery && editingNodeId !== node.id}
+                  onDragStart={(e) => {
+                    setDraggedNode({ id: node.id, isVolume });
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', node.id);
+                  }}
+                  onDragEnd={() => {
+                    setDraggedNode(null);
+                    setDropTarget(null);
+                  }}
+                  onDragOver={(e) => {
+                    if (!draggedNode || draggedNode.id === node.id) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const relY = (e.clientY - rect.top) / Math.max(rect.height, 1);
+                    if (isVolume && !draggedNode.isVolume && relY > 0.25 && relY < 0.75) {
+                      setDropTarget({
+                        targetId: node.id,
+                        parentId: node.id,
+                        index: node.children?.length ?? 0,
+                        position: 'inside',
+                      });
+                    } else if (relY < 0.5) {
+                      setDropTarget({
+                        targetId: node.id,
+                        parentId: null,
+                        index: rootIndex,
+                        position: 'before',
+                      });
+                    } else {
+                      setDropTarget({
+                        targetId: node.id,
+                        parentId: null,
+                        index: rootIndex + 1,
+                        position: 'after',
+                      });
+                    }
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (!dropTarget || dropTarget.targetId !== node.id) return;
+                    void handleDropReorder(dropTarget.parentId, dropTarget.index);
+                  }}
                   onClick={() => setActiveNodeId(node.id)}
                   onContextMenu={(e) => {
                     e.preventDefault();
@@ -739,7 +898,7 @@ export const OutlineSidebar: React.FC = () => {
                   tabIndex={0}
                   aria-current={isActive ? 'true' : undefined}
                   onKeyDown={activateOnKey(node.id)}
-                  className={`source-row group${isActive ? ' is-selected' : ''}${isVolume ? ' is-volume' : ''}`}
+                  className={`source-row group${isActive ? ' is-selected' : ''}${isVolume ? ' is-volume' : ''} ${rootDropClass}`}
                 >
                   <div className="flex items-center gap-1 min-w-0 flex-1">
                     {isVolume && (
@@ -856,11 +1015,45 @@ export const OutlineSidebar: React.FC = () => {
                 {/* 卷下的子章节列表 */}
                 {isVolume && isExpanded && node.children && node.children.length > 0 && (
                   <div className="pl-4 pr-0.5">
-                    {node.children.map((child) => {
+                    {node.children.map((child, childIndex) => {
                       const isChildActive = activeNodeId === child.id;
+                      const childDropClass =
+                        dropTarget?.targetId === child.id
+                          ? dropTarget.position === 'before'
+                            ? 'border-t-2 border-accent'
+                            : 'border-b-2 border-accent'
+                          : '';
                       return (
                         <div
                           key={child.id}
+                          draggable={!searchQuery && editingNodeId !== child.id}
+                          onDragStart={(e) => {
+                            setDraggedNode({ id: child.id, isVolume: false });
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', child.id);
+                          }}
+                          onDragEnd={() => {
+                            setDraggedNode(null);
+                            setDropTarget(null);
+                          }}
+                          onDragOver={(e) => {
+                            if (!draggedNode || draggedNode.id === child.id || draggedNode.isVolume) return;
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const before = e.clientY - rect.top < rect.height / 2;
+                            setDropTarget({
+                              targetId: child.id,
+                              parentId: node.id,
+                              index: before ? childIndex : childIndex + 1,
+                              position: before ? 'before' : 'after',
+                            });
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            if (!dropTarget || dropTarget.targetId !== child.id) return;
+                            void handleDropReorder(dropTarget.parentId, dropTarget.index);
+                          }}
                           onClick={() => setActiveNodeId(child.id)}
                           onContextMenu={(e) => {
                             e.preventDefault();
@@ -877,7 +1070,7 @@ export const OutlineSidebar: React.FC = () => {
                           tabIndex={0}
                           aria-current={isChildActive ? 'true' : undefined}
                           onKeyDown={activateOnKey(child.id)}
-                          className={`source-row group${isChildActive ? ' is-selected' : ''}`}
+                          className={`source-row group${isChildActive ? ' is-selected' : ''} ${childDropClass}`}
                         >
                           <div className="flex items-center gap-1 min-w-0 flex-1">
                             {editingNodeId === child.id ? (
@@ -972,6 +1165,7 @@ export const OutlineSidebar: React.FC = () => {
           { id: 'characters', name: '人物', icon: Users, color: 'var(--character-ink)' },
           { id: 'locations', name: '地点', icon: MapPin, color: 'var(--world-ink)' },
           { id: 'axioms', name: '世界设定', icon: ScrollText, color: 'var(--story-ink)' },
+          { id: 'entries', name: '设定条目', icon: BookMarked, color: 'var(--accent-ink)' },
         ] as const).map((item) => <button key={item.id} type="button"
           className={`story-material ${isRightSidebarOpen && agentActiveTab === item.id ? 'is-active' : ''}`}
           aria-pressed={isRightSidebarOpen && agentActiveTab === item.id}
@@ -989,8 +1183,8 @@ export const OutlineSidebar: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                useHookStore.getState().loadHooks(currentProject.id);
-                useHookStore.getState().setIsKanbanOpen(true);
+                useThreadStore.getState().loadHooks(currentProject.id);
+                useThreadStore.getState().setIsKanbanOpen(true);
               }}
               className="hover:text-[var(--label)] cursor-pointer"
             >
@@ -1069,18 +1263,31 @@ export const OutlineSidebar: React.FC = () => {
               </button>
             )}
 
-            {/* 分卷专属：在此卷下新增章节 */}
+            {/* 分卷专属：在此卷下新增章节 & 前情摘要 */}
             {contextMenu.isVolume && (
-              <button
-                onClick={() => {
-                  handleOpenAdd(contextMenu.node.id, 'chapter');
-                  setContextMenu(null);
-                }}
-                className="menu-item"
-              >
-                <Plus />
-                <span>在此卷下新增章节</span>
-              </button>
+              <>
+                <button
+                  onClick={() => {
+                    handleOpenAdd(contextMenu.node.id, 'chapter');
+                    setContextMenu(null);
+                  }}
+                  className="menu-item"
+                >
+                  <Plus />
+                  <span>在此卷下新增章节</span>
+                </button>
+                <button
+                  onClick={() => {
+                    const target = contextMenu.node;
+                    setContextMenu(null);
+                    void openVolumeSummary(target);
+                  }}
+                  className="menu-item"
+                >
+                  <BookOpen />
+                  <span>查看或编辑本卷摘要</span>
+                </button>
+              </>
             )}
 
             {/* 同级排序：上移 / 下移 */}
@@ -1151,6 +1358,48 @@ export const OutlineSidebar: React.FC = () => {
           </div>
         </>
       )}
+
+      {/* 分卷前情摘要查看与作者覆盖编辑弹窗 */}
+      <Dialog
+        open={Boolean(volumeSummaryNode && currentProject)}
+        onClose={() => !savingVolumeSummary && setVolumeSummaryNode(null)}
+        size="md"
+        title={volumeSummaryNode ? `分卷前情摘要 · ${volumeSummaryNode.title}` : '分卷前情摘要'}
+        description="较早分卷在前情中会优先使用这里的摘要。作者手动保存后，自动汇总不会覆盖你的修改。"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setVolumeSummaryNode(null)} disabled={savingVolumeSummary}>
+              取消
+            </Button>
+            <Button
+              variant="primary"
+              disabled={savingVolumeSummary || !volumeSummaryDraft.trim()}
+              onClick={() => void handleSaveVolumeSummary()}
+            >
+              {savingVolumeSummary ? '正在保存…' : '保存分卷摘要'}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-[12.5px]">
+          {volumeSummaryRow && (
+            <p className="text-[11.5px] text-[var(--label-tertiary)]">
+              当前来源：{volumeSummaryRow.source === 'author' ? '作者已定稿' : '系统汇总'}
+              {volumeSummaryRow.stale ? ' · 卷内章节已有新改动' : ''}
+            </p>
+          )}
+          <label className="ui-field gap-1.5">
+            <span className="text-[12px] font-medium text-[var(--label-secondary)]">分卷前情摘要</span>
+            <textarea
+              rows={5}
+              value={volumeSummaryDraft}
+              onChange={(e) => setVolumeSummaryDraft(e.target.value)}
+              placeholder="写下本卷的核心转折、人物去向与留到下一卷的悬念…"
+              className="ui-textarea text-[13px] leading-relaxed"
+            />
+          </label>
+        </div>
+      </Dialog>
 
       {/* 节点层级与所属分卷调整 */}
       <Dialog

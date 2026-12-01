@@ -22,6 +22,7 @@ import {
 import { showError, showToast } from '../../stores/toast.store';
 import { AppearancePicker } from '../common/AppearancePicker';
 import { WritingSkillsTab } from './WritingSkillsTab';
+import { JobPromptsTab } from './JobPromptsTab';
 import { Button, Dialog, IconButton, SectionTitle, Tabs, Tag, Notice } from '../ui';
 import {
   getModelsForProvider,
@@ -89,7 +90,7 @@ const PROVIDER_METAS: Record<string, ProviderConfigMeta> = {
   },
 };
 
-type SettingsTab = 'models' | 'typography' | 'skills';
+type SettingsTab = 'models' | 'typography' | 'skills' | 'jobs';
 
 export const SettingsModal: React.FC = () => {
   const { isSettingsOpen, settingsProvider, setIsSettingsOpen } = useProjectStore();
@@ -349,10 +350,20 @@ export const SettingsModal: React.FC = () => {
       layer="top"
       padded={false}
       className="h-[650px] overscroll-contain select-none"
-      title={activeTab === 'models' ? '模型与密钥' : activeTab === 'skills' ? '写作技法' : '外观与排版'}
+      title={
+        activeTab === 'models'
+          ? '模型与密钥'
+          : activeTab === 'skills'
+          ? '写作技法'
+          : activeTab === 'jobs'
+          ? '任务说明与模型槽'
+          : '外观与排版'
+      }
       description={
         activeTab === 'skills'
           ? '给伴写看的写法参考，按书启用。'
+          : activeTab === 'jobs'
+          ? '配置写作、审校、整理三个模型槽，按书查看或改写各项任务说明。'
           : activeTab === 'models'
           ? '用云端模型时，这次发送的正文和设定会离开电脑；本地模型不会。'
           : '配色，以及正文的字体、字号和行距。'
@@ -391,6 +402,7 @@ export const SettingsModal: React.FC = () => {
             { id: 'models', label: '模型与密钥' },
             { id: 'typography', label: '外观与排版' },
             { id: 'skills', label: '写作技法' },
+            { id: 'jobs', label: '任务与模型槽' },
           ]}
         />
       </div>
@@ -591,6 +603,7 @@ export const SettingsModal: React.FC = () => {
           写作技法 / 外观与排版
       ================================================================ */}
       {activeTab === 'skills' && <WritingSkillsTab />}
+      {activeTab === 'jobs' && <JobPromptsTab />}
 
       {activeTab === 'typography' && (
         <div className="flex-1 min-h-0 overflow-y-auto px-8 pt-6 pb-4 space-y-8 text-xs">

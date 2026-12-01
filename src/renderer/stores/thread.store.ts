@@ -1,5 +1,5 @@
 // ============================================================================
-// Archilore — 线索 Store (hook.store.ts)
+// Archilore — 线索 Store (thread.store.ts)
 // ============================================================================
 
 import { create } from 'zustand';
@@ -12,7 +12,7 @@ import type {
 } from '@shared/types/index.js';
 import { showError, showToast } from './toast.store';
 
-interface HookState {
+interface ThreadState {
   hooks: PlotHook[];
   isLoading: boolean;
   isKanbanOpen: boolean;
@@ -35,7 +35,7 @@ interface HookState {
   setSearchQuery: (query: string) => void;
 }
 
-export const useHookStore = create<HookState>((set, get) => ({
+export const useThreadStore = create<ThreadState>((set, get) => ({
   hooks: [],
   isLoading: false,
   isKanbanOpen: false,
@@ -45,22 +45,22 @@ export const useHookStore = create<HookState>((set, get) => ({
   selectedHookId: null,
 
   loadHooks: async (projectId: string) => {
-    if (!projectId || !window?.api?.hook) return;
+    if (!projectId || !window?.api?.thread) return;
     set({ isLoading: true });
     try {
-      const list = await window.api.hook.list(projectId);
+      const list = await window.api.thread.list(projectId);
       set({ hooks: list || [] });
     } catch (err) {
-      console.error('[HookStore] Failed to load hooks:', err);
+      console.error('[ThreadStore] Failed to load threads:', err);
     } finally {
       set({ isLoading: false });
     }
   },
 
   createHook: async (input: CreateHookInput) => {
-    if (!window?.api?.hook) return false;
+    if (!window?.api?.thread) return false;
     try {
-      const res = await window.api.hook.create(input);
+      const res = await window.api.thread.create(input);
       if (res.success) {
         showToast('已埋下线索', 'success');
         await get().loadHooks(input.projectId);
@@ -74,9 +74,9 @@ export const useHookStore = create<HookState>((set, get) => ({
   },
 
   updateHook: async (input: UpdateHookInput) => {
-    if (!window?.api?.hook) return false;
+    if (!window?.api?.thread) return false;
     try {
-      const res = await window.api.hook.update(input);
+      const res = await window.api.thread.update(input);
       if (res.success) {
         showToast('已更新线索', 'success');
         const currentHooks = get().hooks;
@@ -93,9 +93,9 @@ export const useHookStore = create<HookState>((set, get) => ({
   },
 
   deleteHook: async (id: string, projectId: string) => {
-    if (!window?.api?.hook) return false;
+    if (!window?.api?.thread) return false;
     try {
-      const res = await window.api.hook.delete(id);
+      const res = await window.api.thread.delete(id);
       if (res.success) {
         showToast('已删除线索', 'info');
         await get().loadHooks(projectId);
@@ -109,9 +109,9 @@ export const useHookStore = create<HookState>((set, get) => ({
   },
 
   addBreadcrumb: async (id: string, nodeId: string, note: string, projectId: string) => {
-    if (!window?.api?.hook) return false;
+    if (!window?.api?.thread) return false;
     try {
-      const res = await window.api.hook.addBreadcrumb(id, nodeId, note);
+      const res = await window.api.thread.addBreadcrumb(id, nodeId, note);
       if (res.success) {
         showToast('已记下推进', 'success');
         await get().loadHooks(projectId);
@@ -125,9 +125,9 @@ export const useHookStore = create<HookState>((set, get) => ({
   },
 
   resolveHook: async (id: string, resolvedNodeId: string, notes: string | undefined, projectId: string) => {
-    if (!window?.api?.hook) return false;
+    if (!window?.api?.thread) return false;
     try {
-      const res = await window.api.hook.resolve(id, resolvedNodeId, notes);
+      const res = await window.api.thread.resolve(id, resolvedNodeId, notes);
       if (res.success) {
         showToast('已回收线索', 'success');
         await get().loadHooks(projectId);

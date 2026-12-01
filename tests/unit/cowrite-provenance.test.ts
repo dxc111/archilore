@@ -40,6 +40,20 @@ describe('cowrite provenance line', () => {
     expect(summarizePacket(planning).included).toEqual(['大纲 6 项']);
   });
 
+  it('lists on-demand fetched materials and dynamically loaded skills', () => {
+    const withFetched: CowritePacketProvenance = {
+      ...packet,
+      fetched: [
+        { tool: 'get_lore', label: '林霜' },
+        { tool: 'read_chapter', label: '第二章' },
+        { tool: 'use_skill', label: '伏笔回收' },
+      ],
+    };
+    const { included } = summarizePacket(withFetched);
+    expect(included).toContain('按需查阅 林霜、第二章');
+    expect(included).toContain('写作技法 去套话、伏笔回收');
+  });
+
   it('offers inserting only for replies that are prose drafts', () => {
     expect(replyIsProse('draft')).toBe(true);
     expect(replyIsProse('chat')).toBe(true);

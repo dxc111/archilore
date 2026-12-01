@@ -38,16 +38,16 @@ export interface OutlineNode {
   // ---- 内容 ----
   /** 内容概要/大纲描述 */
   synopsis: string;
+  /** 梗概来源：作者亲笔或 AI 草案 */
+  synopsisOrigin?: 'author' | 'ai';
+  /** 章尾悬念 */
+  ending?: string;
+  /** 收工留言（本章结束时留给下次开工的提醒） */
+  handoffNote?: string;
   /** 正文 Block IDs（实际正文分块存储） */
   contentBlockIds: string[];
   /** 字数统计 */
   wordCount: number;
-
-  // ---- AI 摘要 (L2 滚动摘要) ----
-  /** AI 生成的高密度摘要 */
-  aiSummary?: string;
-  /** 摘要生成时间 */
-  summaryUpdatedAt?: string;
 
   // ---- 场景元数据 ----
   /** 涉及的角色 ID 列表 */
@@ -109,6 +109,89 @@ export interface Foreshadowing {
   /** 是否已回收 */
   resolved: boolean;
   /** 标记时间 */
+  createdAt: string;
+}
+
+export type PlanOrigin = 'author' | 'ai';
+export type BeatStatus = 'todo' | 'drafted' | 'done' | 'dropped';
+
+export interface Beat {
+  id: string;
+  projectId: string;
+  nodeId: string;
+  ord: number;
+  text: string;
+  origin: PlanOrigin;
+  status: BeatStatus;
+  targetWords: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DraftMark {
+  id: string;
+  projectId: string;
+  nodeId: string;
+  beatId: string | null;
+  blockId: string;
+  state: 'draft' | 'edited' | 'confirmed';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlanChain {
+  projectId: string;
+  bookName: string;
+  premise: string;
+  premiseOrigin: PlanOrigin;
+  volume: OutlineNode | null;
+  chapter: OutlineNode | null;
+  nextChapter: OutlineNode | null;
+  beats: Beat[];
+}
+
+export interface ParsedChapter {
+  title: string;
+  synopsis: string;
+  beats: string[];
+}
+
+export interface ParsedVolume {
+  title: string;
+  synopsis: string;
+  chapters: ParsedChapter[];
+}
+
+export interface ParsedPlan {
+  premise: string;
+  volumes: ParsedVolume[];
+  looseChapters: ParsedChapter[];
+}
+
+export interface ApplyPlanResult {
+  premiseUpdated: boolean;
+  volumesCreated: number;
+  chaptersCreated: number;
+  beatsCreated: number;
+}
+
+export interface ThreadTouch {
+  id: string;
+  projectId: string;
+  threadId: string;
+  nodeId: string;
+  kind: 'plant' | 'advance' | 'hint' | 'resolve' | 'drop';
+  note: string;
+  source: 'author' | 'proposal';
+  createdAt: string;
+}
+
+export interface ChapterRead {
+  id: string;
+  projectId: string;
+  nodeId: string;
+  proseHash: string;
+  report: Record<string, unknown>;
   createdAt: string;
 }
 

@@ -135,7 +135,17 @@ export interface CowriteToolTrace {
 }
 
 /** 伴写本轮的任务；缺省时由后端按入口推断（有选段为改写，否则为对话）。 */
-export type CowriteMode = 'chat' | 'draft' | 'rewrite' | 'plan' | 'brainstorm' | 'ask' | 'check';
+export type CowriteMode =
+  | 'chat'
+  | 'draft'
+  | 'rewrite'
+  | 'plan'
+  | 'expand'
+  | 'brainstorm'
+  | 'ask'
+  | 'check'
+  | 'read'
+  | 'reconcile';
 
 /** 光标在本章纯文本中的位置。offset 为 UTF-16 偏移，段落之间是一个空行。 */
 export interface CowriteCursor {

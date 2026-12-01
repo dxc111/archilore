@@ -27,7 +27,7 @@ export const ChapterReviewList: React.FC = () => {
   useEffect(() => {
     if (!currentProject) return;
     let cancelled = false;
-    window.api.hook
+    window.api.thread
       .list(currentProject.id)
       .then((rows) => {
         if (!cancelled) setHooks(rows);

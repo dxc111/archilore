@@ -44,7 +44,10 @@ import {
   BookCheck,
   RefreshCw,
   Undo2,
+  History,
+  Columns2,
 } from 'lucide-react';
+import { ReferencePane } from './ReferencePane';
 import { useEditorStore } from '../../stores/editor.store';
 import { useProjectStore } from '../../stores/project.store';
 import { useOutlineStore } from '../../stores/outline.store';
@@ -58,6 +61,8 @@ import { ChapterTitleModal } from './ChapterTitleModal';
 import { ChapterPendingStrip } from '../agent/PendingMentions';
 import { TypographyPopover } from './TypographyPopover';
 import { SceneCardPopover } from '../outline/SceneCardPopover';
+import { BeatStrip } from './BeatStrip';
+import { usePlanStore } from '../../stores/plan.store';
 import { AgentActionMenu } from '../agent/AgentActionMenu';
 import { showToast } from '../../stores/toast.store';
 import { Tooltip } from '../common/Tooltip';
@@ -65,7 +70,7 @@ import { paragraphFocusWindow } from './focus-band';
 import { insertRange } from './insert-range';
 import type { ContentBlock, Character, CowriteRequestContext } from '@shared/types/index.js';
 import { cowriteAnchor } from '@shared/cowrite-anchor';
-import { recentCharacterStatus } from '@shared/manuscript-rules';
+import { recentCharacterStatus, resolveChapterLocation } from '@shared/manuscript-rules';
 import { rememberLastChapter } from '../../session-resume';
 import { Button, EmptyState } from '../ui';
 
@@ -227,9 +232,11 @@ const paragraphFocusPlugin = new Plugin<ParagraphFocusMark | null>({
 export const TipTapEditor: React.FC = () => {
   const { currentProject, characters, isExportModalOpen, setIsExportModalOpen } = useProjectStore();
   const { activeNode, roots, updateNode, createNode } = useOutlineStore();
-  const { lastSavedAt, saveError, loadError, focusSnippet, loadBlocks, saveBlocks, registerInsertHandler, setDraftText } = useEditorStore();
+  const { lastSavedAt, saveError, loadError, focusSnippet, reloadToken, loadBlocks, saveBlocks, registerInsertHandler, setDraftText } = useEditorStore();
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const { isGenerating, generateCowrite, abortCowrite, addMessage } = useAgentStore();
+  const [characterStates, setCharacterStates] = useState<Record<string, Record<string, string>>>({});
+  const mentionCommandRef = React.useRef<((item: { id: string; label: string }) => void) | null>(null);
+  const { isGenerating, generateCowrite, abortCowrite } = useAgentStore();
   const { openModal: openDeAiModal } = useDeAiStore();
   const { locations, openEditLocationModal, openCreateLocationModal } = useLocationStore();
 
@@ -263,9 +270,12 @@ export const TipTapEditor: React.FC = () => {
     typewriterMode,
     focusMode,
     isChapterOutlineOpen,
+    isReferencePaneOpen,
     toggleLeftSidebar,
     toggleZenMode,
     toggleChapterOutline,
+    toggleReferencePane,
+    setIsChapterSnapshotOpen,
     openAgentWithTab,
   } = useUIStore();
 
@@ -339,10 +349,9 @@ export const TipTapEditor: React.FC = () => {
               .slice(0, 5);
           },
           render: () => {
-            let currentCommand: ((item: { id: string; label: string }) => void) | null = null;
             return {
               onStart: (props) => {
-                currentCommand = props.command;
+                mentionCommandRef.current = props.command;
                 setMentionQuery(props.query);
                 const rect = props.clientRect ? props.clientRect() : null;
                 if (rect) {
@@ -351,7 +360,7 @@ export const TipTapEditor: React.FC = () => {
                 setSelectedIndex(0);
               },
               onUpdate: (props) => {
-                currentCommand = props.command;
+                mentionCommandRef.current = props.command;
                 setMentionQuery(props.query);
                 const rect = props.clientRect ? props.clientRect() : null;
                 if (rect) {
@@ -370,8 +379,8 @@ export const TipTapEditor: React.FC = () => {
                   return true;
                 }
                 if (props.event.key === 'Enter') {
-                  if (matchedCharacters[selectedIndex] && currentCommand) {
-                    currentCommand({ id: matchedCharacters[selectedIndex].id, label: matchedCharacters[selectedIndex].name });
+                  if (matchedCharacters[selectedIndex] && mentionCommandRef.current) {
+                    mentionCommandRef.current({ id: matchedCharacters[selectedIndex].id, label: matchedCharacters[selectedIndex].name });
                     setMentionCoords(null);
                     return true;
                   }
@@ -383,7 +392,7 @@ export const TipTapEditor: React.FC = () => {
                 return false;
               },
               onExit: () => {
-                currentCommand = null;
+                mentionCommandRef.current = null;
                 setMentionCoords(null);
               },
             };
@@ -539,10 +548,18 @@ export const TipTapEditor: React.FC = () => {
     const range = selectedText.trim()
       ? { from: editor.state.selection.from, to: editor.state.selection.to }
       : null;
-    openDeAiModal(currentProject.id, textToProcess, (newText: string) => {
+    openDeAiModal(currentProject.id, textToProcess, async (newText: string) => {
       if (!editor.isEditable || chapterRef.current.nodeId !== activeNode?.id) {
         showToast('章节已切换，请回到原章节后重新润色', 'error');
         return;
+      }
+      if (!range && activeNode) {
+        try {
+          await flushSaveRef.current();
+          await window.api.snapshots.create(currentProject.id, activeNode.id, 'rewrite', '全章润色前自动留档');
+        } catch (err) {
+          console.warn('Auto snapshot before rewrite failed:', err);
+        }
       }
       if (range) {
         editor.chain().focus().setTextSelection(range).insertContent(proseHtml(newText)).run();
@@ -562,6 +579,19 @@ export const TipTapEditor: React.FC = () => {
         return;
       }
       editor.chain().focus().insertContentAt(insertRange(editor.state.selection), proseHtml(text)).run();
+      const projId = useProjectStore.getState().currentProject?.id;
+      const nodeId = useOutlineStore.getState().activeNode?.id;
+      const beatId = usePlanStore.getState().activeBeatId;
+      if (projId && nodeId) {
+        const blockTag = `ai-${Date.now()}`;
+        void window.api.draft
+          .register(projId, nodeId, beatId, [blockTag])
+          .then(() => {
+            void usePlanStore.getState().fetchDrafts(projId, nodeId);
+            if (beatId) void usePlanStore.getState().fetchBeats(projId, nodeId);
+          })
+          .catch(() => undefined);
+      }
     });
   }, [editor, registerInsertHandler]);
 
@@ -619,7 +649,34 @@ export const TipTapEditor: React.FC = () => {
       if (!cancelled) useEditorStore.setState({ loadError: '正文读取失败：' + String(error) });
     });
     return () => { cancelled = true; };
-  }, [currentProject?.id, activeNode?.id, editor, loadAttempt]);
+  }, [currentProject?.id, activeNode?.id, editor, loadAttempt, reloadToken]);
+
+  // R15：拉取截至当前章节的人物最新状态，用于 @ 提及弹层与悬停卡片
+  useEffect(() => {
+    if (!currentProject?.id || !window.api?.states?.asOf) {
+      setCharacterStates({});
+      return;
+    }
+    let cancelled = false;
+    const fetchStates = () => {
+      void window.api.states
+        .asOf(currentProject.id, 'character', activeNode?.id ?? null)
+        .then((map) => {
+          if (!cancelled) setCharacterStates(map || {});
+        })
+        .catch(() => {
+          if (!cancelled) setCharacterStates({});
+        });
+    };
+    fetchStates();
+    const stop = window.api.memory?.onUpdated?.((event) => {
+      if (event.projectId === currentProject.id) fetchStates();
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, [currentProject?.id, activeNode?.id]);
 
 
 
@@ -768,10 +825,10 @@ export const TipTapEditor: React.FC = () => {
     revised: '修改中',
     finalized: '已定稿',
   } as Record<string, string>)[activeNode.status] ?? '';
+  const resolvedLocation = resolveChapterLocation(activeNode.location, locations);
   const openChapterLocation = () => {
-    const match = locations.find((l) => l.name === activeNode.location);
-    if (match) openEditLocationModal(match);
-    else openCreateLocationModal({ name: activeNode.location });
+    if (resolvedLocation.location) openEditLocationModal(resolvedLocation.location);
+    else openCreateLocationModal({ name: resolvedLocation.displayName });
   };
   const startTitleEdit = () => {
     setTempTitle(activeNode.title || '未命名章节');
@@ -893,6 +950,10 @@ export const TipTapEditor: React.FC = () => {
           </Tooltip>
           <AgentActionMenu label="更多写作工具" items={[
             { label: isChapterOutlineOpen ? '收起章节目录' : '章节目录', icon: ListTree, onSelect: toggleChapterOutline },
+            { label: isReferencePaneOpen ? '关闭对照分栏' : '打开对照分栏', icon: Columns2, active: isReferencePaneOpen, onSelect: toggleReferencePane },
+            ...(isProseNode
+              ? [{ label: '历史版本', icon: History, onSelect: () => setIsChapterSnapshotOpen(true) }]
+              : []),
             ...(isProseNode
               ? isFinalized
                 ? [
@@ -904,7 +965,6 @@ export const TipTapEditor: React.FC = () => {
             { label: '核对本章', icon: ShieldCheck, onSelect: handleAudit },
             { label: '润色正文', icon: Eraser, onSelect: handleScanChapterDeAi },
             { label: '拟定章节标题', icon: Heading2, onSelect: () => setIsTitleModalOpen(true), disabled: activeNode.level === 'volume' },
-            { label: '看一句起笔', icon: Pencil, onSelect: () => { addMessage({ role: 'assistant', content: '夜色压在屋檐上，灯还没亮。' }); openAgentWithTab('chat'); } },
           ]} footer={<>{readingStats.words.toLocaleString()} 字 · {readingStats.paragraphs} 段{readingStats.words > 0 && <><br />阅读约 {readingStats.readingMin} 分钟 · 朗读约 {readingStats.speechMin} 分钟</>}</>}>
             <MoreHorizontal className="h-4 w-4" />
           </AgentActionMenu>
@@ -922,7 +982,8 @@ export const TipTapEditor: React.FC = () => {
 
       <ChapterPendingStrip />
 
-      {/* 核心富文本画布区域 */}
+      {/* 核心富文本画布区域 + 可选右侧只读对照分栏 */}
+      <div className="flex-1 min-h-0 flex overflow-hidden">
       <div
         ref={editorContainerRef}
         onMouseMove={handleEditorMouseMove}
@@ -931,7 +992,7 @@ export const TipTapEditor: React.FC = () => {
           const scrolled = e.currentTarget.scrollTop > 72;
           if (scrolled !== isScrolled) setIsScrolled(scrolled);
         }}
-        className={`flex-1 overflow-y-auto w-full transition-colors duration-200 ${fontClass} ${indentClass} ${
+        className={`flex-1 min-w-0 overflow-y-auto w-full transition-colors duration-200 ${fontClass} ${indentClass} ${
           focusMode ? 'mode-focus' : ''
         }`}
         style={{
@@ -954,15 +1015,22 @@ export const TipTapEditor: React.FC = () => {
               </h1>
             )}
             <p className="manuscript-meta">
-              <span className="tabular-nums">{readingStats.words.toLocaleString()} 字</span>
+              <span className="tabular-nums">
+                {readingStats.words.toLocaleString()}
+                {activeNode.targetWords && activeNode.targetWords > 0
+                  ? ` / ${activeNode.targetWords.toLocaleString()}`
+                  : ''}{' '}
+                字
+              </span>
               {statusLabel && <><span aria-hidden="true">·</span><span>{statusLabel}</span></>}
-              {activeNode.location && <><span aria-hidden="true">·</span>
+              {resolvedLocation.displayName && <><span aria-hidden="true">·</span>
                 <button type="button" className="manuscript-place" onClick={openChapterLocation} title="查看或编辑这一章的场景地点">
-                  <MapPin size={12} aria-hidden="true" />{activeNode.location}
+                  <MapPin size={12} aria-hidden="true" />{resolvedLocation.displayName}
                 </button>
               </>}
             </p>
           </header>
+          <BeatStrip />
           <div className="relative">
             {editor?.isEmpty && !loadError && <div className="editor-start">
               <p>想从哪一幕开始？</p>
@@ -972,6 +1040,8 @@ export const TipTapEditor: React.FC = () => {
             <EditorContent editor={editor} />
           </div>
         </div>
+      </div>
+      {isReferencePaneOpen && <ReferencePane />}
       </div>
 
       {/* 选中文本上下文悬浮操作条 (Selection Floating Bubble + Motion Spring) */}
@@ -1098,24 +1168,32 @@ export const TipTapEditor: React.FC = () => {
             {matchedCharacters.map((char, index) => (
               <div
                 key={char.id}
-                onClick={() => {
-                  editor?.commands.insertContent(` @${char.name} `);
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  if (mentionCommandRef.current) {
+                    mentionCommandRef.current({ id: char.id, label: char.name });
+                  } else {
+                    editor?.commands.insertContent({
+                      type: 'mention',
+                      attrs: { id: char.id, label: char.name },
+                    });
+                  }
                   setMentionCoords(null);
                 }}
-                className={`px-2.5 py-1.5 rounded-lg text-xs cursor-pointer flex items-center justify-between transition ${
+                className={`px-2.5 py-1.5 rounded-lg text-xs cursor-pointer flex items-center justify-between gap-2 transition ${
                   index === selectedIndex
                     ? 'bg-accent text-white font-medium'
                     : 'hover:bg-[var(--fill-tertiary)] text-[var(--label)]'
                 }`}
               >
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <User className="w-3.5 h-3.5" />
                   <span className="font-semibold">{char.name}</span>
                 </div>
-                <span className={`text-[11px] truncate max-w-[120px] ${index === selectedIndex ? 'text-white/80' : 'text-[var(--label-tertiary)]'}`}>
+                <span className={`text-[11px] truncate max-w-[140px] ${index === selectedIndex ? 'text-white/80' : 'text-[var(--label-tertiary)]'}`}>
                   {recentCharacterStatus({
                     summary: char.summary,
-                    state: char.currentState,
+                    state: characterStates[char.id] ?? char.currentState,
                   })}
                 </span>
               </div>
@@ -1163,6 +1241,24 @@ export const TipTapEditor: React.FC = () => {
             <p className="text-[var(--label-secondary)] leading-relaxed line-clamp-3 text-[12px] mb-2">
               {hoveredCharacter.character.summary || hoveredCharacter.character.appearance || '还没有简介'}
             </p>
+
+            {(() => {
+              const stateMap = characterStates[hoveredCharacter.character.id];
+              const entries = stateMap ? Object.entries(stateMap) : [];
+              if (entries.length === 0) return null;
+              return (
+                <div className="pt-2 mb-2 border-t border-[var(--separator)] space-y-1 text-[11px]">
+                  <span className="font-semibold text-[var(--label-secondary)] block">截至本章状态</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {entries.slice(0, 4).map(([aspect, val]) => (
+                      <span key={aspect} className="rounded bg-[var(--fill-quaternary)] px-1.5 py-0.5 text-[var(--label-secondary)]">
+                        {aspect}：{val}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
 
             {hoveredCharacter.character.visualAnchorPrompt && (
               <div className="pt-2 border-t border-[var(--separator)] text-[11px] text-[var(--label-tertiary)]">

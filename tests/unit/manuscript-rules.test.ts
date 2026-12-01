@@ -2,14 +2,18 @@ import { describe, expect, it } from 'vitest';
 import {
   bookPov,
   chaptersForExport,
+  computeLineDiff,
   confirmedWizardPieces,
+  countExportableChapters,
   describeHookRecovery,
   extractArchiveCandidates,
   extractOutlineDraft,
   formatChapterSavedAt,
+  groupHooksByColumn,
   insertableDraft,
   planContextCarry,
   povMismatchNote,
+  resolveChapterLocation,
   reviewChapter,
   selectedArchives,
 } from '../../src/shared/manuscript-rules.js';
@@ -179,5 +183,65 @@ describe('稿纸规则', () => {
     const now = new Date('2026-10-23T09:30:00');
     expect(formatChapterSavedAt('2026-10-23T08:05:00', now)).toBe('今天 08:05 保存');
     expect(formatChapterSavedAt('2026-10-22T21:00:00', now)).toBe('10月22日 21:00 保存');
+  });
+
+  it('导出章节计数与非分卷节点一致', () => {
+    const roots = [
+      {
+        level: 'volume',
+        title: '第一卷',
+        children: [
+          { level: 'chapter', title: '第一章', wordCount: 500 },
+          { level: 'scene', title: '楔子场景', wordCount: 120 },
+          { level: 'chapter', title: '空章', wordCount: 0 },
+        ],
+      },
+      { level: 'part', title: '幕间', children: [{ level: 'section', title: '番外', wordCount: 300 }] },
+      { level: 'chapter', title: '尾声', wordCount: 200 },
+    ];
+    expect(countExportableChapters(roots)).toBe(4);
+  });
+
+  it('章节地点优先按地点 ID 解析名称并兼容旧文本', () => {
+    const locations = [{ id: 'loc-1', name: '青石镇' }];
+    expect(resolveChapterLocation('loc-1', locations)).toEqual({
+      displayName: '青石镇',
+      location: { id: 'loc-1', name: '青石镇' },
+    });
+    expect(resolveChapterLocation('青石镇', locations)).toEqual({
+      displayName: '青石镇',
+      location: { id: 'loc-1', name: '青石镇' },
+    });
+    expect(resolveChapterLocation('无名客栈', locations)).toEqual({
+      displayName: '无名客栈',
+      location: null,
+    });
+    expect(resolveChapterLocation('', locations)).toEqual({
+      displayName: '',
+      location: null,
+    });
+  });
+
+  it('伏笔看板按三列分组并温和归并历史 overdue 状态', () => {
+    const grouped = groupHooksByColumn([
+      { id: '1', status: 'planted' },
+      { id: '2', status: 'hinted' },
+      { id: '3', status: 'overdue' },
+      { id: '4', status: 'resolved' },
+    ]);
+    expect(grouped.planted.map((h) => h.id)).toEqual(['1']);
+    expect(grouped.inProgress.map((h) => h.id)).toEqual(['2', '3']);
+    expect(grouped.resolved.map((h) => h.id)).toEqual(['4']);
+  });
+
+  it('行级 diff 能正确标出相同、删除与新增行', () => {
+    const diff = computeLineDiff('第一段\n旧的第二段\n第三段', '第一段\n新的第二段\n第三段\n第四段');
+    expect(diff).toEqual([
+      { kind: 'same', text: '第一段' },
+      { kind: 'removed', text: '旧的第二段' },
+      { kind: 'added', text: '新的第二段' },
+      { kind: 'same', text: '第三段' },
+      { kind: 'added', text: '第四段' },
+    ]);
   });
 });

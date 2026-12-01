@@ -69,6 +69,21 @@ export function summarizePacket(packet: CowritePacketProvenance): { included: st
       omitted.push(`${label}：${item.label}`);
     }
   }
+  const fetchedLabels: string[] = [];
+  for (const item of packet.fetched ?? []) {
+    if (!item.label) continue;
+    if (item.tool === 'use_skill') {
+      skills.push(item.label);
+    } else {
+      fetchedLabels.push(item.label);
+    }
+  }
+  if (fetchedLabels.length > 0) {
+    const uniq = [...new Set(fetchedLabels)];
+    included.push(
+      `按需查阅 ${uniq.slice(0, 3).join('、')}${uniq.length > 3 ? ` 等 ${uniq.length} 项` : ''}`,
+    );
+  }
   if (skills.length > 0) included.push(`写作技法 ${[...new Set(skills)].join('、')}`);
   return { included, omitted };
 }

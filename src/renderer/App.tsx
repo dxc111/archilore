@@ -7,8 +7,10 @@ import React, { useEffect } from 'react';
 import { useProjectStore } from './stores/project.store';
 import { useSeriesStore } from './stores/series.store';
 import { useUIStore } from './stores/ui.store';
+import { usePlanStore } from './stores/plan.store';
 import { OutlineSidebar } from './components/outline/OutlineSidebar';
 import { TipTapEditor } from './components/editor/TipTapEditor';
+import { PlanPage } from './components/plan/PlanPage';
 import { AgentPanel } from './components/agent/AgentPanel';
 import { StoryWizardModal } from './components/wizard/StoryWizardModal';
 import { SeriesModal } from './components/series/SeriesModal';
@@ -25,6 +27,9 @@ import { CharacterModal } from './components/character/CharacterModal';
 import { LocationModal } from './components/location/LocationModal';
 import { EntityExtractorModal } from './components/agent/EntityExtractorModal';
 import { NamingForgeModal } from './components/naming/NamingForgeModal';
+import { ManuscriptSearchModal } from './components/editor/ManuscriptSearchModal';
+import { OutlineBoardModal } from './components/outline/OutlineBoardModal';
+import { ChapterSnapshotModal } from './components/editor/ChapterSnapshotModal';
 import { StatusBar } from './components/common/StatusBar';
 import { WelcomeHub } from './components/welcome/WelcomeHub';
 import { PanelResizer } from './components/common/PanelResizer';
@@ -34,6 +39,7 @@ import { useAppearance } from './appearance';
 export default function App(): React.JSX.Element {
   useAppearance();
   const { currentProject, fetchProjects } = useProjectStore();
+  const centerView = usePlanStore((s) => s.centerView);
   const {
     isLeftSidebarOpen,
     isRightSidebarOpen,
@@ -79,6 +85,10 @@ export default function App(): React.JSX.Element {
       } else if (mod && e.shiftKey && e.key.toLowerCase() === 'r') {
         e.preventDefault();
         toggleRightSidebar();
+      } else if (mod && e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        if (!useProjectStore.getState().currentProject) return;
+        useUIStore.getState().setIsManuscriptSearchOpen(true);
       }
     };
 
@@ -130,7 +140,7 @@ export default function App(): React.JSX.Element {
           }`}
         >
           {currentProject ? (
-            <TipTapEditor />
+            centerView === 'plan' ? <PlanPage /> : <TipTapEditor />
           ) : (
             <WelcomeHub />
           )}
@@ -206,6 +216,11 @@ export default function App(): React.JSX.Element {
 
       {/* 7.14. 浮层弹窗：起名 */}
       <NamingForgeModal />
+
+      {/* 7.15. 浮层弹窗：全书查找与替换、细纲总览、章节历史版本 */}
+      <ManuscriptSearchModal />
+      <OutlineBoardModal />
+      <ChapterSnapshotModal />
 
       {/* 8. 顶级手势交互 Toast 系统 (置于右下角避免遮挡编辑视线) */}
       <Toaster position="bottom-right" closeButton gap={8} />

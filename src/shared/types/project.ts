@@ -32,6 +32,10 @@ export interface Project {
   name: string;
   /** 项目描述 / 一句话脑洞 */
   description: string;
+  /** 全书总纲：故事前提、主线与大结局 */
+  premise?: string;
+  /** 总纲来源：作者亲笔或 AI 草案 */
+  premiseOrigin?: 'author' | 'ai';
   /** 项目模板类型 */
   template: ProjectTemplate;
   /** 软删除时间戳（如果非空，表示位于回收站中） */

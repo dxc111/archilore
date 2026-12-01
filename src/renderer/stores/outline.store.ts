@@ -37,6 +37,12 @@ interface OutlineState {
     projectId: string
   ) => Promise<void>;
   moveToVolume: (id: string, targetVolumeId: string | null, projectId: string) => Promise<void>;
+  reorderNode: (
+    id: string,
+    parentId: string | null,
+    targetIndex: number,
+    projectId: string
+  ) => Promise<void>;
 }
 
 // 辅助函数：深度遍历查找节点
@@ -303,5 +309,15 @@ export const useOutlineStore = create<OutlineState>((set, get) => ({
     } catch (err) {
       console.error('Failed to move outline node to volume:', err);
     }
+  },
+
+  reorderNode: async (
+    id: string,
+    parentId: string | null,
+    targetIndex: number,
+    projectId: string
+  ) => {
+    await window.api.outline.reorder(projectId, id, parentId, targetIndex);
+    await get().loadOutline(projectId);
   },
 }));

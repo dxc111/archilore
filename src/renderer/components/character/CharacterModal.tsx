@@ -17,16 +17,22 @@ import { useProjectStore } from '../../stores/project.store';
 import { showError, showToast } from '../../stores/toast.store';
 import { NarrativeIdeaForm } from '../common/NarrativeIdeaForm';
 import { InPlaceNameHelper } from '../naming/InPlaceNameHelper';
+import { LoreStateTimeline } from '../common/LoreStateTimeline';
 import { Button, Dialog, Field, IconButton, Tabs, Tag, type TagProps } from '../ui';
 import type { Character, CharacterRole, Ability, LoreScope } from '@shared/types/index.js';
 
-type CharacterTab = 'basic' | 'visual' | 'psychology' | 'abilities';
+type CharacterTab = 'basic' | 'visual' | 'psychology' | 'abilities' | 'states';
 
-const TABS: ReadonlyArray<{ id: CharacterTab; label: string }> = [
+const BASE_TABS: ReadonlyArray<{ id: CharacterTab; label: string }> = [
   { id: 'basic', label: '基本信息' },
   { id: 'visual', label: '外貌' },
   { id: 'psychology', label: '性格经历' },
   { id: 'abilities', label: '能力与禁忌' },
+];
+
+const EDIT_TABS: ReadonlyArray<{ id: CharacterTab; label: string }> = [
+  ...BASE_TABS,
+  { id: 'states', label: '随章状态' },
 ];
 
 /** 人物与地点表单的控件至少 40px 高 */
@@ -347,7 +353,7 @@ export const CharacterModal: React.FC = () => {
       /> : <>
         {/* 标签页 */}
         <div className="shrink-0 px-8 pt-5">
-          <Tabs items={TABS} value={activeTab} onChange={setActiveTab} label="人物资料分页" />
+          <Tabs items={isEditing ? EDIT_TABS : BASE_TABS} value={activeTab} onChange={setActiveTab} label="人物资料分页" />
         </div>
 
         {/* 表单内容区 */}
@@ -558,6 +564,15 @@ export const CharacterModal: React.FC = () => {
                 onRemove={(index) => setConstraints(constraints.filter((_, idx) => idx !== index))}
               />
             </div>
+          )}
+
+          {/* Tab 5: 随章状态时间线 */}
+          {activeTab === 'states' && isEditing && editingCharacter?.id && currentProject && (
+            <LoreStateTimeline
+              projectId={currentProject.id}
+              subjectKind="character"
+              subjectId={editingCharacter.id}
+            />
           )}
           </div>
 

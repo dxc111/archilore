@@ -41,6 +41,12 @@ import type {
   BackfillEstimate,
   BackfillProgress,
   MemoryUpdatedEvent,
+  RollingSummary,
+  ManuscriptSearchResult,
+  ManuscriptReplaceResult,
+  SnapshotReason,
+  ChapterSnapshotMeta,
+  ChapterSnapshotDetail,
   WritingSkill,
   WritingSkillMode,
   SkillImportReport,
@@ -120,6 +126,12 @@ export interface WindowApi {
     destroyNode: (nodeId: string) => Promise<{ success: boolean; destroyedCount?: number }>;
     clearTrash: (projectId?: string) => Promise<{ success: boolean; count: number }>;
     moveNode: (data: unknown) => Promise<unknown>;
+    reorder: (
+      projectId: string,
+      nodeId: string,
+      targetParentId: string | null,
+      targetIndex: number
+    ) => Promise<{ roots: OutlineNode[]; projectId: string }>;
   };
   character: {
     list: (projectId: string) => Promise<Character[]>;
@@ -164,7 +176,7 @@ export interface WindowApi {
       blocks: ContentBlock[]
     ) => Promise<{ success: boolean; totalWordCount: number; hash: string }>;
   };
-  hook: {
+  thread: {
     list: (projectId: string) => Promise<PlotHook[]>;
     create: (input: CreateHookInput) => Promise<{ success: boolean; id: string }>;
     update: (input: UpdateHookInput) => Promise<{ success: boolean }>;
@@ -190,6 +202,11 @@ export interface WindowApi {
     list: (projectId: string, subjectKind: StateSubjectKind, subjectId: string) => Promise<LoreState[]>;
     add: (projectId: string, data: LoreStateInput) => Promise<{ id: string }>;
     delete: (id: string) => Promise<{ success: boolean }>;
+    asOf: (
+      projectId: string,
+      subjectKind: StateSubjectKind,
+      asOf?: string | null
+    ) => Promise<Record<string, Record<string, string>>>;
   };
   proposals: {
     list: (projectId: string, status?: Proposal['status']) => Promise<Proposal[]>;
@@ -203,11 +220,38 @@ export interface WindowApi {
     setMode: (projectId: string, name: string, mode: WritingSkillMode | 'off') => Promise<{ success: boolean }>;
   };
   memory: {
+    listSummaries: (projectId: string) => Promise<RollingSummary[]>;
+    saveAuthorSummary: (projectId: string, nodeId: string, summary: string) => Promise<{ success: boolean }>;
     backfillEstimate: (projectId: string) => Promise<BackfillEstimate>;
     backfillStart: (projectId: string) => Promise<{ started: boolean; running?: boolean }>;
     backfillCancel: (projectId: string) => Promise<{ success: boolean }>;
     onBackfill: (callback: (event: BackfillProgress) => void) => () => void;
     onUpdated: (callback: (event: MemoryUpdatedEvent) => void) => () => void;
+  };
+  manuscript: {
+    search: (projectId: string, query: string, limit?: number) => Promise<ManuscriptSearchResult>;
+    replace: (
+      projectId: string,
+      find: string,
+      replace: string,
+      nodeIds: string[]
+    ) => Promise<ManuscriptReplaceResult>;
+  };
+  snapshots: {
+    list: (projectId: string, nodeId: string) => Promise<ChapterSnapshotMeta[]>;
+    create: (
+      projectId: string,
+      nodeId: string,
+      reason?: SnapshotReason,
+      label?: string
+    ) => Promise<ChapterSnapshotMeta>;
+    get: (projectId: string, snapshotId: string) => Promise<ChapterSnapshotDetail>;
+    restore: (
+      projectId: string,
+      nodeId: string,
+      snapshotId: string
+    ) => Promise<{ success: boolean; totalWordCount: number; restoredSnapshotId: string }>;
+    delete: (id: string) => Promise<{ success: boolean }>;
   };
   pacing: {
     analyzeProject: (projectId: string) => Promise<PacingAnalysisReport>;
@@ -373,6 +417,69 @@ export interface WindowApi {
   dialog: {
     openFile: (options: FileDialogOptions) => Promise<string[] | null>;
     saveFile: (options: FileDialogOptions) => Promise<string | null>;
+  };
+  plan: {
+    setPremise: (projectId: string, premise: string, origin?: 'author' | 'ai') => Promise<Project>;
+    chain: (projectId: string, nodeId?: string | null) => Promise<import('../../shared/types/outline').PlanChain>;
+    parseText: (raw: string) => Promise<import('../../shared/types/outline').ParsedPlan>;
+    applyText: (
+      projectId: string,
+      plan: import('../../shared/types/outline').ParsedPlan,
+      overwritePremise?: boolean
+    ) => Promise<import('../../shared/types/outline').ApplyPlanResult>;
+  };
+  beat: {
+    list: (projectId: string, nodeId: string) => Promise<import('../../shared/types/outline').Beat[]>;
+    listProject: (projectId: string) => Promise<import('../../shared/types/outline').Beat[]>;
+    create: (
+      projectId: string,
+      nodeId: string,
+      data: { text: string; origin?: 'author' | 'ai'; status?: string; targetWords?: number; ord?: number }
+    ) => Promise<import('../../shared/types/outline').Beat>;
+    update: (
+      projectId: string,
+      beatId: string,
+      data: { text?: string; origin?: 'author' | 'ai'; status?: string; targetWords?: number; ord?: number }
+    ) => Promise<import('../../shared/types/outline').Beat>;
+    delete: (projectId: string, beatId: string) => Promise<boolean>;
+    reorder: (projectId: string, nodeId: string, beatIds: string[]) => Promise<import('../../shared/types/outline').Beat[]>;
+  };
+  draft: {
+    list: (projectId: string, nodeId: string) => Promise<import('../../shared/types/outline').DraftMark[]>;
+    register: (
+      projectId: string,
+      nodeId: string,
+      beatId: string | null,
+      blockIds: string[]
+    ) => Promise<import('../../shared/types/outline').DraftMark[]>;
+    setState: (
+      projectId: string,
+      draftId: string,
+      state: 'draft' | 'edited' | 'confirmed'
+    ) => Promise<import('../../shared/types/outline').DraftMark>;
+    markEdited: (projectId: string, nodeId: string, blockIds: string[]) => Promise<number>;
+    confirmAll: (projectId: string, nodeId: string) => Promise<number>;
+    delete: (projectId: string, draftId: string) => Promise<boolean>;
+  };
+  read: {
+    latest: (projectId: string, nodeId: string) => Promise<import('../../shared/types/outline').ChapterRead | null>;
+    list: (projectId: string, nodeId: string) => Promise<import('../../shared/types/outline').ChapterRead[]>;
+    listTouches: (projectId: string, threadId?: string) => Promise<import('../../shared/types/outline').ThreadTouch[]>;
+    recordTouch: (
+      projectId: string,
+      threadId: string,
+      nodeId: string,
+      kind: 'plant' | 'advance' | 'hint' | 'resolve' | 'drop',
+      note: string
+    ) => Promise<import('../../shared/types/outline').ThreadTouch>;
+    listProposalGroup: (projectId: string, groupId: string) => Promise<unknown[]>;
+    acceptProposalGroup: (projectId: string, groupId: string) => Promise<{ success: boolean; count: number }>;
+    rejectProposalGroup: (projectId: string, groupId: string) => Promise<{ success: boolean; count: number }>;
+  };
+  jobs: {
+    list: (projectId: string) => Promise<Array<{ id: string; description: string; body: string; overridden: boolean }>>;
+    save: (projectId: string, id: string, body: string) => Promise<{ id: string; description: string; body: string; overridden: boolean }>;
+    reset: (projectId: string, id: string) => Promise<{ id: string; description: string; body: string; overridden: boolean }>;
   };
 }
 

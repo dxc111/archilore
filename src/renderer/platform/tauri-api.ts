@@ -22,6 +22,12 @@ import type {
   Proposal,
   BackfillProgress,
   MemoryUpdatedEvent,
+  RollingSummary,
+  ManuscriptSearchResult,
+  ManuscriptReplaceResult,
+  SnapshotReason,
+  ChapterSnapshotMeta,
+  ChapterSnapshotDetail,
   WritingSkillMode,
   OutlineNode,
   Project,
@@ -128,6 +134,13 @@ export function createTauriApi(): WindowApi {
         invoke<{ success: boolean; count: number }>(TAURI_COMMANDS.OUTLINE_CLEAR_TRASH, { projectId }),
       moveNode: (data) =>
         invoke(TAURI_COMMANDS.OUTLINE_MOVE_NODE, { data }),
+      reorder: (projectId, nodeId, targetParentId, targetIndex) =>
+        invoke<{ roots: OutlineNode[]; projectId: string }>(TAURI_COMMANDS.OUTLINE_REORDER, {
+          projectId,
+          nodeId,
+          targetParentId,
+          targetIndex,
+        }),
     },
     character: {
       list: (projectId: string) => invoke(TAURI_COMMANDS.CHARACTER_LIST, { projectId }),
@@ -164,15 +177,15 @@ export function createTauriApi(): WindowApi {
           { projectId, nodeId, blocks }
         ),
     },
-    hook: {
-      list: (projectId: string) => invoke(TAURI_COMMANDS.HOOK_LIST, { projectId }),
-      create: (input: unknown) => invoke(TAURI_COMMANDS.HOOK_CREATE, { input }),
-      update: (input: unknown) => invoke(TAURI_COMMANDS.HOOK_UPDATE, { input }),
-      delete: (id: string) => invoke(TAURI_COMMANDS.HOOK_DELETE, { id }),
+    thread: {
+      list: (projectId: string) => invoke(TAURI_COMMANDS.THREAD_LIST, { projectId }),
+      create: (input: unknown) => invoke(TAURI_COMMANDS.THREAD_CREATE, { input }),
+      update: (input: unknown) => invoke(TAURI_COMMANDS.THREAD_UPDATE, { input }),
+      delete: (id: string) => invoke(TAURI_COMMANDS.THREAD_DELETE, { id }),
       addBreadcrumb: (id: string, nodeId: string, note: string) =>
-        invoke(TAURI_COMMANDS.HOOK_ADD_BREADCRUMB, { id, nodeId, note }),
+        invoke(TAURI_COMMANDS.THREAD_ADD_BREADCRUMB, { id, nodeId, note }),
       resolve: (id: string, resolvedNodeId: string, notes?: string) =>
-        invoke(TAURI_COMMANDS.HOOK_RESOLVE, { id, resolvedNodeId, notes }),
+        invoke(TAURI_COMMANDS.THREAD_RESOLVE, { id, resolvedNodeId, notes }),
     },
     entries: {
       list: (projectId: string) => invoke(TAURI_COMMANDS.ENTRY_LIST, { projectId }),
@@ -185,6 +198,12 @@ export function createTauriApi(): WindowApi {
         invoke(TAURI_COMMANDS.STATE_LIST, { projectId, subjectKind, subjectId }),
       add: (projectId: string, data: LoreStateInput) => invoke(TAURI_COMMANDS.STATE_ADD, { projectId, data }),
       delete: (id: string) => invoke(TAURI_COMMANDS.STATE_DELETE, { id }),
+      asOf: (projectId: string, subjectKind: StateSubjectKind, asOf?: string | null) =>
+        invoke<Record<string, Record<string, string>>>(TAURI_COMMANDS.STATE_AS_OF, {
+          projectId,
+          subjectKind,
+          asOf: asOf ?? null,
+        }),
     },
     proposals: {
       list: (projectId: string, status?: Proposal['status']) =>
@@ -201,6 +220,14 @@ export function createTauriApi(): WindowApi {
         invoke(TAURI_COMMANDS.SKILL_SET_MODE, { projectId, name, mode }),
     },
     memory: {
+      listSummaries: (projectId: string) =>
+        invoke<RollingSummary[]>(TAURI_COMMANDS.MEMORY_LIST_SUMMARIES, { projectId }),
+      saveAuthorSummary: (projectId: string, nodeId: string, summary: string) =>
+        invoke<{ success: boolean }>(TAURI_COMMANDS.MEMORY_SAVE_AUTHOR_SUMMARY, {
+          projectId,
+          nodeId,
+          summary,
+        }),
       backfillEstimate: (projectId: string) => invoke(TAURI_COMMANDS.MEMORY_BACKFILL_ESTIMATE, { projectId }),
       backfillStart: (projectId: string) => invoke(TAURI_COMMANDS.MEMORY_BACKFILL_START, { projectId }),
       backfillCancel: (projectId: string) => invoke(TAURI_COMMANDS.MEMORY_BACKFILL_CANCEL, { projectId }),
@@ -208,6 +235,40 @@ export function createTauriApi(): WindowApi {
         subscribe<BackfillProgress>(DESKTOP_EVENTS.MEMORY_BACKFILL, callback),
       onUpdated: (callback: (event: MemoryUpdatedEvent) => void) =>
         subscribe<MemoryUpdatedEvent>(DESKTOP_EVENTS.MEMORY_UPDATED, callback),
+    },
+    manuscript: {
+      search: (projectId: string, query: string, limit?: number) =>
+        invoke<ManuscriptSearchResult>(TAURI_COMMANDS.MANUSCRIPT_SEARCH, {
+          projectId,
+          query,
+          limit,
+        }),
+      replace: (projectId: string, find: string, replace: string, nodeIds: string[]) =>
+        invoke<ManuscriptReplaceResult>(TAURI_COMMANDS.MANUSCRIPT_REPLACE, {
+          projectId,
+          find,
+          replace,
+          nodeIds,
+        }),
+    },
+    snapshots: {
+      list: (projectId: string, nodeId: string) =>
+        invoke<ChapterSnapshotMeta[]>(TAURI_COMMANDS.SNAPSHOT_LIST, { projectId, nodeId }),
+      create: (projectId: string, nodeId: string, reason?: SnapshotReason, label?: string) =>
+        invoke<ChapterSnapshotMeta>(TAURI_COMMANDS.SNAPSHOT_CREATE, {
+          projectId,
+          nodeId,
+          reason,
+          label,
+        }),
+      get: (projectId: string, snapshotId: string) =>
+        invoke<ChapterSnapshotDetail>(TAURI_COMMANDS.SNAPSHOT_GET, { projectId, snapshotId }),
+      restore: (projectId: string, nodeId: string, snapshotId: string) =>
+        invoke<{ success: boolean; totalWordCount: number; restoredSnapshotId: string }>(
+          TAURI_COMMANDS.SNAPSHOT_RESTORE,
+          { projectId, nodeId, snapshotId }
+        ),
+      delete: (id: string) => invoke<{ success: boolean }>(TAURI_COMMANDS.SNAPSHOT_DELETE, { id }),
     },
     pacing: {
       analyzeProject: (projectId: string) => invoke(TAURI_COMMANDS.PACING_ANALYZE, { projectId }),
@@ -359,6 +420,71 @@ export function createTauriApi(): WindowApi {
     dialog: {
       openFile: (options: unknown) => invoke(TAURI_COMMANDS.DIALOG_OPEN_FILE, { options }),
       saveFile: (options: unknown) => invoke(TAURI_COMMANDS.DIALOG_SAVE_FILE, { options }),
+    },
+    plan: {
+      setPremise: (projectId: string, premise: string, origin?: 'author' | 'ai') =>
+        invoke(TAURI_COMMANDS.PLAN_SET_PREMISE, { projectId, premise, origin }),
+      chain: (projectId: string, nodeId?: string | null) =>
+        invoke(TAURI_COMMANDS.PLAN_CHAIN, { projectId, nodeId: nodeId ?? null }),
+      parseText: (raw: string) => invoke(TAURI_COMMANDS.PLAN_PARSE_TEXT, { raw }),
+      applyText: (projectId: string, plan: unknown, overwritePremise?: boolean) =>
+        invoke(TAURI_COMMANDS.PLAN_APPLY_TEXT, { projectId, plan, overwritePremise }),
+    },
+    beat: {
+      list: (projectId: string, nodeId: string) =>
+        invoke(TAURI_COMMANDS.BEAT_LIST, { projectId, nodeId }),
+      listProject: (projectId: string) =>
+        invoke(TAURI_COMMANDS.BEAT_LIST_PROJECT, { projectId }),
+      create: (projectId: string, nodeId: string, data: unknown) =>
+        invoke(TAURI_COMMANDS.BEAT_CREATE, { projectId, nodeId, data }),
+      update: (projectId: string, beatId: string, data: unknown) =>
+        invoke(TAURI_COMMANDS.BEAT_UPDATE, { projectId, beatId, data }),
+      delete: (projectId: string, beatId: string) =>
+        invoke(TAURI_COMMANDS.BEAT_DELETE, { projectId, beatId }),
+      reorder: (projectId: string, nodeId: string, beatIds: string[]) =>
+        invoke(TAURI_COMMANDS.BEAT_REORDER, { projectId, nodeId, beatIds }),
+    },
+    draft: {
+      list: (projectId: string, nodeId: string) =>
+        invoke(TAURI_COMMANDS.DRAFT_LIST, { projectId, nodeId }),
+      register: (projectId: string, nodeId: string, beatId: string | null, blockIds: string[]) =>
+        invoke(TAURI_COMMANDS.DRAFT_REGISTER, { projectId, nodeId, beatId, blockIds }),
+      setState: (projectId: string, draftId: string, state: 'draft' | 'edited' | 'confirmed') =>
+        invoke(TAURI_COMMANDS.DRAFT_SET_STATE, { projectId, draftId, state }),
+      markEdited: (projectId: string, nodeId: string, blockIds: string[]) =>
+        invoke(TAURI_COMMANDS.DRAFT_MARK_EDITED, { projectId, nodeId, blockIds }),
+      confirmAll: (projectId: string, nodeId: string) =>
+        invoke(TAURI_COMMANDS.DRAFT_CONFIRM_ALL, { projectId, nodeId }),
+      delete: (projectId: string, draftId: string) =>
+        invoke(TAURI_COMMANDS.DRAFT_DELETE, { projectId, draftId }),
+    },
+    read: {
+      latest: (projectId: string, nodeId: string) =>
+        invoke(TAURI_COMMANDS.CHAPTER_READ_LATEST, { projectId, nodeId }),
+      list: (projectId: string, nodeId: string) =>
+        invoke(TAURI_COMMANDS.CHAPTER_READ_LIST, { projectId, nodeId }),
+      listTouches: (projectId: string, threadId?: string) =>
+        invoke(TAURI_COMMANDS.THREAD_TOUCH_LIST, { projectId, threadId: threadId ?? null }),
+      recordTouch: (
+        projectId: string,
+        threadId: string,
+        nodeId: string,
+        kind: 'plant' | 'advance' | 'hint' | 'resolve' | 'drop',
+        note: string
+      ) => invoke(TAURI_COMMANDS.THREAD_TOUCH_RECORD, { projectId, threadId, nodeId, kind, note }),
+      listProposalGroup: (projectId: string, groupId: string) =>
+        invoke(TAURI_COMMANDS.PROPOSAL_GROUP_LIST, { projectId, groupId }),
+      acceptProposalGroup: (projectId: string, groupId: string) =>
+        invoke(TAURI_COMMANDS.PROPOSAL_GROUP_ACCEPT, { projectId, groupId }),
+      rejectProposalGroup: (projectId: string, groupId: string) =>
+        invoke(TAURI_COMMANDS.PROPOSAL_GROUP_REJECT, { projectId, groupId }),
+    },
+    jobs: {
+      list: (projectId: string) => invoke(TAURI_COMMANDS.JOB_PROMPT_LIST, { projectId }),
+      save: (projectId: string, id: string, body: string) =>
+        invoke(TAURI_COMMANDS.JOB_PROMPT_SAVE, { projectId, id, body }),
+      reset: (projectId: string, id: string) =>
+        invoke(TAURI_COMMANDS.JOB_PROMPT_RESET, { projectId, id }),
     },
   };
 

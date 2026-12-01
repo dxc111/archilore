@@ -15,6 +15,7 @@ interface EditorState {
   loadError: string | null;
   draftText: string;
   focusSnippet: string | null;
+  reloadToken: number;
   totalWordCount: number;
   todayWordCount: number;
   dailyTarget: number;
@@ -34,6 +35,7 @@ interface EditorState {
   saveBlocks: (projectId: string, nodeId: string, blocks: ContentBlock[]) => Promise<boolean>;
   setDraftText: (text: string) => void;
   requestFocusSnippet: (snippet: string) => void;
+  requestReload: () => void;
   setBlocks: (blocks: ContentBlock[]) => void;
   setDailyTarget: (target: number) => void;
 }
@@ -96,6 +98,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   loadError: null,
   draftText: '',
   focusSnippet: null,
+  reloadToken: 0,
   totalWordCount: 0,
   todayWordCount: getTodayWordCount(),
   dailyTarget: getInitialDailyTarget(),
@@ -113,6 +116,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     }
   },
   requestFocusSnippet: (snippet) => set({ focusSnippet: snippet }),
+  requestReload: () => set((state) => ({ reloadToken: state.reloadToken + 1 })),
   setDraftText: (text: string) => set({ draftText: text }),
 
   loadBlocks: async (projectId: string, nodeId: string) => {

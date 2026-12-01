@@ -5,7 +5,7 @@ import { useOutlineStore } from '../../stores/outline.store';
 import { useEditorStore } from '../../stores/editor.store';
 import { showToast } from '../../stores/toast.store';
 import { Button, Dialog, Field, Notice } from '../ui';
-import type { OutlineNode } from '@shared/types/index.js';
+import { countExportableChapters } from '@shared/manuscript-rules';
 
 interface ExportModalProps {
   isOpen: boolean;
@@ -15,7 +15,7 @@ interface ExportModalProps {
 export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => {
   const { currentProject } = useProjectStore();
   const roots = useOutlineStore((state) => state.roots);
-  const exportableCount = countChaptersWithProse(roots);
+  const exportableCount = countExportableChapters(roots);
   const [format, setFormat] = useState<'epub' | 'txt'>('epub');
   const [author, setAuthor] = useState(() => readExportAuthor());
   const [isExporting, setIsExporting] = useState(false);
@@ -150,13 +150,4 @@ function rememberExportAuthor(author: string): void {
   } catch {
     // 记住署名失败时，这次导出仍使用输入框里的名字。
   }
-}
-
-function countChaptersWithProse(nodes: OutlineNode[]): number {
-  let count = 0;
-  for (const node of nodes) {
-    if (node.level === 'chapter' && node.wordCount > 0) count += 1;
-    count += countChaptersWithProse(node.children || []);
-  }
-  return count;
 }

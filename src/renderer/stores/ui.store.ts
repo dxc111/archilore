@@ -40,6 +40,11 @@ interface UIState {
   // 全局命令面板与图谱画布弹窗
   isCommandPaletteOpen: boolean;
   isGraphModalOpen: boolean;
+  isManuscriptSearchOpen: boolean;
+  isOutlineBoardOpen: boolean;
+  isChapterSnapshotOpen: boolean;
+  isReferencePaneOpen: boolean;
+  referencePaneNodeId: string | null;
 
   // 侧边栏宽度可调节 (持久化)
   leftSidebarWidth: number;
@@ -58,6 +63,12 @@ interface UIState {
   setIsCommandPaletteOpen: (open: boolean) => void;
   toggleGraphModal: () => void;
   setIsGraphModalOpen: (open: boolean) => void;
+  setIsManuscriptSearchOpen: (open: boolean) => void;
+  setIsOutlineBoardOpen: (open: boolean) => void;
+  setIsChapterSnapshotOpen: (open: boolean) => void;
+  setIsReferencePaneOpen: (open: boolean) => void;
+  toggleReferencePane: () => void;
+  setReferencePaneNodeId: (nodeId: string | null) => void;
 
   // 伴写面板内嵌文风调优状态
   isWritingStylePanelOpen: boolean;
@@ -114,6 +125,11 @@ export const useUIStore = create<UIState>()(
 
       isCommandPaletteOpen: false,
       isGraphModalOpen: false,
+      isManuscriptSearchOpen: false,
+      isOutlineBoardOpen: false,
+      isChapterSnapshotOpen: false,
+      isReferencePaneOpen: false,
+      referencePaneNodeId: null,
 
       leftSidebarWidth: 260,
       rightSidebarWidth: 340,
@@ -128,6 +144,13 @@ export const useUIStore = create<UIState>()(
 
       toggleGraphModal: () => set((state) => ({ isGraphModalOpen: !state.isGraphModalOpen })),
       setIsGraphModalOpen: (open: boolean) => set({ isGraphModalOpen: open }),
+      setIsManuscriptSearchOpen: (open: boolean) => set({ isManuscriptSearchOpen: open }),
+      setIsOutlineBoardOpen: (open: boolean) => set({ isOutlineBoardOpen: open }),
+      setIsChapterSnapshotOpen: (open: boolean) => set({ isChapterSnapshotOpen: open }),
+      setIsReferencePaneOpen: (open: boolean) => set({ isReferencePaneOpen: open }),
+      toggleReferencePane: () =>
+        set((state) => ({ isReferencePaneOpen: !state.isReferencePaneOpen })),
+      setReferencePaneNodeId: (nodeId: string | null) => set({ referencePaneNodeId: nodeId }),
 
       isWritingStylePanelOpen: false,
       setIsWritingStylePanelOpen: (open: boolean) => set({ isWritingStylePanelOpen: open }),

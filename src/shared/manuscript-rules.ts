@@ -384,13 +384,107 @@ export function chaptersForExport<
   T extends { level?: string | null; wordCount?: number | null; text?: string | null; content?: string | null },
 >(nodes: T[]): T[] {
   return nodes.filter((node) => {
-    if (node.level !== 'chapter') return false;
+    if (node.level === 'volume' || node.level === 'part') return false;
     if (typeof node.text === 'string' || typeof node.content === 'string') {
       return proseText(node.text ?? node.content).length > 0;
     }
     if (typeof node.wordCount === 'number') return node.wordCount > 0;
     return true;
   });
+}
+
+/** 递归统计可导出正文节点数量（与 Rust collect_chapters 同口径，含 chapter/section/scene） */
+export function countExportableChapters<
+  T extends { level?: string | null; wordCount?: number | null; children?: T[] },
+>(nodes: T[]): number {
+  let count = 0;
+  for (const node of nodes) {
+    if (node.level !== 'volume' && node.level !== 'part' && (node.wordCount ?? 0) > 0) {
+      count += 1;
+    }
+    if (node.children && node.children.length > 0) {
+      count += countExportableChapters(node.children);
+    }
+  }
+  return count;
+}
+
+/** 按地点 id 或名称解析章节场景地点，避免页眉显示地点 ID。 */
+export function resolveChapterLocation<T extends { id: string; name: string }>(
+  rawLocation: string | undefined | null,
+  locations: T[]
+): { location: T | null; displayName: string } {
+  const value = (rawLocation ?? '').trim();
+  if (!value) return { location: null, displayName: '' };
+  const byId = locations.find((item) => item.id === value);
+  if (byId) return { location: byId, displayName: byId.name };
+  const byName = locations.find((item) => item.name === value);
+  if (byName) return { location: byName, displayName: byName.name };
+  return { location: null, displayName: value };
+}
+
+/** R10：线索看板按三列分组，旧 overdue 数据和平并入“推进中”，不因隔章判失败。 */
+export function groupHooksByColumn<T extends { status: string }>(hooks: T[]): {
+  planted: T[];
+  inProgress: T[];
+  resolved: T[];
+} {
+  return {
+    planted: hooks.filter((h) => h.status === 'planted'),
+    inProgress: hooks.filter((h) => h.status === 'hinted' || h.status === 'overdue'),
+    resolved: hooks.filter((h) => h.status === 'resolved'),
+  };
+}
+
+export interface LineDiffRow {
+  kind: 'same' | 'added' | 'removed';
+  text: string;
+}
+
+/** 章节快照对照用的段落级 LCS 差异计算。 */
+export function computeLineDiff(beforeText: string, afterText: string): LineDiffRow[] {
+  const a = beforeText ? beforeText.split(/\n+/).map((s) => s.trim()).filter(Boolean) : [];
+  const b = afterText ? afterText.split(/\n+/).map((s) => s.trim()).filter(Boolean) : [];
+  const n = a.length;
+  const m = b.length;
+  // 极端超长章降级为直接分段展示，避免 O(N*M) 内存膨胀
+  if (n * m > 250_000) {
+    return [
+      ...a.map((text): LineDiffRow => ({ kind: 'removed', text })),
+      ...b.map((text): LineDiffRow => ({ kind: 'added', text })),
+    ];
+  }
+  const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i -= 1) {
+    for (let j = m - 1; j >= 0; j -= 1) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const rows: LineDiffRow[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) {
+      rows.push({ kind: 'same', text: a[i] });
+      i += 1;
+      j += 1;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      rows.push({ kind: 'removed', text: a[i] });
+      i += 1;
+    } else {
+      rows.push({ kind: 'added', text: b[j] });
+      j += 1;
+    }
+  }
+  while (i < n) {
+    rows.push({ kind: 'removed', text: a[i] });
+    i += 1;
+  }
+  while (j < m) {
+    rows.push({ kind: 'added', text: b[j] });
+    j += 1;
+  }
+  return rows;
 }
 
 /** R15：@ 人物时的一行近期状态。先看随章状态记录，再退回人物简介。 */

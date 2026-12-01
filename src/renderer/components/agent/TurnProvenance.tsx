@@ -21,6 +21,9 @@ export const TurnProvenance: React.FC<{ packet?: CowritePacketProvenance }> = ({
       </button>
       {open && (
         <ul className="mt-1 space-y-0.5 pl-2">
+          {packet.fetched && packet.fetched.length > 0 && (
+            <li>按需查阅：{packet.fetched.map((f) => f.label).join('、')}</li>
+          )}
           {omitted.map((line) => <li key={line}>没带上 {line}</li>)}
           <li>预计用量约 {Math.round(packet.estimatedInput / 100) / 10}k{packet.actualInput ? `，厂商实际计 ${Math.round(packet.actualInput / 100) / 10}k` : ''}{packet.level > 0 ? `；放不下，精简了 ${packet.level} 级` : ''}</li>
           {packet.usedUnsavedText && <li>正文还没保存完，用了稿纸上的文字</li>}
