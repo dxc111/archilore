@@ -437,17 +437,26 @@ fn planning_with_a_chapter_open_sees_the_existing_outline() {
         .unwrap()
     };
     let p = plan(Mode::Plan);
-    assert!(p.system.contains("【大纲】"), "{}", p.system);
+    let d = plan(Mode::Draft);
+    assert!(p.final_user.contains("【大纲】"), "{}", p.final_user);
     for title in ["第一卷", "第二卷", "第1章", "第6章"] {
-        assert!(p.system.contains(title), "outline lists {title}: {}", p.system.split("【大纲】").nth(1).unwrap_or(""));
+        assert!(
+            p.final_user.contains(title),
+            "outline lists {title}: {}",
+            p.final_user.split("【大纲】").nth(1).unwrap_or("")
+        );
     }
     assert!(
-        p.system.contains("- 第一卷（id："),
+        p.final_user.contains("- 第一卷（id："),
         "volumes carry the id that new chapters go under"
     );
+    assert_eq!(
+        p.system, d.system,
+        "switching between Draft and Plan preserves the cached system prefix"
+    );
     assert!(
-        !plan(Mode::Draft).system.contains("【大纲】"),
-        "drafting keeps its prefix as before"
+        !d.system.contains("【大纲】") && !d.final_user.contains("【大纲】"),
+        "drafting keeps its prefix and does not inject full outline"
     );
 }
 
@@ -585,3 +594,58 @@ fn technique_packs_follow_the_book_and_stay_below_its_rules() {
         .collect();
     assert_eq!(names, ["去套话", "开篇三章"]);
 }
+
+#[test]
+fn plan_layer_preserves_long_premise_synopses_and_beats_without_silent_clipping() {
+    let b = book(1, 3, 200, 3, "novel");
+    let premise_tail = "【总纲尾标-不得截断】";
+    let long_premise = format!("{}{}", "北境雪原的旧誓言。".repeat(45), premise_tail);
+    b.lib.set_premise(&b.project, &long_premise, "author").unwrap();
+
+    let chapter_tail = "【章纲尾标-不得截断】";
+    let long_synopsis = format!("{}{}", "主角在客栈里拆开密信。".repeat(40), chapter_tail);
+    b.lib
+        .update_outline_node(OutlineNodeInput {
+            id: Some(b.current.clone()),
+            synopsis: Some(long_synopsis),
+            ending: Some("窗外响起三声短促的马蹄".into()),
+            ..Default::default()
+        })
+        .unwrap();
+
+    let order = b.lib.reading_order(&b.project).unwrap();
+    let idx = order.iter().position(|n| n.id == b.current).unwrap();
+    let next_id = order[idx + 1].id.clone();
+    let next_tail = "【下章尾标-不得截断】";
+    let long_next = format!("{}{}", "次日黎明众人启程赴关。".repeat(25), next_tail);
+    b.lib
+        .update_outline_node(OutlineNodeInput {
+            id: Some(next_id),
+            synopsis: Some(long_next),
+            synopsis_origin: Some("ai".into()),
+            ..Default::default()
+        })
+        .unwrap();
+
+    b.lib
+        .create_beat(
+            &b.project,
+            &b.current,
+            archilore_library::BeatInput {
+                text: Some("小二送来烫好的黄酒，顺手递出一张折叠的纸条".into()),
+                target_words: Some(500),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+    let p = packet(&b, &[], "按第一拍起草", None, 49_152).unwrap();
+    assert!(p.final_user.contains("【大纲与节拍】"), "{}", p.final_user);
+    assert!(p.final_user.contains(premise_tail), "premise must not be clipped at 300 chars");
+    assert!(p.final_user.contains(chapter_tail), "chapter synopsis must not be clipped at 300 chars");
+    assert!(p.final_user.contains(next_tail), "next chapter synopsis must not be clipped at 160 chars");
+    assert!(p.final_user.contains("窗外响起三声短促的马蹄"));
+    assert!(p.final_user.contains("小二送来烫好的黄酒"));
+    assert!(p.final_user.contains("AI草案"));
+}
+

@@ -1,0 +1,62 @@
+{
+  "updatedAt": "2026-11-24",
+  "currency": "USD",
+  "unit": "per_1m_tokens",
+  "notes": "公开参考单价，仅用于离线评测横向对比估算；实际账单以厂商控制台为准。",
+  "models": {
+    "deepseek-chat": {
+      "input": 0.27,
+      "cacheRead": 0.07,
+      "cacheWrite": 0.27,
+      "output": 1.10
+    },
+    "deepseek-reasoner": {
+      "input": 0.55,
+      "cacheRead": 0.14,
+      "cacheWrite": 0.55,
+      "output": 2.19
+    },
+    "claude-sonnet-4-5": {
+      "input": 3.00,
+      "cacheRead": 0.30,
+      "cacheWrite": 3.75,
+      "output": 15.00
+    },
+    "claude-haiku-4-5": {
+      "input": 0.80,
+      "cacheRead": 0.08,
+      "cacheWrite": 1.00,
+      "output": 4.00
+    },
+    "gpt-4o": {
+      "input": 2.50,
+      "cacheRead": 1.25,
+      "cacheWrite": 2.50,
+      "output": 10.00
+    },
+    "gpt-4o-mini": {
+      "input": 0.15,
+      "cacheRead": 0.075,
+      "cacheWrite": 0.15,
+      "output": 0.60
+    },
+    "gemini-2.5-flash": {
+      "input": 0.15,
+      "cacheRead": 0.0375,
+      "cacheWrite": 0.15,
+      "output": 0.60
+    },
+    "glm-4.5": {
+      "input": 0.60,
+      "cacheRead": 0.15,
+      "cacheWrite": 0.60,
+      "output": 2.20
+    },
+    "default": {
+      "input": 1.00,
+      "cacheRead": 0.25,
+      "cacheWrite": 1.00,
+      "output": 3.00
+    }
+  }
+}

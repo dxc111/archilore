@@ -9,7 +9,9 @@
 //! When the budget is short the packet drops whole levels (§6.1) instead of
 //! trimming text a little each turn, which would change the prefix every time.
 
+mod assemble;
 mod budget;
+mod layers;
 mod packet;
 mod render;
 mod select;
@@ -17,7 +19,8 @@ mod sources;
 
 pub use budget::{blend_ratio as budget_blend, one_shot_input, plan_budget, Budget, Tier};
 pub use packet::{
-    build_packet, Cursor, Mode, Packet, PacketError, PacketInput, ProseFallback, MAX_LEVEL,
+    build_packet, build_reference_packet, Cursor, Mode, Packet, PacketError, PacketInput,
+    ProseFallback, MAX_LEVEL,
 };
 
 /// Local token estimate: ASCII about four characters a token, other

@@ -7,6 +7,16 @@ use crate::context::estimate_tokens;
 /// unless a single paragraph is larger than the budget; the last paragraph
 /// of a segment opens the next one.
 pub fn segments(text: &str, budget: usize) -> Vec<String> {
+    group_segments(text, budget, true)
+}
+
+/// Non-overlapping segments of at most `budget` estimated tokens, used when
+/// every paragraph must be rewritten exactly once without boundary duplication.
+pub fn segments_no_overlap(text: &str, budget: usize) -> Vec<String> {
+    group_segments(text, budget, false)
+}
+
+fn group_segments(text: &str, budget: usize, overlap: bool) -> Vec<String> {
     let budget = budget.max(200);
     if estimate_tokens(text) <= budget {
         return vec![text.to_string()];
@@ -38,9 +48,9 @@ pub fn segments(text: &str, budget: usize) -> Vec<String> {
     for piece in pieces {
         let cost = estimate_tokens(&piece) + 1;
         if used + cost > budget && !current.is_empty() {
-            let overlap = current.last().cloned();
+            let carried = overlap.then(|| current.last().cloned()).flatten();
             out.push(current.join("\n\n"));
-            current = overlap
+            current = carried
                 .into_iter()
                 .filter(|o| estimate_tokens(o) < budget / 4)
                 .collect();

@@ -11,7 +11,7 @@ use archilore_models::{
 use archilore_narrative::{cowrite_tools, ToolOptions};
 use archilore_secrets::{get_model_profile, update_model_profile};
 use futures::StreamExt;
-use rig::completion::{CacheRetention, GenerationOptions, OnUnsupported};
+use rig::completion::{CacheRetention, FinishReason, GenerationOptions, OnUnsupported};
 use rig::message::Message;
 use rig::prelude::{AgentBuilder, MultiTurnStreamItem};
 use rig::streaming::{Item, StreamEvent};
@@ -275,7 +275,7 @@ pub async fn run_turn(
     let profile = get_model_profile(&root, &provider, &request.model_id).unwrap_or_default();
     let mut caps = model_caps(&provider, &request.model_id, profile.context_window);
     let tier = Tier::from_setting(&library.get_setting("ai.budgetTier").unwrap_or(Value::Null));
-    let use_tools = profile.supports_tools != Some(false);
+    let use_tools = profile.supports_tools != Some(false) && caps.window >= 8_192;
     let desk_skills: Vec<String> = crate::style::load_desk(&library, &request.project_id)
         .map(|d| d.skills.into_iter().map(|(name, _)| name).collect())
         .unwrap_or_default();
@@ -285,13 +285,58 @@ pub async fn run_turn(
         key: request.api_key.clone(),
         base: request.base_url.clone(),
     };
+    // Mode::Rewrite only allows 2 read tools (get_lore, use_skill), and small
+    // windows (< 16K) cannot afford 16 schemas; prune to the mode's allowed set
+    // there while keeping the fixed 16-tool schema set on regular windows/modes
+    // for prompt-cache stability.
+    let prune_schemas = mode == Mode::Rewrite || caps.window < 16_384;
+    let allowed_tools: Option<Vec<String>> = mode
+        .tool_policy()
+        .map(|names| names.iter().map(|n| n.to_string()).collect());
+    let build_tools = |budget: &Budget| -> Vec<rig::tool::DynamicTool> {
+        if !use_tools {
+            return Vec::new();
+        }
+        let source_kind = match mode {
+            Mode::Expand => "expand",
+            Mode::Reconcile => "reconcile",
+            _ => "session",
+        };
+        let mut list = cowrite_tools(
+            library.clone(),
+            &request.project_id,
+            Some(model_config.clone()),
+            ToolOptions {
+                read_budget_chars: (budget.input / 4).clamp(2_000, 20_000),
+                chapter_page_chars: (budget.input / 8).clamp(1_000, 4_000),
+                current_node: active_node.map(str::to_string),
+                session_id: Some(request.session_id.clone()),
+                group_id: Some(turn_id.clone()),
+                source_kind: source_kind.into(),
+                allowed: allowed_tools.clone(),
+                skills: desk_skills.clone(),
+            },
+        );
+        if prune_schemas {
+            if let Some(allowed) = &allowed_tools {
+                list.retain(|t| allowed.iter().any(|a| a == t.name().as_str()));
+            }
+        }
+        list
+    };
     let probe = if use_tools {
-        cowrite_tools(
+        let mut list = cowrite_tools(
             library.clone(),
             &request.project_id,
             None,
             ToolOptions::default(),
-        )
+        );
+        if prune_schemas {
+            if let Some(allowed) = &allowed_tools {
+                list.retain(|t| allowed.iter().any(|a| a == t.name().as_str()));
+            }
+        }
+        list
     } else {
         Vec::new()
     };
@@ -307,25 +352,7 @@ pub async fn run_turn(
         )
     };
     let mut budget = plan(caps);
-    let tools = if use_tools {
-        cowrite_tools(
-            library.clone(),
-            &request.project_id,
-            Some(model_config),
-            ToolOptions {
-                read_budget_chars: (budget.input / 4).clamp(2_000, 20_000),
-                chapter_page_chars: (budget.input / 8).clamp(1_000, 4_000),
-                current_node: active_node.map(str::to_string),
-                session_id: Some(request.session_id.clone()),
-                allowed: mode
-                    .tool_policy()
-                    .map(|names| names.iter().map(|n| n.to_string()).collect()),
-                skills: desk_skills.clone(),
-            },
-        )
-    } else {
-        Vec::new()
-    };
+    let mut tools = build_tools(&budget);
     let draft_tail = original
         .as_ref()
         .map(|_| fit_latest(base, (budget.input / 8).clamp(200, 1500)));
@@ -360,10 +387,10 @@ pub async fn run_turn(
         )
         .map_err(|e| e.to_string())
     };
-    // A selection too long for one request is rewritten in segments (§6.5).
+    // A selection too long for one request is rewritten in non-overlapping segments (§6.5).
     let segmented: Option<Vec<String>> = match selection {
         Some(sel) if mode == Mode::Rewrite && estimate_tokens(sel) * 10 > budget.input * 4 => {
-            Some(crate::chunked::segments(sel, budget.input / 4))
+            Some(crate::chunked::segments_no_overlap(sel, budget.input / 4))
         }
         _ => None,
     };
@@ -425,6 +452,8 @@ pub async fn run_turn(
     let mut ttft = None;
     let mut traces: Vec<Value> = Vec::new();
     let mut tool_starts = HashMap::new();
+    let mut pending_calls: HashMap<String, (String, Value)> = HashMap::new();
+    let mut fetched: Vec<Value> = Vec::new();
     let mut usage = [0u64; 4];
     let mut status = "completed";
     let mut error = None;
@@ -432,13 +461,8 @@ pub async fn run_turn(
     let mut first_input: Option<u64> = None;
     let mut skills_used: Vec<String> = Vec::new();
     let mut last_output = 0u64;
+    let mut hit_length_limit = false;
     if let Some(parts) = &segmented {
-        let config = archilore_models::ModelConfig {
-            provider: provider.clone(),
-            model: request.model_id.clone(),
-            key: request.api_key.clone(),
-            base: request.base_url.clone(),
-        };
         let total = parts.len();
         let mut previous = String::new();
         for (i, part) in parts.iter().enumerate() {
@@ -463,32 +487,107 @@ pub async fn run_turn(
                     break;
                 }
             };
-            let reply = tokio::select! {
-                biased;
-                _ = cancel.changed() => { status = "paused"; break; }
-                r = config.complete(&segment_packet.system, &segment_packet.final_user) => r,
-            };
-            match reply {
-                Ok(out) => {
-                    ttft.get_or_insert(started.elapsed().as_millis() as u64);
-                    let delta = if text.is_empty() {
-                        out.clone()
-                    } else {
-                        format!("\n\n{out}")
-                    };
-                    text.push_str(&delta);
-                    active.saved = false;
-                    emit(
-                        json!({"type":"text","turnId":turn_id,"sessionId":request.session_id,"delta":delta}),
-                    );
-                    previous = out;
-                }
-                Err(reason) => {
+            let model = match completion_model(
+                &provider,
+                &request.api_key,
+                &request.base_url,
+                &request.model_id,
+            ) {
+                Ok(model) => model,
+                Err(err) => {
                     status = "error";
-                    error = Some(reason);
+                    error = Some(redact_error(&err.to_string(), &request.api_key));
                     break;
                 }
+            };
+            let mut options = GenerationOptions::new().on_unsupported(OnUnsupported::Ignore);
+            match provider.as_str() {
+                "anthropic" => options = options.cache(CacheRetention::Short),
+                "openai" => options = options.cache_key(request.project_id.clone()),
+                _ => {}
             }
+            let mut builder = AgentBuilder::new(model)
+                .provider_option(
+                    rig::providers::openai::extension::OpenAiOptions::default().store(false),
+                )
+                .options(options)
+                .preamble(&segment_packet.system)
+                .max_tokens(budget.output as u64)
+                .default_max_turns(1);
+            if provider == "ollama" {
+                builder = builder.provider_option(
+                    rig::providers::ollama::extension::OllamaOptions::default()
+                        .num_ctx(caps.window as u32),
+                );
+            }
+            let agent = builder.build();
+            let mut stream = agent.prompt(segment_packet.final_user.as_str()).stream();
+            let mut seg_out = String::new();
+            let mut sep_needed = !text.is_empty();
+            let mut seg_failed = false;
+            loop {
+                if *cancel.borrow() {
+                    status = "paused";
+                    break;
+                }
+                let next = tokio::select! {
+                    biased;
+                    _ = cancel.changed() => { status = "paused"; break; }
+                    item = stream.next() => item,
+                };
+                let Some(item) = next else {
+                    break;
+                };
+                match item {
+                    Ok(MultiTurnStreamItem::StreamAssistantItem(Item::Event(
+                        StreamEvent::Text { text: delta, .. },
+                    ))) => {
+                        ttft.get_or_insert(started.elapsed().as_millis() as u64);
+                        if sep_needed {
+                            text.push_str("\n\n");
+                            emit(
+                                json!({"type":"text","turnId":turn_id,"sessionId":request.session_id,"delta":"\n\n"}),
+                            );
+                            sep_needed = false;
+                        }
+                        seg_out.push_str(&delta);
+                        text.push_str(&delta);
+                        active.saved = false;
+                        emit(
+                            json!({"type":"text","turnId":turn_id,"sessionId":request.session_id,"delta":delta}),
+                        );
+                    }
+                    Ok(MultiTurnStreamItem::CompletionCall(call)) => {
+                        let input = call.usage.input_tokens.unwrap_or(0);
+                        let cached = call.usage.cached_input_tokens.unwrap_or(0);
+                        let created = call.usage.cache_creation_input_tokens.unwrap_or(0);
+                        if first_input.is_none() && input > 0 {
+                            first_input = Some(if provider == "anthropic" {
+                                input + cached + created
+                            } else {
+                                input
+                            });
+                        }
+                        usage[0] += input;
+                        usage[1] += call.usage.output_tokens.unwrap_or(0);
+                        usage[2] += cached;
+                        usage[3] += created;
+                        last_output = call.usage.output_tokens.unwrap_or(0);
+                        hit_length_limit = matches!(call.finish_reason, Some(FinishReason::Length));
+                    }
+                    Ok(_) => {}
+                    Err(err) => {
+                        status = "error";
+                        error = Some(redact_error(&err.to_string(), &request.api_key));
+                        seg_failed = true;
+                        break;
+                    }
+                }
+            }
+            if seg_failed || status != "completed" {
+                break;
+            }
+            previous = seg_out;
         }
         omissions.push(format!("选段较长，分成 {total} 段依次改写"));
     }
@@ -571,14 +670,12 @@ pub async fn run_turn(
                 }
                 Ok(MultiTurnStreamItem::ToolCall { tool_call }) => {
                     let name = tool_call.function.name.to_string();
-                    if name == "use_skill" {
-                        if let Some(skill) = tool_call.function.arguments["name"].as_str() {
-                            if !skills_used.iter().any(|s: &String| s == skill) {
-                                skills_used.push(skill.to_string());
-                            }
-                        }
-                    }
-                    tool_starts.insert(tool_call.id.to_string(), Instant::now());
+                    let call_id = tool_call.id.to_string();
+                    pending_calls.insert(
+                        call_id.clone(),
+                        (name.clone(), Value::Object(tool_call.function.arguments.clone())),
+                    );
+                    tool_starts.insert(call_id, Instant::now());
                     emit(
                         json!({"type":"tool","turnId":turn_id,"sessionId":request.session_id,"label":name,"phase":"start"}),
                     );
@@ -586,6 +683,7 @@ pub async fn run_turn(
                 Ok(MultiTurnStreamItem::ToolResult { tool_result }) => {
                     let name = tool_result.name.to_string();
                     let id = tool_result.call.to_string();
+                    let pending_args = pending_calls.remove(&id).map(|(_, args)| args);
                     let raw = tool_result
                         .content
                         .iter()
@@ -623,6 +721,30 @@ pub async fn run_turn(
                     }
                     if !tool_result.is_error {
                         if let Ok(result) = serde_json::from_str::<Value>(&raw) {
+                            if name == "use_skill" && result.get("notice").is_none() {
+                                if let Some(skill) = result["name"]
+                                    .as_str()
+                                    .or_else(|| {
+                                        pending_args
+                                            .as_ref()
+                                            .and_then(|a| a["name"].as_str())
+                                    })
+                                    .map(str::trim)
+                                    .filter(|s| !s.is_empty())
+                                {
+                                    if !skills_used.iter().any(|s: &String| s == skill) {
+                                        skills_used.push(skill.to_string());
+                                    }
+                                }
+                            }
+                            if let Some(label) =
+                                fetched_label(&name, pending_args.as_ref(), &result)
+                            {
+                                let entry = json!({"tool": name, "label": label});
+                                if !fetched.contains(&entry) {
+                                    fetched.push(entry);
+                                }
+                            }
                             let proposal = match name.as_str() {
                                 "propose_character" if result["isNew"] == true => {
                                     Some(("character", "proposals", result["proposal"].clone()))
@@ -646,6 +768,21 @@ pub async fn run_turn(
                                     "outline_change",
                                     "outlineChanges",
                                     json!({"proposalId": result["proposalId"], "payload": result["payload"]}),
+                                )),
+                                "propose_beats" => Some((
+                                    "beats",
+                                    "outlineChanges",
+                                    json!({"proposalId": result["proposalId"], "kind": "beats", "payload": result["payload"]}),
+                                )),
+                                "propose_premise" => Some((
+                                    "premise",
+                                    "outlineChanges",
+                                    json!({"proposalId": result["proposalId"], "kind": "premise", "payload": result["payload"]}),
+                                )),
+                                "propose_thread_touch" => Some((
+                                    "thread_touch",
+                                    "stateProposals",
+                                    json!({"proposalId": result["proposalId"], "kind": "thread_touch", "payload": result["payload"]}),
                                 )),
                                 "propose_thread" => Some((
                                     "foreshadowing",
@@ -690,6 +827,7 @@ pub async fn run_turn(
                     usage[2] += cached;
                     usage[3] += created;
                     last_output = call.usage.output_tokens.unwrap_or(0);
+                    hit_length_limit = matches!(call.finish_reason, Some(FinishReason::Length));
                 }
                 Ok(_) => {}
                 Err(err) => {
@@ -727,6 +865,7 @@ pub async fn run_turn(
             };
             next = next.with_input(next.input.min(scaled).min(budget.input * 9 / 10));
             budget = next;
+            tools = build_tools(&budget);
             match packet_for(
                 &budget,
                 (packet.level + 1).min(MAX_LEVEL),
@@ -760,7 +899,7 @@ pub async fn run_turn(
     }
     if status == "completed"
         && !text.trim().is_empty()
-        && last_output as usize >= budget.output.saturating_sub(16)
+        && (hit_length_limit || last_output as usize >= budget.output.saturating_sub(16))
     {
         status = "paused";
         omissions.push("写到了这次的输出上限，可以点继续写".into());
@@ -776,7 +915,22 @@ pub async fn run_turn(
     }
     let mut provenance = packet.provenance.clone();
     provenance["actualInput"] = json!(first_input);
+    provenance["fetched"] = json!(fetched);
     let full = join_continuation(base, &text);
+    // 试读完成后自动把读者视角报告写入 chapter_reads，便于随时回看
+    if mode == Mode::Read && status == "completed" && !full.trim().is_empty() {
+        if let Some(nid) = active_node {
+            if let Ok(prose) = library.chapter_prose(&request.project_id, nid) {
+                let hash = archilore_library::content_hash(&prose);
+                let _ = library.save_chapter_read(
+                    &request.project_id,
+                    nid,
+                    &hash,
+                    &json!({"text": full, "modelId": request.model_id, "provider": provider}),
+                );
+            }
+        }
+    }
     // 正文草稿里的常见套话列在回复旁；模型即使带着“去套话”也会漏写，作者插入前能看到
     let cliches: Vec<Value> = if matches!(mode, Mode::Draft | Mode::Rewrite | Mode::Chat) {
         archilore_narrative::lint_de_ai(&full)["issues"]
@@ -816,6 +970,57 @@ pub async fn run_turn(
     Ok(
         json!({"status":status,"userMessage":user_message,"assistantMessage":assistant,"fullOutput":full,"turn":record}),
     )
+}
+
+fn fetched_label(tool: &str, args: Option<&Value>, result: &Value) -> Option<String> {
+    // 预算耗尽仅返回 notice、未实际取回材料时不计入 fetched
+    if result.get("notice").is_some() && result.as_object().is_some_and(|o| o.len() == 1) {
+        return None;
+    }
+    let arg = |k: &str| {
+        args.and_then(|a| a.get(k))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    };
+    match tool {
+        "get_lore" => {
+            if result["found"] == json!(false) {
+                return None;
+            }
+            result["entry"]["name"]
+                .as_str()
+                .or_else(|| arg("name"))
+                .map(str::to_string)
+        }
+        "read_chapter" => result["title"]
+            .as_str()
+            .or_else(|| arg("nodeId"))
+            .map(str::to_string),
+        "get_outline" => Some(
+            result["volume"]["title"]
+                .as_str()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or("全书大纲")
+                .to_string(),
+        ),
+        "search_manuscript" => arg("query").map(|q| format!("正文「{q}」")),
+        "search_lore" => arg("query").map(|q| format!("设定「{q}」")),
+        "get_state" => result["subject"]
+            .as_str()
+            .or_else(|| arg("subject"))
+            .map(|s| format!("{s}状态")),
+        "use_skill" => result["name"]
+            .as_str()
+            .or_else(|| arg("name"))
+            .map(str::to_string),
+        "read_skill_file" => match (arg("name"), arg("path")) {
+            (Some(n), Some(p)) => Some(format!("{n}/{p}")),
+            (Some(n), None) => Some(n.to_string()),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 fn join_continuation(base: &str, extra: &str) -> String {

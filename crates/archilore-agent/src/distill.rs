@@ -69,6 +69,9 @@ fn known(
         ("entry", lib.list_entries(project).map_err(e)?),
     ] {
         for item in list {
+            if item["contextMode"] == "never" {
+                continue;
+            }
             let id = item["id"].as_str().unwrap_or("").to_string();
             let name = item["name"].as_str().unwrap_or("").trim().to_string();
             if name.is_empty() {
@@ -223,6 +226,17 @@ pub async fn distill_chapter(
     model: Result<ModelConfig, String>,
     options: DistillOptions,
 ) -> Result<Value, String> {
+    distill_chapter_inner(lib, project, node_id, model, options, true).await
+}
+
+async fn distill_chapter_inner(
+    lib: &Library,
+    project: &str,
+    node_id: &str,
+    model: Result<ModelConfig, String>,
+    options: DistillOptions,
+    allow_fallback: bool,
+) -> Result<Value, String> {
     let e = |e: archilore_library::LibraryError| e.to_string();
     let node = lib.require_node(project, node_id).map_err(e)?;
     let text = lib.chapter_prose(project, node_id).map_err(e)?;
@@ -233,9 +247,11 @@ pub async fn distill_chapter(
     let (extracted, fallback) = match &model {
         Ok(config) => match extract(lib, config, &context, &node.title, &text).await {
             Ok(found) => (found, false),
-            Err(_) => (offline_summary(&text), true),
+            Err(_) if allow_fallback => (offline_summary(&text), true),
+            Err(err) => return Err(err),
         },
-        Err(_) => (offline_summary(&text), true),
+        Err(_) if allow_fallback => (offline_summary(&text), true),
+        Err(err) => return Err(err.clone()),
     };
     // The text may have changed while the model was thinking.
     if lib.chapter_prose(project, node_id).map_err(e)? != text {
@@ -244,14 +260,18 @@ pub async fn distill_chapter(
     let digest = json!({
         "summary": extracted.summary,
         "brief": extracted.brief,
+        "source": if fallback { "offline_fallback" } else { "chapter_text" },
         "keyEvents": extracted.key_events,
         "characterStateChanges": [],
         "relationshipChanges": [],
     });
-    lib.save_chapter_digest(project, node_id, &digest, &sha(&text))
+    // 离线兜底摘要不盖真实正文哈希，后续补摘要仍能识别并重跑
+    let stored_hash = if fallback { String::new() } else { sha(&text) };
+    lib.save_chapter_digest(project, node_id, &digest, &stored_hash)
         .map_err(e)?;
 
     let mut proposed = 0;
+    let mut noted = 0;
     if options.proposals && !fallback {
         lib.discard_pending_proposals(project, "distill", node_id)
             .map_err(e)?;
@@ -284,21 +304,37 @@ pub async fn distill_chapter(
             proposed += 1;
         }
         for thread in &extracted.threads {
-            let payload = match thread.action.as_str() {
-                "plant" if !thread.description.trim().is_empty() => {
-                    json!({"action": "plant", "nodeId": node_id, "description": thread.description.trim()})
-                }
-                "payoff" if open.contains(&thread.thread_id) => json!({
-                    "action": "payoff",
-                    "nodeId": node_id,
-                    "description": thread.description.trim(),
-                    "linkedForeshadowId": thread.thread_id,
-                }),
+            let (kind, payload) = match thread.action.as_str() {
+                "plant" if !thread.description.trim().is_empty() => (
+                    "thread",
+                    json!({"action": "plant", "nodeId": node_id, "description": thread.description.trim()}),
+                ),
+                "payoff" if open.contains(&thread.thread_id) => (
+                    "thread",
+                    json!({
+                        "action": "payoff",
+                        "nodeId": node_id,
+                        "description": thread.description.trim(),
+                        "linkedForeshadowId": thread.thread_id,
+                    }),
+                ),
+                action @ ("advance" | "hint" | "resolve" | "drop")
+                    if open.contains(&thread.thread_id) =>
+                (
+                    "thread_touch",
+                    json!({
+                        "threadId": thread.thread_id,
+                        "nodeId": node_id,
+                        "nodeTitle": node.title,
+                        "kind": action,
+                        "note": thread.description.trim(),
+                    }),
+                ),
                 _ => continue,
             };
             lib.create_proposal(
                 project,
-                "thread",
+                kind,
                 &payload,
                 "distill",
                 Some(node_id),
@@ -307,29 +343,28 @@ pub async fn distill_chapter(
             .map_err(e)?;
             proposed += 1;
         }
-    }
-    // 新名字由代码对照资料判断：模型列出的出场人物与状态变化的主语，资料里没有的进待确认称呼
-    let mut candidates: Vec<String> = Vec::new();
-    for name in extracted
-        .people
-        .iter()
-        .chain(extracted.state_changes.iter().map(|c| &c.subject))
-    {
-        let name = name.trim();
-        if !name.is_empty() && !candidates.iter().any(|c| c == name) {
-            candidates.push(name.to_string());
+        // 新名字由代码对照资料判断：模型列出的出场人物与状态变化的主语，资料里没有的进待确认称呼
+        let mut candidates: Vec<String> = Vec::new();
+        for name in extracted
+            .people
+            .iter()
+            .chain(extracted.state_changes.iter().map(|c| &c.subject))
+        {
+            let name = name.trim();
+            if !name.is_empty() && !candidates.iter().any(|c| c == name) {
+                candidates.push(name.to_string());
+            }
         }
-    }
-    let mut noted = 0;
-    for name in candidates.iter().take(12) {
-        if names.contains_key(&name.trim().to_lowercase()) {
-            continue;
-        }
-        let row = lib
-            .note_mention(&json!({"projectId": project, "nodeId": node_id, "name": name.trim(), "note": "整理本章时发现的称呼"}))
-            .map_err(e)?;
-        if !row["mention"].is_null() {
-            noted += 1;
+        for name in candidates.iter().take(12) {
+            if names.contains_key(&name.trim().to_lowercase()) {
+                continue;
+            }
+            let row = lib
+                .note_mention(&json!({"projectId": project, "nodeId": node_id, "name": name.trim(), "note": "整理本章时发现的称呼"}))
+                .map_err(e)?;
+            if !row["mention"].is_null() {
+                noted += 1;
+            }
         }
     }
     let volume = roll_up_volume(lib, project, &node, model.as_ref().ok()).await?;
@@ -435,7 +470,9 @@ fn backfill_targets(lib: &Library, project: &str) -> Result<Vec<(OutlineNode, St
             continue;
         }
         let fresh = summaries.get(&node.id).is_some_and(|s| {
-            s["source"] == "author" || s["sourceHash"].as_str() == Some(sha(&text).as_str())
+            s["source"] == "author"
+                || (s["source"] != "offline_fallback"
+                    && s["sourceHash"].as_str() == Some(sha(&text).as_str()))
         });
         if !fresh {
             out.push((node, text));
@@ -453,6 +490,7 @@ pub fn backfill_estimate(lib: &Library, project: &str) -> Result<Value, String> 
         .rolling_summaries(project)
         .map_err(|e| e.to_string())?
         .into_iter()
+        .filter(|s| s["source"] != "offline_fallback")
         .filter_map(|s| s["nodeId"].as_str().map(str::to_string))
         .collect();
     let stale = targets.iter().filter(|(n, _)| summarized.contains(&n.id)).count();
@@ -473,6 +511,7 @@ pub async fn backfill(
     cancel: &AtomicBool,
     mut progress: impl FnMut(usize, usize, &str),
 ) -> Result<Value, String> {
+    let config = model?;
     let targets = backfill_targets(lib, project)?;
     let total = targets.len();
     let mut done = 0;
@@ -481,12 +520,13 @@ pub async fn backfill(
             return Ok(json!({"done": done, "total": total, "cancelled": true}));
         }
         progress(done, total, &node.title);
-        distill_chapter(
+        distill_chapter_inner(
             lib,
             project,
             &node.id,
-            model.clone(),
+            Ok(config.clone()),
             DistillOptions { proposals: false },
+            false,
         )
         .await?;
         done += 1;

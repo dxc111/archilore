@@ -35,6 +35,7 @@ pub(crate) struct ChapterWindow {
 
 pub(crate) struct Material {
     pub desk: DeskStyle,
+    pub plan: archilore_library::PlanChain,
     pub order: Vec<OutlineNode>,
     pub node_index: Option<usize>,
     pub characters: Vec<Value>,
@@ -247,21 +248,28 @@ pub(crate) fn gather(
     recent_ids.extend(present_ids.iter().cloned());
 
     let mut skills = Vec::new();
-    for (name, mode) in &desk.skills {
-        let used_here = input.session_skills.iter().any(|s| s == name);
-        if let Some(skill) = archilore_skills::get(lib.data_root(), name) {
-            skills.push((
-                skill,
-                if used_here {
-                    "always".into()
-                } else {
-                    mode.clone()
-                },
-            ));
+    if !desk.skills.is_empty() {
+        let available = archilore_skills::list(lib.data_root());
+        for (name, mode) in &desk.skills {
+            let used_here = input.session_skills.iter().any(|s| s == name);
+            if let Some(skill) = available.iter().find(|s| &s.name == name) {
+                skills.push((
+                    skill.clone(),
+                    if used_here {
+                        "always".into()
+                    } else {
+                        mode.clone()
+                    },
+                ));
+            }
         }
     }
+    let plan = lib
+        .plan_chain(input.project_id, input.node_id)
+        .map_err(err)?;
     let mut material = Material {
         desk,
+        plan,
         order,
         node_index,
         characters,

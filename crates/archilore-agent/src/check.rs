@@ -3,7 +3,7 @@
 //! checked in segments; the result is a list, the prose is never rewritten.
 
 use crate::chunked::segments;
-use crate::context::{build_packet, plan_budget, Mode, PacketInput, Tier};
+use crate::context::{build_reference_packet, plan_budget, Mode, PacketInput, Tier};
 use crate::ModelConfig;
 use archilore_library::Library;
 use serde_json::{json, Value};
@@ -41,6 +41,9 @@ fn reference(
         .chain(lib.list_locations(project).map_err(e)?)
         .chain(lib.list_entries(project).map_err(e)?)
     {
+        if item["contextMode"] == "never" {
+            continue;
+        }
         let mut names = vec![item["name"].as_str().unwrap_or("").to_string()];
         names.extend(
             item["aliases"]
@@ -58,7 +61,7 @@ fn reference(
             }
         }
     }
-    let packet = build_packet(
+    let packet = build_reference_packet(
         lib,
         &PacketInput {
             project_id: project,
@@ -78,24 +81,12 @@ fn reference(
         0,
     )
     .map_err(|e| e.to_string())?;
-    let system = packet
-        .system
-        .split_once("\n\n")
-        .map(|(_, rest)| rest.to_string())
-        .unwrap_or_default();
-    let mut material = vec![system];
-    for part in packet.final_user.split("\n\n【") {
-        let part = if part.starts_with('【') {
-            part.to_string()
-        } else {
-            format!("【{part}")
-        };
-        if ["【相关设定", "【前文提及", "【未回收的线索", "【下一章"]
-            .iter()
-            .any(|h| part.starts_with(h))
-        {
-            material.push(part);
-        }
+    let mut material = Vec::new();
+    if !packet.system.trim().is_empty() {
+        material.push(packet.system);
+    }
+    if !packet.final_user.trim().is_empty() {
+        material.push(packet.final_user);
     }
     Ok(material.join("\n\n"))
 }
@@ -165,6 +156,8 @@ pub async fn check_chapter(
     let parts = segments(text, room);
     let total = parts.len();
     let mut violations: Vec<Value> = Vec::new();
+    let mut completed_segments = 0usize;
+    let mut partial_error: Option<String> = None;
     for (i, part) in parts.iter().enumerate() {
         let label = if total > 1 {
             format!("【待核对正文（第 {}/{total} 段）】", i + 1)
@@ -176,15 +169,27 @@ pub async fn check_chapter(
             .await
         {
             Ok(value) => value,
-            Err(reason) => return fallback(reason),
+            Err(reason) => {
+                if completed_segments == 0 {
+                    return fallback(reason);
+                }
+                partial_error = Some(reason);
+                break;
+            }
         };
         let Some(rows) = value["violations"].as_array() else {
-            return fallback("核对结果格式无效".into());
+            if completed_segments == 0 {
+                return fallback("核对结果格式无效".into());
+            }
+            partial_error = Some("后续分段核对结果格式无效".into());
+            break;
         };
+        completed_segments += 1;
         for row in rows.iter().filter_map(normalize) {
             let duplicate = violations.iter().any(|v| {
                 v["message"] == row["message"]
                     || (!row["quote"].as_str().unwrap_or("").is_empty()
+                        && v["type"] == row["type"]
                         && v["quote"] == row["quote"])
             });
             if !duplicate {
@@ -192,7 +197,15 @@ pub async fn check_chapter(
             }
         }
     }
-    Ok(
-        json!({"passed": violations.is_empty(), "violations": violations, "usedFallback": false, "segments": total}),
-    )
+    let mut result = json!({
+        "passed": violations.is_empty(),
+        "violations": violations,
+        "usedFallback": false,
+        "segments": total,
+        "completedSegments": completed_segments,
+    });
+    if let Some(err) = partial_error {
+        result["partialError"] = json!(err);
+    }
+    Ok(result)
 }

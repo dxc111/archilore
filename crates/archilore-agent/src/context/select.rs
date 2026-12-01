@@ -151,7 +151,7 @@ pub(crate) fn pick(m: &Material, source: &str, attached: &[String]) -> Picked {
         .auto_rules
         .iter()
         .enumerate()
-        .filter(|(_, (title, _))| title.chars().count() >= 2 && source.contains(title.as_str()))
+        .filter(|(_, (title, content))| rule_matches(title, content, source))
         .map(|(i, _)| i)
         .collect();
 
@@ -178,6 +178,137 @@ pub(crate) fn pick(m: &Material, source: &str, attached: &[String]) -> Picked {
     }
     picked.related_chars = related.into_iter().collect();
     picked
+}
+
+/// Match a rule against this turn's text by title or distinctive content keywords
+/// (so abstract titles like "铁律一" still recall when their subject appears).
+pub(crate) fn rule_matches(title: &str, content: &str, source: &str) -> bool {
+    if source.is_empty() {
+        return false;
+    }
+    let title = title.trim();
+    if title.chars().count() >= 2 && source.contains(title) {
+        return true;
+    }
+    const STOP_PHRASES: &[&str] = &[
+        "必须", "不可", "不得", "严禁", "禁止", "绝不", "不能", "无法", "如果", "所有",
+        "之后", "之前", "以后", "以前", "将会", "需要", "付出", "代价", "否则", "并且",
+        "或者", "可以", "应该", "已经", "没有", "一个", "任何", "每次", "只要", "唯有",
+        "一旦", "不许", "只能",
+    ];
+    let mut cleaned = content.to_string();
+    for phrase in STOP_PHRASES {
+        cleaned = cleaned.replace(phrase, " ");
+    }
+    let is_sep = |c: char| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '，' | '。'
+                    | '、'
+                    | '；'
+                    | '：'
+                    | '！'
+                    | '？'
+                    | '（'
+                    | '）'
+                    | '「'
+                    | '」'
+                    | '『'
+                    | '』'
+                    | '《'
+                    | '》'
+                    | '“'
+                    | '”'
+                    | '"'
+                    | '\''
+                    | ','
+                    | '.'
+                    | ';'
+                    | ':'
+                    | '('
+                    | ')'
+                    | '-'
+                    | '—'
+                    | '…'
+                    | '/'
+            )
+    };
+    let is_particle = |c: char| {
+        matches!(
+            c,
+            '的' | '了'
+                | '在'
+                | '是'
+                | '有'
+                | '和'
+                | '与'
+                | '或'
+                | '这'
+                | '那'
+                | '他'
+                | '她'
+                | '它'
+                | '我'
+                | '你'
+                | '也'
+                | '都'
+                | '就'
+                | '把'
+                | '被'
+                | '对'
+                | '给'
+                | '从'
+                | '向'
+                | '到'
+                | '以'
+                | '而'
+                | '为'
+                | '于'
+                | '之'
+                | '其'
+                | '不'
+                | '没'
+                | '会'
+                | '要'
+                | '能'
+                | '可'
+        )
+    };
+    let lower_source = source.to_lowercase();
+    for seg in cleaned.split(is_sep).map(str::trim).filter(|s| !s.is_empty()) {
+        let chars: Vec<char> = seg.chars().collect();
+        if chars.iter().all(|c| c.is_ascii_alphanumeric() || *c == '_') {
+            if chars.len() >= 3 && lower_source.contains(&seg.to_lowercase()) {
+                return true;
+            }
+            continue;
+        }
+        let len = chars.len();
+        if (2..=4).contains(&len) {
+            if !chars.iter().any(|&c| is_particle(c)) && source.contains(seg) {
+                return true;
+            }
+            continue;
+        }
+        // Longer CJK clause: check 4-char windows and particle-free 3-char windows.
+        for win in chars.windows(4) {
+            let candidate: String = win.iter().collect();
+            if source.contains(&candidate) {
+                return true;
+            }
+        }
+        for win in chars.windows(3) {
+            if win.iter().any(|&c| is_particle(c)) {
+                continue;
+            }
+            let candidate: String = win.iter().collect();
+            if source.contains(&candidate) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// Relationship lines for one character, naming the other side.

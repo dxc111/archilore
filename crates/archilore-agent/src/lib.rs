@@ -3,8 +3,10 @@ mod check;
 mod chunked;
 mod context;
 mod distill;
+mod jobs;
 mod memory;
 mod naming_words;
+pub mod runner;
 mod style;
 mod turn;
 
@@ -16,5 +18,6 @@ pub use context::{
     PacketInput, ProseFallback, Tier, MAX_LEVEL,
 };
 pub use distill::{backfill, backfill_estimate, distill_chapter, DistillOptions};
+pub use jobs::{job_for, Job, ModelSlot, OutputContract, Recipe};
 pub use memory::metabolize_session;
 pub use turn::{abort_turn, pause_all_turns, run_turn, TurnRequest};

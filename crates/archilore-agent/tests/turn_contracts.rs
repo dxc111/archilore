@@ -179,11 +179,8 @@ async fn long_session_and_chapter_memory_include_latest_events_in_real_model_req
     .unwrap();
     assert_eq!(report["usedFallback"], false, "{report}");
     assert_eq!(
-        lib.require_node(&req.project_id, &n.id)
-            .unwrap()
-            .ai_summary
-            .as_deref(),
-        Some("信已归还，旅人活着")
+        lib.rolling_summaries(&req.project_id).unwrap()[0]["summary"],
+        "信已归还，旅人活着"
     );
     assert!(lib.list_characters(&req.project_id).unwrap().is_empty());
     worker.join().unwrap();
@@ -708,7 +705,7 @@ async fn a_long_selection_is_rewritten_in_segments_that_carry_the_previous_endin
         p.context_window = Some(9000)
     })
     .unwrap();
-    let paragraphs: Vec<String> = (0..12)
+    let paragraphs: Vec<String> = (0..18)
         .map(|i| format!("第{i}段原文。{}", "雨".repeat(150)))
         .collect();
     let selection = paragraphs.join("\n\n");
@@ -717,7 +714,7 @@ async fn a_long_selection_is_rewritten_in_segments_that_carry_the_previous_endin
     let (url, worker) = server(32, move |i, body, socket| {
         let prompt = body.to_string();
         seen.lock().unwrap().push(prompt);
-        json_reply(socket, &format!("改写{i}。"));
+        complete(socket, &format!("改写{i}。"));
     });
     req.base_url = url;
     req.mode = Some("rewrite".into());
