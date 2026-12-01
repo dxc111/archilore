@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-job-prompt-save"
+description = "Enables the job_prompt_save command without any pre-configured scope."
+commands.allow = ["job_prompt_save"]
+
+[[permission]]
+identifier = "deny-job-prompt-save"
+description = "Denies the job_prompt_save command without any pre-configured scope."
+commands.deny = ["job_prompt_save"]

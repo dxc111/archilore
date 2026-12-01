@@ -123,3 +123,53 @@ pub fn skill_set_mode(
     }
     Ok(json!({"success": true, "skills": list}))
 }
+
+fn job_scope_key(app: &tauri::AppHandle, project_id: &str) -> Result<String, String> {
+    let lib = host::library(app)?;
+    let opened = lib
+        .open_project(project_id)
+        .map_err(map_err)?
+        .ok_or("作品未找到")?;
+    Ok(match opened.project.series_id.as_deref() {
+        Some(series) => format!("series_{series}"),
+        None => format!("project_{project_id}"),
+    })
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn job_prompt_list(app: tauri::AppHandle, project_id: String) -> Result<Vec<Value>, String> {
+    let root = host::data_root(&app)?;
+    let scope = job_scope_key(&app, &project_id)?;
+    Ok(archilore_skills::list_jobs(root, Some(&scope))
+        .into_iter()
+        .map(|j| json!(j))
+        .collect())
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn job_prompt_save(
+    app: tauri::AppHandle,
+    project_id: String,
+    id: String,
+    body: String,
+) -> Result<Value, String> {
+    let root = host::data_root(&app)?;
+    let scope = job_scope_key(&app, &project_id)?;
+    archilore_skills::save_job_override(root, &scope, &id, &body)
+        .map(|j| json!(j))
+        .map_err(map_err)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn job_prompt_reset(
+    app: tauri::AppHandle,
+    project_id: String,
+    id: String,
+) -> Result<Value, String> {
+    let root = host::data_root(&app)?;
+    let scope = job_scope_key(&app, &project_id)?;
+    let _ = archilore_skills::reset_job_override(root, &scope, &id).map_err(map_err)?;
+    let job = archilore_skills::get_job(root, Some(&scope), &id)
+        .ok_or_else(|| format!("未知任务说明：{id}"))?;
+    Ok(json!(job))
+}

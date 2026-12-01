@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-beat-delete"
+description = "Enables the beat_delete command without any pre-configured scope."
+commands.allow = ["beat_delete"]
+
+[[permission]]
+identifier = "deny-beat-delete"
+description = "Denies the beat_delete command without any pre-configured scope."
+commands.deny = ["beat_delete"]

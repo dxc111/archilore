@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-plan-parse-text"
+description = "Enables the plan_parse_text command without any pre-configured scope."
+commands.allow = ["plan_parse_text"]
+
+[[permission]]
+identifier = "deny-plan-parse-text"
+description = "Denies the plan_parse_text command without any pre-configured scope."
+commands.deny = ["plan_parse_text"]

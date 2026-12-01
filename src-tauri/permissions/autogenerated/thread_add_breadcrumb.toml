@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-thread-add-breadcrumb"
+description = "Enables the thread_add_breadcrumb command without any pre-configured scope."
+commands.allow = ["thread_add_breadcrumb"]
+
+[[permission]]
+identifier = "deny-thread-add-breadcrumb"
+description = "Denies the thread_add_breadcrumb command without any pre-configured scope."
+commands.deny = ["thread_add_breadcrumb"]

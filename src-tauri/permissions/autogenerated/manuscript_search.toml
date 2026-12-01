@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-manuscript-search"
+description = "Enables the manuscript_search command without any pre-configured scope."
+commands.allow = ["manuscript_search"]
+
+[[permission]]
+identifier = "deny-manuscript-search"
+description = "Denies the manuscript_search command without any pre-configured scope."
+commands.deny = ["manuscript_search"]

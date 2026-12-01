@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-chapter-read-list"
+description = "Enables the chapter_read_list command without any pre-configured scope."
+commands.allow = ["chapter_read_list"]
+
+[[permission]]
+identifier = "deny-chapter-read-list"
+description = "Denies the chapter_read_list command without any pre-configured scope."
+commands.deny = ["chapter_read_list"]

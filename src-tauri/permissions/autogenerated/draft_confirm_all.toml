@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-draft-confirm-all"
+description = "Enables the draft_confirm_all command without any pre-configured scope."
+commands.allow = ["draft_confirm_all"]
+
+[[permission]]
+identifier = "deny-draft-confirm-all"
+description = "Denies the draft_confirm_all command without any pre-configured scope."
+commands.deny = ["draft_confirm_all"]

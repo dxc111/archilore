@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-chapter-read-latest"
+description = "Enables the chapter_read_latest command without any pre-configured scope."
+commands.allow = ["chapter_read_latest"]
+
+[[permission]]
+identifier = "deny-chapter-read-latest"
+description = "Denies the chapter_read_latest command without any pre-configured scope."
+commands.deny = ["chapter_read_latest"]

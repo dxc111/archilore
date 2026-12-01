@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-state-as-of"
+description = "Enables the state_as_of command without any pre-configured scope."
+commands.allow = ["state_as_of"]
+
+[[permission]]
+identifier = "deny-state-as-of"
+description = "Denies the state_as_of command without any pre-configured scope."
+commands.deny = ["state_as_of"]

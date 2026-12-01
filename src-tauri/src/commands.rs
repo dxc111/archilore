@@ -149,9 +149,11 @@ pub async fn outline_update_node(
     let lib = host::library(&app)?;
     let node = lib.update_outline_node(data).map_err(map_err)?;
     if finalized {
+        // Save a lightweight snapshot before finalizing so the author can compare/restore later.
+        let _ = lib.create_snapshot(&node.project_id, &node.id, "finalize", "定稿时自动留档");
         // Summarize in the background with the author's model; finalizing
         // returns at once and the outline picks up the summary when done.
-        let config = crate::author::creds(&app, None, None);
+        let config = crate::creds::creds(&app, None, None);
         let (project, id) = (node.project_id.clone(), node.id.clone());
         let app_emit = app.clone();
         tauri::async_runtime::spawn(async move {
@@ -233,6 +235,24 @@ pub fn outline_clear_trash(
 pub fn outline_move_node(app: AppHandle, data: OutlineNodeInput) -> Result<OutlineNode, String> {
     host::library(&app)?
         .update_outline_node(data)
+        .map_err(map_err)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn outline_reorder(
+    app: AppHandle,
+    project_id: String,
+    node_id: String,
+    target_parent_id: Option<String>,
+    target_index: usize,
+) -> Result<OutlineLoadResult, String> {
+    host::library(&app)?
+        .reorder_outline(
+            &project_id,
+            &node_id,
+            target_parent_id.as_deref(),
+            target_index,
+        )
         .map_err(map_err)
 }
 
@@ -458,8 +478,8 @@ pub fn chat_prune_tools(
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn chat_stream(app: AppHandle, data: ChatSend) -> Result<serde_json::Value, String> {
-    let creds = crate::author::creds(&app, data.provider.clone(), data.model_id.clone())?;
-    crate::author::remember_model(&app, &creds.provider, &creds.model);
+    let creds = crate::creds::creds(&app, data.provider.clone(), data.model_id.clone())?;
+    crate::creds::remember_model(&app, &creds.provider, &creds.model);
     let library = host::library(&app)?;
     let app_emit = app.clone();
     run_turn(

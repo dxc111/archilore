@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-thread-touch-record"
+description = "Enables the thread_touch_record command without any pre-configured scope."
+commands.allow = ["thread_touch_record"]
+
+[[permission]]
+identifier = "deny-thread-touch-record"
+description = "Denies the thread_touch_record command without any pre-configured scope."
+commands.deny = ["thread_touch_record"]

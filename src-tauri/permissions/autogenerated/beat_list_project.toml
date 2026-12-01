@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-beat-list-project"
+description = "Enables the beat_list_project command without any pre-configured scope."
+commands.allow = ["beat_list_project"]
+
+[[permission]]
+identifier = "deny-beat-list-project"
+description = "Denies the beat_list_project command without any pre-configured scope."
+commands.deny = ["beat_list_project"]

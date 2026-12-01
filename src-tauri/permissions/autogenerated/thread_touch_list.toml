@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-thread-touch-list"
+description = "Enables the thread_touch_list command without any pre-configured scope."
+commands.allow = ["thread_touch_list"]
+
+[[permission]]
+identifier = "deny-thread-touch-list"
+description = "Denies the thread_touch_list command without any pre-configured scope."
+commands.deny = ["thread_touch_list"]

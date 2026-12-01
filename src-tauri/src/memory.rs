@@ -62,6 +62,121 @@ pub fn state_delete(app: AppHandle, id: String) -> Result<Value, String> {
 }
 
 #[tauri::command(rename_all = "camelCase")]
+pub fn state_as_of(
+    app: AppHandle,
+    project_id: String,
+    subject_kind: String,
+    as_of: Option<String>,
+) -> Result<Value, String> {
+    lib(&app)?
+        .state_as_of_json(&project_id, &subject_kind, as_of.as_deref())
+        .map_err(map_err)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn memory_list_summaries(app: AppHandle, project_id: String) -> Result<Vec<Value>, String> {
+    lib(&app)?.rolling_summaries(&project_id).map_err(map_err)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn memory_save_author_summary(
+    app: AppHandle,
+    project_id: String,
+    node_id: String,
+    summary: String,
+) -> Result<Value, String> {
+    lib(&app)?
+        .save_author_summary(&project_id, &node_id, &summary)
+        .map_err(map_err)?;
+    Ok(json!({"success": true}))
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn manuscript_search(
+    app: AppHandle,
+    project_id: String,
+    query: String,
+    limit: Option<usize>,
+) -> Result<Value, String> {
+    lib(&app)?
+        .search_manuscript_for_author(&project_id, &query, limit.unwrap_or(200))
+        .map_err(map_err)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn manuscript_replace(
+    app: AppHandle,
+    project_id: String,
+    find: String,
+    replace: String,
+    node_ids: Vec<String>,
+) -> Result<Value, String> {
+    lib(&app)?
+        .replace_in_manuscript(&project_id, &find, &replace, &node_ids)
+        .map_err(map_err)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn snapshot_list(
+    app: AppHandle,
+    project_id: String,
+    node_id: String,
+) -> Result<Vec<Value>, String> {
+    lib(&app)?
+        .list_snapshots(&project_id, &node_id)
+        .map_err(map_err)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn snapshot_create(
+    app: AppHandle,
+    project_id: String,
+    node_id: String,
+    reason: Option<String>,
+    label: Option<String>,
+) -> Result<Value, String> {
+    lib(&app)?
+        .create_snapshot(
+            &project_id,
+            &node_id,
+            reason.as_deref().unwrap_or("manual"),
+            label.as_deref().unwrap_or(""),
+        )
+        .map_err(map_err)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn snapshot_get(
+    app: AppHandle,
+    project_id: String,
+    snapshot_id: String,
+) -> Result<Value, String> {
+    lib(&app)?
+        .get_snapshot(&project_id, &snapshot_id)
+        .map_err(map_err)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn snapshot_restore(
+    app: AppHandle,
+    project_id: String,
+    node_id: String,
+    snapshot_id: String,
+) -> Result<Value, String> {
+    lib(&app)?
+        .restore_snapshot(&project_id, &node_id, &snapshot_id)
+        .map_err(map_err)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn snapshot_delete(app: AppHandle, id: String) -> Result<Value, String> {
+    lib(&app)?
+        .delete_snapshot(&id)
+        .map(|r| json!(r))
+        .map_err(map_err)
+}
+
+#[tauri::command(rename_all = "camelCase")]
 pub fn proposal_list(
     app: AppHandle,
     project_id: String,
@@ -106,7 +221,7 @@ pub fn memory_backfill_estimate(app: AppHandle, project_id: String) -> Result<Va
 #[tauri::command(rename_all = "camelCase")]
 pub fn memory_backfill_start(app: AppHandle, project_id: String) -> Result<Value, String> {
     let library = lib(&app)?;
-    let config = crate::author::creds(&app, None, None);
+    let config = crate::creds::creds(&app, None, None);
     if let Err(reason) = &config {
         return Err(reason.clone());
     }

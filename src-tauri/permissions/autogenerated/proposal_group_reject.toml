@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-proposal-group-reject"
+description = "Enables the proposal_group_reject command without any pre-configured scope."
+commands.allow = ["proposal_group_reject"]
+
+[[permission]]
+identifier = "deny-proposal-group-reject"
+description = "Denies the proposal_group_reject command without any pre-configured scope."
+commands.deny = ["proposal_group_reject"]

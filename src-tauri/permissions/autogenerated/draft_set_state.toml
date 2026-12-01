@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-draft-set-state"
+description = "Enables the draft_set_state command without any pre-configured scope."
+commands.allow = ["draft_set_state"]
+
+[[permission]]
+identifier = "deny-draft-set-state"
+description = "Denies the draft_set_state command without any pre-configured scope."
+commands.deny = ["draft_set_state"]
