@@ -2,26 +2,37 @@
 //! Opened on first use — never in process setup.
 
 mod chat;
+mod drafts;
 mod entries;
 mod export;
 mod lore;
 mod memory;
+mod plan;
+mod plan_text;
 mod proposals;
+mod reads;
 mod search;
+mod snapshots;
 mod states;
 mod models;
 mod outline;
 mod projects;
 mod story;
+mod touches;
 mod txt;
 mod vault;
 mod series;
 
 pub use chat::*;
+pub use drafts::DraftMark;
 pub use entries::ENTRY_KINDS;
+pub use plan::{content_hash, Beat, BeatInput, PlanChain, BEAT_STATUSES};
+pub use plan_text::{parse_plan_text, ApplyPlanResult, ParsedChapter, ParsedPlan, ParsedVolume};
 pub use proposals::PROPOSAL_KINDS;
+pub use reads::ChapterRead;
 pub use search::paragraphs;
 pub use states::StateMap;
+pub use touches::{ThreadTouch, TOUCH_KINDS};
 pub use export::{export_manuscript, prose_text};
 pub use models::*;
 pub use story::validate_story_draft;

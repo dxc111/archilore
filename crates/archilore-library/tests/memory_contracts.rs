@@ -313,6 +313,146 @@ fn entries_follow_the_series_scope_rule() {
 }
 
 #[test]
+fn author_search_and_safe_replace_preserve_html_and_create_snapshots() {
+    let (_dir, lib, project, ids) = book();
+    lib.save_blocks(
+        &project,
+        &ids[1],
+        from_value(json!([{
+            "id": "b1",
+            "content": "<p><span class=\"mention-capsule\" data-id=\"p1\">林霜</span>提着<strong>青霜剑</strong>走进雨夜。</p><p>林霜没有回头。</p>"
+        }]))
+        .unwrap(),
+    )
+    .unwrap();
+    write(&lib, &project, &ids[2], &["第二天，林霜把剑放在桌上。"]);
+
+    let found = lib
+        .search_manuscript_for_author(&project, "林霜", 50)
+        .unwrap();
+    assert_eq!(found["totalHits"], 3);
+    assert_eq!(found["totalMatches"], 3);
+    assert_eq!(found["hits"][0]["nodeId"], ids[1]);
+    assert_eq!(found["hits"][2]["nodeId"], ids[2]);
+
+    // Replace only in chapter 1; HTML attributes (class, data-id) must not be touched.
+    let replaced = lib
+        .replace_in_manuscript(&project, "林霜", "沈清霜", &[ids[1].clone()])
+        .unwrap();
+    assert_eq!(replaced["totalReplacements"], 2);
+    assert_eq!(replaced["chaptersChanged"], 1);
+    let blocks = lib.load_blocks(&project, &ids[1]).unwrap();
+    let html = blocks[0].content.as_str().unwrap();
+    assert!(html.contains("data-id=\"p1\">沈清霜</span>"));
+    assert!(html.contains("<strong>青霜剑</strong>"));
+    assert!(html.contains("<p>沈清霜没有回头。</p>"));
+
+    // Snapshot was auto-created before replacement and search index reflects the change.
+    let snaps = lib.list_snapshots(&project, &ids[1]).unwrap();
+    assert_eq!(snaps.len(), 1);
+    assert_eq!(snaps[0]["reason"], "replace");
+    assert_eq!(
+        lib.search_manuscript_for_author(&project, "沈清霜", 10)
+            .unwrap()["totalHits"],
+        2
+    );
+    assert_eq!(
+        lib.search_manuscript_for_author(&project, "林霜", 10)
+            .unwrap()["totalHits"],
+        1,
+        "chapter 2 was untouched"
+    );
+}
+
+#[test]
+fn snapshots_deduplicate_prune_and_restore_without_losing_current_draft() {
+    let (_dir, lib, project, ids) = book();
+    write(&lib, &project, &ids[1], &["第一版正文。"]);
+    let first = lib
+        .create_snapshot(&project, &ids[1], "manual", "初稿")
+        .unwrap();
+    assert_eq!(first["deduplicated"], false);
+    // Same content with auto reason deduplicates.
+    let dup = lib
+        .create_snapshot(&project, &ids[1], "finalize", "")
+        .unwrap();
+    assert_eq!(dup["deduplicated"], true);
+    assert_eq!(dup["id"], first["id"]);
+
+    // Edit chapter and restore back to first snapshot.
+    write(&lib, &project, &ids[1], &["第二版大幅修改后的正文。"]);
+    let restored = lib
+        .restore_snapshot(&project, &ids[1], first["id"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(restored["success"], true);
+    assert_eq!(lib.chapter_prose(&project, &ids[1]).unwrap(), "第一版正文。");
+
+    // Safety snapshot of second version was taken automatically before restore.
+    let snaps = lib.list_snapshots(&project, &ids[1]).unwrap();
+    assert_eq!(snaps.len(), 2);
+    assert_eq!(snaps[0]["reason"], "restore");
+    let safety = lib
+        .get_snapshot(&project, snaps[0]["id"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(safety["prose"], "第二版大幅修改后的正文。");
+
+    // Auto snapshots prune beyond 30 while keeping manual ones.
+    for i in 0..33 {
+        write(&lib, &project, &ids[1], &[&format!("自动版本 {i}。")]);
+        lib.create_snapshot(&project, &ids[1], "rewrite", "")
+            .unwrap();
+    }
+    let after = lib.list_snapshots(&project, &ids[1]).unwrap();
+    let auto_count = after.iter().filter(|s| s["reason"] != "manual").count();
+    let manual_count = after.iter().filter(|s| s["reason"] == "manual").count();
+    assert_eq!(auto_count, 30);
+    assert_eq!(manual_count, 1);
+}
+
+#[test]
+fn outline_reorder_moves_siblings_and_across_volumes_atomically() {
+    let (_dir, lib, project, ids) = book();
+    let vol2 = lib
+        .create_outline_node(
+            from_value(json!({"projectId":project,"level":"volume","title":"第二卷"})).unwrap(),
+        )
+        .unwrap()
+        .id;
+    // Move chapter 3 to index 0 inside volume 1 -> [第3章, 第1章, 第2章]
+    let tree = lib
+        .reorder_outline(&project, &ids[3], Some(&ids[0]), 0)
+        .unwrap();
+    let vol1_titles: Vec<&str> = tree.roots[0]
+        .children
+        .iter()
+        .map(|n| n.title.as_str())
+        .collect();
+    assert_eq!(vol1_titles, vec!["第3章", "第1章", "第2章"]);
+
+    // Move chapter 2 into volume 2
+    let tree2 = lib
+        .reorder_outline(&project, &ids[2], Some(&vol2), 0)
+        .unwrap();
+    assert_eq!(tree2.roots[0].children.len(), 2);
+    assert_eq!(tree2.roots[1].children.len(), 1);
+    assert_eq!(tree2.roots[1].children[0].id, ids[2]);
+
+    // Volume cannot be nested inside another volume
+    assert!(lib.reorder_outline(&project, &vol2, Some(&ids[0]), 0).is_err());
+
+    // state_as_of_json returns structured map
+    let person = lib
+        .create_character(json!({"projectId":project,"name":"林霜"}))
+        .unwrap();
+    let pid = person["id"].as_str().unwrap();
+    lib.add_state(&project, &json!({"subjectKind":"character","subjectId":pid,"nodeId":ids[3],"aspect":"所在","value":"旧港"})).unwrap();
+    let map = lib
+        .state_as_of_json(&project, "character", Some(&ids[1]))
+        .unwrap();
+    assert_eq!(map[pid]["所在"], "旧港");
+}
+
+#[test]
 #[ignore = "performance smoke: run with --ignored"]
 fn a_million_character_book_indexes_and_searches_quickly() {
     let (_dir, lib, project, _) = book();

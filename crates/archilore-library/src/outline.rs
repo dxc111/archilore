@@ -15,7 +15,7 @@ impl Library {
         self.with_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT id, project_id, parent_id, title, level, sort_order, status, synopsis,
-                        word_count, ai_summary, summary_updated_at, location, timeline, tags, notes,
+                        synopsis_origin, ending, handoff_note, word_count, location, timeline, tags, notes,
                         deleted_at, created_at, updated_at,
                         pov_character_id, goal, conflict, outcome, target_words
                  FROM outline_nodes
@@ -295,6 +295,102 @@ impl Library {
         delete_node_blocks(self.data_root(), project_id, node_id)?;
         Ok(())
     }
+
+    /// Move a node to a target parent (or root) at `target_index` in one atomic
+    /// transaction, re-indexing sibling `sort_order` cleanly.
+    pub fn reorder_outline(
+        &self,
+        project_id: &str,
+        node_id: &str,
+        target_parent_id: Option<&str>,
+        target_index: usize,
+    ) -> Result<OutlineLoadResult> {
+        self.transaction(|conn| {
+            let current = get_outline_node(conn, node_id)?;
+            if current.project_id != project_id || current.deleted_at.is_some() {
+                return Err(LibraryError::Message("章节不属于当前作品或已删除".into()));
+            }
+            if current.level == "volume" && target_parent_id.is_some() {
+                return Err(LibraryError::Message("分卷不能放进其他目录".into()));
+            }
+            validate_parent(conn, project_id, node_id, target_parent_id)?;
+            let old_parent = current.parent_id.clone();
+
+            let mut target_siblings: Vec<String> = match target_parent_id {
+                Some(pid) => {
+                    let mut stmt = conn.prepare(
+                        "SELECT id FROM outline_nodes
+                         WHERE project_id = ?1 AND parent_id = ?2 AND deleted_at IS NULL AND id != ?3
+                         ORDER BY sort_order ASC, created_at ASC",
+                    )?;
+                    let rows = stmt
+                        .query_map(params![project_id, pid, node_id], |r| r.get(0))?
+                        .collect::<std::result::Result<Vec<_>, _>>()?;
+                    rows
+                }
+                None => {
+                    let mut stmt = conn.prepare(
+                        "SELECT id FROM outline_nodes
+                         WHERE project_id = ?1 AND parent_id IS NULL AND deleted_at IS NULL AND id != ?2
+                         ORDER BY sort_order ASC, created_at ASC",
+                    )?;
+                    let rows = stmt
+                        .query_map(params![project_id, node_id], |r| r.get(0))?
+                        .collect::<std::result::Result<Vec<_>, _>>()?;
+                    rows
+                }
+            };
+
+            let insert_at = target_index.min(target_siblings.len());
+            target_siblings.insert(insert_at, node_id.to_string());
+            let now = iso_now();
+            conn.execute(
+                "UPDATE outline_nodes SET parent_id = ?1, updated_at = ?2 WHERE id = ?3",
+                params![target_parent_id, now, node_id],
+            )?;
+            for (idx, sib_id) in target_siblings.iter().enumerate() {
+                conn.execute(
+                    "UPDATE outline_nodes SET sort_order = ?1, updated_at = ?2 WHERE id = ?3",
+                    params![idx as i64, now, sib_id],
+                )?;
+            }
+
+            if old_parent.as_deref() != target_parent_id {
+                let old_siblings: Vec<String> = match old_parent.as_deref() {
+                    Some(pid) => {
+                        let mut stmt = conn.prepare(
+                            "SELECT id FROM outline_nodes
+                             WHERE project_id = ?1 AND parent_id = ?2 AND deleted_at IS NULL
+                             ORDER BY sort_order ASC, created_at ASC",
+                        )?;
+                        let rows = stmt
+                            .query_map(params![project_id, pid], |r| r.get(0))?
+                            .collect::<std::result::Result<Vec<_>, _>>()?;
+                        rows
+                    }
+                    None => {
+                        let mut stmt = conn.prepare(
+                            "SELECT id FROM outline_nodes
+                             WHERE project_id = ?1 AND parent_id IS NULL AND deleted_at IS NULL
+                             ORDER BY sort_order ASC, created_at ASC",
+                        )?;
+                        let rows = stmt
+                            .query_map([project_id], |r| r.get(0))?
+                            .collect::<std::result::Result<Vec<_>, _>>()?;
+                        rows
+                    }
+                };
+                for (idx, sib_id) in old_siblings.iter().enumerate() {
+                    conn.execute(
+                        "UPDATE outline_nodes SET sort_order = ?1 WHERE id = ?2",
+                        params![idx as i64, sib_id],
+                    )?;
+                }
+            }
+            Ok(())
+        })?;
+        self.load_outline(project_id)
+    }
 }
 
 fn build_tree(flat: Vec<OutlineNode>) -> Vec<OutlineNode> {
@@ -400,7 +496,7 @@ fn trash_subtree(conn: &rusqlite::Connection, node_id: &str, now: &str) -> Resul
 }
 
 fn map_outline_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<OutlineNode> {
-    let tags_raw: String = row.get(13)?;
+    let tags_raw: String = row.get(14)?;
     let tags: Vec<Value> = serde_json::from_str(&tags_raw).unwrap_or_default();
     Ok(OutlineNode {
         id: row.get(0)?,
@@ -411,24 +507,25 @@ fn map_outline_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<OutlineNode> {
         order: row.get(5)?,
         status: row.get(6)?,
         synopsis: row.get(7)?,
+        synopsis_origin: row.get(8)?,
+        ending: row.get(9)?,
+        handoff_note: row.get(10)?,
         content_block_ids: Vec::new(),
-        word_count: row.get(8)?,
-        ai_summary: row.get(9)?,
-        summary_updated_at: row.get(10)?,
+        word_count: row.get(11)?,
         character_ids: Vec::new(),
-        location: row.get::<_, Option<String>>(11)?.unwrap_or_default(),
-        timeline: row.get::<_, Option<String>>(12)?.unwrap_or_default(),
+        location: row.get::<_, Option<String>>(12)?.unwrap_or_default(),
+        timeline: row.get::<_, Option<String>>(13)?.unwrap_or_default(),
         foreshadowing: Vec::new(),
         tags,
-        notes: row.get(14)?,
-        deleted_at: row.get(15)?,
-        created_at: row.get(16)?,
-        updated_at: row.get(17)?,
-        pov_character_id: row.get(18)?,
-        goal: row.get(19)?,
-        conflict: row.get(20)?,
-        outcome: row.get(21)?,
-        target_words: row.get(22)?,
+        notes: row.get(15)?,
+        deleted_at: row.get(16)?,
+        created_at: row.get(17)?,
+        updated_at: row.get(18)?,
+        pov_character_id: row.get(19)?,
+        goal: row.get(20)?,
+        conflict: row.get(21)?,
+        outcome: row.get(22)?,
+        target_words: row.get(23)?,
         child_ids: Vec::new(),
         children: Vec::new(),
     })
@@ -438,7 +535,7 @@ fn get_outline_node(conn: &rusqlite::Connection, id: &str) -> Result<OutlineNode
     let mut node = conn
         .query_row(
             "SELECT id, project_id, parent_id, title, level, sort_order, status, synopsis,
-                word_count, ai_summary, summary_updated_at, location, timeline, tags, notes,
+                synopsis_origin, ending, handoff_note, word_count, location, timeline, tags, notes,
                 deleted_at, created_at, updated_at,
                 pov_character_id, goal, conflict, outcome, target_words
          FROM outline_nodes WHERE id = ?1",
@@ -499,7 +596,8 @@ fn update_node_fields(
 ) -> Result<()> {
     for (column, value) in [
         ("title", &data.title),
-        ("synopsis", &data.synopsis),
+        ("ending", &data.ending),
+        ("handoff_note", &data.handoff_note),
         ("status", &data.status),
         ("location", &data.location),
         ("level", &data.level),
@@ -515,6 +613,19 @@ fn update_node_fields(
                 params![value, iso_now(), id],
             )?;
         }
+    }
+    if let Some(synopsis) = &data.synopsis {
+        let origin = crate::plan::normalize_origin(data.synopsis_origin.as_deref());
+        conn.execute(
+            "UPDATE outline_nodes SET synopsis = ?1, synopsis_origin = ?2, updated_at = ?3 WHERE id = ?4",
+            params![synopsis, origin, iso_now(), id],
+        )?;
+    } else if let Some(origin) = &data.synopsis_origin {
+        let origin = crate::plan::normalize_origin(Some(origin));
+        conn.execute(
+            "UPDATE outline_nodes SET synopsis_origin = ?1, updated_at = ?2 WHERE id = ?3",
+            params![origin, iso_now(), id],
+        )?;
     }
     if let Some(parent) = &data.parent_id {
         conn.execute(
@@ -565,12 +676,6 @@ fn update_node_fields(
         conn.execute(
             "UPDATE outline_nodes SET tags = ?1 WHERE id = ?2",
             params![serde_json::to_string(tags)?, id],
-        )?;
-    }
-    if let Some(summary) = &data.ai_summary {
-        conn.execute(
-            "UPDATE outline_nodes SET ai_summary = ?1, summary_updated_at = ?2 WHERE id = ?3",
-            params![summary, iso_now(), id],
         )?;
     }
     if let Some(ids) = &data.character_ids {

@@ -146,6 +146,20 @@ impl Library {
         Ok(out)
     }
 
+    /// JSON view of `state_as_of` for UI lookup: `{ [subjectId]: { [aspect]: value } }`.
+    pub fn state_as_of_json(
+        &self,
+        project_id: &str,
+        subject_kind: &str,
+        as_of: Option<&str>,
+    ) -> Result<Value> {
+        if !KINDS.contains(&subject_kind) {
+            return Err(LibraryError::Message("未知的状态对象类型".into()));
+        }
+        let map = self.state_as_of(project_id, subject_kind, as_of)?;
+        Ok(json!(map))
+    }
+
     /// Reading position of every live node.
     pub(crate) fn positions(&self, project_id: &str) -> Result<HashMap<String, usize>> {
         Ok(self

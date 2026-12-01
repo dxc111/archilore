@@ -15,6 +15,9 @@ CREATE TABLE projects (
   series_id TEXT REFERENCES series(id) ON DELETE SET NULL,
   name TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
+  -- 全书总纲：故事前提、主线与大结局；origin 区分作者亲笔与 AI 起草
+  premise TEXT NOT NULL DEFAULT '',
+  premise_origin TEXT NOT NULL DEFAULT 'author' CHECK (premise_origin IN ('author', 'ai')),
   template TEXT NOT NULL DEFAULT 'novel',
   settings TEXT NOT NULL DEFAULT '{}',
   deleted_at TEXT,
@@ -31,9 +34,11 @@ CREATE TABLE outline_nodes (
   sort_order INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'idea',
   synopsis TEXT NOT NULL DEFAULT '',
+  synopsis_origin TEXT NOT NULL DEFAULT 'author' CHECK (synopsis_origin IN ('author', 'ai')),
+  -- 章尾悬念与收工留言（本章结束时给下次开工自己的短提醒）
+  ending TEXT NOT NULL DEFAULT '',
+  handoff_note TEXT NOT NULL DEFAULT '',
   word_count INTEGER NOT NULL DEFAULT 0,
-  ai_summary TEXT,
-  summary_updated_at TEXT,
   location TEXT,
   timeline TEXT,
   tags TEXT NOT NULL DEFAULT '[]',
@@ -262,20 +267,26 @@ CREATE TABLE lore_states (
 CREATE INDEX idx_lore_states_subject ON lore_states(subject_kind, subject_id);
 CREATE INDEX idx_lore_states_project ON lore_states(project_id);
 
--- 待作者确认的提议：人物、地点、条目、状态、关系、线索、大纲改动与删除
+-- 待作者确认的提议：人物、地点、条目、状态、关系、线索、大纲改动、节拍与总纲
 CREATE TABLE proposals (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   kind TEXT NOT NULL,
   payload TEXT NOT NULL,
-  source_kind TEXT NOT NULL DEFAULT 'session' CHECK (source_kind IN ('session', 'distill', 'import')),
+  source_kind TEXT NOT NULL DEFAULT 'session'
+    CHECK (source_kind IN ('session', 'distill', 'import', 'expand', 'reconcile')),
   source_id TEXT,
   node_id TEXT,
+  -- 一次向下展开或对照可能同时产生多条提议，共享同一个 group_id
+  group_id TEXT,
+  -- 提议生成时目标内容的哈希，用于展示“写时依据已变”的过期提示
+  base_hash TEXT,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected')),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX idx_proposals_project ON proposals(project_id, status);
+CREATE INDEX idx_proposals_group ON proposals(group_id);
 
 -- 正文段落索引：全文检索（trigram，至少三个字）与提及表（两字人名也能找到）
 CREATE TABLE prose_paragraphs (
@@ -309,3 +320,70 @@ CREATE TABLE entity_mentions (
   PRIMARY KEY (kind, entity_id, node_id, ord)
 );
 CREATE INDEX idx_entity_mentions_node ON entity_mentions(node_id);
+
+-- 章节历史快照：定稿、整章润色、全书替换前自动留档，也支持作者手动存版与对照恢复
+CREATE TABLE chapter_snapshots (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  node_id TEXT NOT NULL REFERENCES outline_nodes(id) ON DELETE CASCADE,
+  label TEXT NOT NULL DEFAULT '',
+  reason TEXT NOT NULL DEFAULT 'manual' CHECK (reason IN ('manual', 'finalize', 'rewrite', 'replace', 'restore')),
+  word_count INTEGER NOT NULL DEFAULT 0,
+  prose_hash TEXT NOT NULL DEFAULT '',
+  blocks_json TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_snapshots_node ON chapter_snapshots(node_id, created_at DESC);
+
+-- 章内节拍：每一拍是一句要写的事，可按拍起草与标状态
+CREATE TABLE beats (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  node_id TEXT NOT NULL REFERENCES outline_nodes(id) ON DELETE CASCADE,
+  ord INTEGER NOT NULL DEFAULT 0,
+  text TEXT NOT NULL,
+  origin TEXT NOT NULL DEFAULT 'author' CHECK (origin IN ('author', 'ai')),
+  status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo', 'drafted', 'done', 'dropped')),
+  target_words INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_beats_node ON beats(node_id, ord);
+
+-- AI 刚放进正文的草稿段落：未由作者改过或确认前，能标出来也能一键删回
+CREATE TABLE drafts (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  node_id TEXT NOT NULL REFERENCES outline_nodes(id) ON DELETE CASCADE,
+  beat_id TEXT REFERENCES beats(id) ON DELETE SET NULL,
+  block_id TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'draft' CHECK (state IN ('draft', 'edited', 'confirmed')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_drafts_node ON drafts(node_id, state);
+
+-- 线索在各章被碰到的记录：埋设、推进、暗示、回收或放弃
+CREATE TABLE thread_touches (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  node_id TEXT NOT NULL REFERENCES outline_nodes(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('plant', 'advance', 'hint', 'resolve', 'drop')),
+  note TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'author' CHECK (source IN ('author', 'proposal')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_thread_touches_thread ON thread_touches(thread_id, created_at);
+CREATE INDEX idx_thread_touches_node ON thread_touches(node_id);
+
+-- 试读报告：站在普通读者角度读完当前章后的顺畅度、悬念与出戏点记录
+CREATE TABLE chapter_reads (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  node_id TEXT NOT NULL REFERENCES outline_nodes(id) ON DELETE CASCADE,
+  prose_hash TEXT NOT NULL,
+  report TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_chapter_reads_node ON chapter_reads(node_id, created_at DESC);

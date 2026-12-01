@@ -24,7 +24,6 @@ impl Library {
         self.transaction(|conn| {
             let now = iso_now();
             conn.execute("INSERT INTO rolling_summaries (node_id, project_id, node_title, level, summary, brief, source, stale, generated_at, source_hash) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'author', 0, ?7, '') ON CONFLICT(node_id) DO UPDATE SET summary = excluded.summary, brief = excluded.brief, source = 'author', stale = 0, node_title = excluded.node_title, generated_at = excluded.generated_at", params![node.id, node.project_id, node.title, node.level, summary, brief_of(summary), now])?;
-            conn.execute("UPDATE outline_nodes SET ai_summary = ?1, summary_updated_at = ?2 WHERE id = ?3", params![summary, now, node.id])?;
             mark_parent_stale(conn, &node)?;
             Ok(())
         })
@@ -116,10 +115,11 @@ fn write_chapter_digest(
         conn.execute("UPDATE rolling_summaries SET stale = 1 WHERE node_id = ?1", [&node.id])?;
         return mark_parent_stale(conn, node);
     }
-    conn.execute("INSERT INTO rolling_summaries (node_id, project_id, node_title, level, summary, brief, source, stale, child_hash, key_events, character_state_changes, relationship_changes, generated_at, source_hash) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'chapter_text', 0, ?7, ?8, ?9, ?10, ?11, ?12) ON CONFLICT(node_id) DO UPDATE SET summary = excluded.summary, brief = excluded.brief, stale = 0, child_hash = excluded.child_hash, node_title = excluded.node_title, level = excluded.level, key_events = excluded.key_events, character_state_changes = excluded.character_state_changes, relationship_changes = excluded.relationship_changes, generated_at = excluded.generated_at, source_hash = excluded.source_hash", params![node.id, node.project_id, node.title, node.level, summary, brief, child_hash, digest["keyEvents"].to_string(), digest["characterStateChanges"].to_string(), digest["relationshipChanges"].to_string(), now, source_hash])?;
-    conn.execute(
-        "UPDATE outline_nodes SET ai_summary = ?1, summary_updated_at = ?2 WHERE id = ?3",
-        params![summary, now, node.id],
-    )?;
+    let source = match digest["source"].as_str() {
+        Some("offline_fallback") => "offline_fallback",
+        _ => "chapter_text",
+    };
+    let stale: i64 = if source == "offline_fallback" { 1 } else { 0 };
+    conn.execute("INSERT INTO rolling_summaries (node_id, project_id, node_title, level, summary, brief, source, stale, child_hash, key_events, character_state_changes, relationship_changes, generated_at, source_hash) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14) ON CONFLICT(node_id) DO UPDATE SET summary = excluded.summary, brief = excluded.brief, source = excluded.source, stale = excluded.stale, child_hash = excluded.child_hash, node_title = excluded.node_title, level = excluded.level, key_events = excluded.key_events, character_state_changes = excluded.character_state_changes, relationship_changes = excluded.relationship_changes, generated_at = excluded.generated_at, source_hash = excluded.source_hash", params![node.id, node.project_id, node.title, node.level, summary, brief, source, stale, child_hash, digest["keyEvents"].to_string(), digest["characterStateChanges"].to_string(), digest["relationshipChanges"].to_string(), now, source_hash])?;
     mark_parent_stale(conn, node)
 }

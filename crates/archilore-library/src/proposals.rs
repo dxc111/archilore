@@ -14,7 +14,11 @@ pub const PROPOSAL_KINDS: &[&str] = &[
     "state",
     "relationship",
     "thread",
+    "thread_touch",
     "summary",
+    "premise",
+    "beats",
+    "beat_status",
     "outline_change",
     "outline_delete",
 ];
@@ -28,13 +32,15 @@ fn map_proposal(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
         "sourceKind": r.get::<_, String>(4)?,
         "sourceId": r.get::<_, Option<String>>(5)?,
         "nodeId": r.get::<_, Option<String>>(6)?,
-        "status": r.get::<_, String>(7)?,
-        "createdAt": r.get::<_, String>(8)?,
-        "updatedAt": r.get::<_, String>(9)?,
+        "groupId": r.get::<_, Option<String>>(7)?,
+        "baseHash": r.get::<_, Option<String>>(8)?,
+        "status": r.get::<_, String>(9)?,
+        "createdAt": r.get::<_, String>(10)?,
+        "updatedAt": r.get::<_, String>(11)?,
     }))
 }
 
-const PROPOSAL_SQL: &str = "SELECT id, project_id, kind, payload, source_kind, source_id, node_id, status, created_at, updated_at FROM proposals";
+const PROPOSAL_SQL: &str = "SELECT id, project_id, kind, payload, source_kind, source_id, node_id, group_id, base_hash, status, created_at, updated_at FROM proposals";
 
 impl Library {
     pub fn create_proposal(
@@ -46,24 +52,111 @@ impl Library {
         source_id: Option<&str>,
         node_id: Option<&str>,
     ) -> Result<Value> {
+        self.create_grouped_proposal(
+            project_id,
+            kind,
+            payload,
+            source_kind,
+            source_id,
+            node_id,
+            None,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_grouped_proposal(
+        &self,
+        project_id: &str,
+        kind: &str,
+        payload: &Value,
+        source_kind: &str,
+        source_id: Option<&str>,
+        node_id: Option<&str>,
+        group_id: Option<&str>,
+        base_hash: Option<&str>,
+    ) -> Result<Value> {
         if !PROPOSAL_KINDS.contains(&kind) {
             return Err(LibraryError::Message("提议类别无效".into()));
         }
         let source_kind = match source_kind {
-            "distill" | "import" => source_kind,
+            "distill" | "import" | "expand" | "reconcile" => source_kind,
             _ => "session",
         };
         let id = Uuid::new_v4().to_string();
         self.with_conn(|conn| {
             let now = iso_now();
             conn.execute(
-                "INSERT INTO proposals (id, project_id, kind, payload, source_kind, source_id, node_id, status, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'pending', ?8, ?8)",
-                params![id, project_id, kind, payload.to_string(), source_kind, source_id, node_id, now],
+                "INSERT INTO proposals (id, project_id, kind, payload, source_kind, source_id, node_id, group_id, base_hash, status, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'pending', ?10, ?10)",
+                params![
+                    id,
+                    project_id,
+                    kind,
+                    payload.to_string(),
+                    source_kind,
+                    source_id,
+                    node_id,
+                    group_id,
+                    base_hash,
+                    now
+                ],
             )?;
             conn.query_row(&format!("{PROPOSAL_SQL} WHERE id = ?1"), [&id], map_proposal)
                 .map_err(Into::into)
         })
+    }
+
+    pub fn list_proposals_by_group(&self, project_id: &str, group_id: &str) -> Result<Vec<Value>> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(&format!(
+                "{PROPOSAL_SQL} WHERE project_id = ?1 AND group_id = ?2 ORDER BY created_at, id"
+            ))?;
+            let rows = stmt
+                .query_map(params![project_id, group_id], map_proposal)?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+    }
+
+    /// Check whether a proposal's `base_hash` no longer matches the current target content.
+    pub fn proposal_is_stale(&self, proposal: &Value) -> Result<bool> {
+        let Some(base) = proposal["baseHash"].as_str().filter(|s| !s.is_empty()) else {
+            return Ok(false);
+        };
+        let project_id = proposal["projectId"].as_str().unwrap_or("");
+        let kind = proposal["kind"].as_str().unwrap_or("");
+        let current = match kind {
+            "premise" => self
+                .with_conn(|conn| crate::projects::get_project(conn, project_id))
+                .map(|p| crate::plan::content_hash(&p.premise))
+                .ok(),
+            "outline_change" => {
+                let node_id = proposal["payload"]["nodeId"]
+                    .as_str()
+                    .or_else(|| proposal["nodeId"].as_str());
+                node_id
+                    .and_then(|nid| self.require_node(project_id, nid).ok())
+                    .map(|n| crate::plan::content_hash(&format!("{}\n{}\n{}", n.title, n.synopsis, n.ending)))
+            }
+            "beats" => {
+                let node_id = proposal["payload"]["nodeId"]
+                    .as_str()
+                    .or_else(|| proposal["nodeId"].as_str());
+                node_id
+                    .and_then(|nid| self.list_beats(project_id, nid).ok())
+                    .map(|beats| {
+                        let joined = beats
+                            .iter()
+                            .map(|b| b.text.as_str())
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        crate::plan::content_hash(&joined)
+                    })
+            }
+            _ => None,
+        };
+        Ok(current.map(|h| h != base).unwrap_or(false))
     }
 
     pub fn list_proposals(&self, project_id: &str, status: Option<&str>) -> Result<Vec<Value>> {
@@ -127,6 +220,65 @@ impl Library {
                     self.create_hook(data)?
                 }
             },
+            "thread_touch" => {
+                let thread_id = payload["threadId"].as_str().unwrap_or("");
+                let node_id = payload["nodeId"]
+                    .as_str()
+                    .or_else(|| row["nodeId"].as_str())
+                    .unwrap_or("");
+                let touch_kind = payload["kind"].as_str().unwrap_or("advance");
+                let note = payload["note"].as_str().unwrap_or("");
+                serde_json::to_value(self.record_thread_touch(
+                    &project,
+                    thread_id,
+                    node_id,
+                    touch_kind,
+                    note,
+                    "proposal",
+                )?)?
+            }
+            "premise" => {
+                let premise = payload["premise"].as_str().unwrap_or("");
+                let origin = if edited.is_some() { "author" } else { "ai" };
+                serde_json::to_value(self.set_premise(&project, premise, origin)?)?
+            }
+            "beats" => {
+                let node_id = payload["nodeId"]
+                    .as_str()
+                    .or_else(|| row["nodeId"].as_str())
+                    .unwrap_or("");
+                let replace = payload["replace"].as_bool().unwrap_or(false);
+                let origin = if edited.is_some() { "author" } else { "ai" };
+                let items: Vec<(String, i64)> = payload["beats"]
+                    .as_array()
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|item| {
+                                if let Some(s) = item.as_str() {
+                                    Some((s.to_string(), 0))
+                                } else {
+                                    item["text"].as_str().map(|t| {
+                                        (t.to_string(), item["targetWords"].as_i64().unwrap_or(0))
+                                    })
+                                }
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                serde_json::to_value(self.apply_beats(&project, node_id, &items, origin, replace)?)?
+            }
+            "beat_status" => {
+                let beat_id = payload["beatId"].as_str().unwrap_or("");
+                let status = payload["status"].as_str().unwrap_or("done");
+                serde_json::to_value(self.update_beat(
+                    &project,
+                    beat_id,
+                    crate::BeatInput {
+                        status: Some(status.to_string()),
+                        ..Default::default()
+                    },
+                )?)?
+            }
             "summary" => {
                 let node = payload["nodeId"].as_str().unwrap_or("");
                 self.save_author_summary(
@@ -139,11 +291,55 @@ impl Library {
             "outline_delete" => {
                 self.accept_outline_deletion(&project, payload["nodeId"].as_str().unwrap_or(""))?
             }
-            "outline_change" => self.apply_outline_change(&project, &payload)?,
+            "outline_change" => {
+                let mut data = payload.clone();
+                if edited.is_none() {
+                    if let Some(node) = data.get_mut("node").and_then(|v| v.as_object_mut()) {
+                        if node.contains_key("synopsis") && !node.contains_key("synopsisOrigin") {
+                            node.insert("synopsisOrigin".into(), json!("ai"));
+                        }
+                    }
+                    if let Some(chapters) = data.get_mut("chapters").and_then(|v| v.as_array_mut()) {
+                        for ch in chapters {
+                            if let Some(obj) = ch.as_object_mut() {
+                                if obj.contains_key("synopsis") && !obj.contains_key("synopsisOrigin") {
+                                    obj.insert("synopsisOrigin".into(), json!("ai"));
+                                }
+                            }
+                        }
+                    }
+                }
+                self.apply_outline_change(&project, &data)?
+            }
             _ => return Err(LibraryError::Message("提议类别无效".into())),
         };
         self.settle(id, "accepted")?;
         Ok(json!({"success": true, "result": result}))
+    }
+
+    pub fn accept_proposal_group(&self, project_id: &str, group_id: &str) -> Result<Value> {
+        let rows = self.list_proposals_by_group(project_id, group_id)?;
+        let mut accepted = Vec::new();
+        for row in rows {
+            if row["status"] == "pending" {
+                let id = row["id"].as_str().unwrap_or("");
+                accepted.push(self.accept_proposal(id, None)?);
+            }
+        }
+        Ok(json!({"success": true, "count": accepted.len(), "results": accepted}))
+    }
+
+    pub fn reject_proposal_group(&self, project_id: &str, group_id: &str) -> Result<Value> {
+        let rows = self.list_proposals_by_group(project_id, group_id)?;
+        let mut count = 0usize;
+        for row in rows {
+            if row["status"] == "pending" {
+                let id = row["id"].as_str().unwrap_or("");
+                self.reject_proposal(id)?;
+                count += 1;
+            }
+        }
+        Ok(json!({"success": true, "count": count}))
     }
 
     /// Drop pending proposals from an earlier run over the same source, e.g.

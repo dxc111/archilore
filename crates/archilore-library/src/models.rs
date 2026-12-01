@@ -32,6 +32,8 @@ pub struct Project {
     pub series_id: Option<String>,
     pub name: String,
     pub description: String,
+    pub premise: String,
+    pub premise_origin: String,
     pub template: String,
     pub settings: Value,
     pub deleted_at: Option<String>,
@@ -47,6 +49,8 @@ pub struct ProjectInput {
     pub series_id: Option<String>,
     pub name: Option<String>,
     pub description: Option<String>,
+    pub premise: Option<String>,
+    pub premise_origin: Option<String>,
     pub template: Option<String>,
     pub settings: Option<Value>,
 }
@@ -87,10 +91,11 @@ pub struct OutlineNode {
     pub order: i64,
     pub status: String,
     pub synopsis: String,
+    pub synopsis_origin: String,
+    pub ending: String,
+    pub handoff_note: String,
     pub content_block_ids: Vec<String>,
     pub word_count: i64,
-    pub ai_summary: Option<String>,
-    pub summary_updated_at: Option<String>,
     pub character_ids: Vec<String>,
     pub location: String,
     pub timeline: String,
@@ -134,6 +139,9 @@ pub struct OutlineNodeInput {
     pub level: Option<String>,
     pub order: Option<i64>,
     pub synopsis: Option<String>,
+    pub synopsis_origin: Option<String>,
+    pub ending: Option<String>,
+    pub handoff_note: Option<String>,
     pub status: Option<String>,
     pub location: Option<String>,
     pub notes: Option<String>,
@@ -151,12 +159,6 @@ pub struct OutlineNodeInput {
         skip_serializing_if = "Option::is_none"
     )]
     pub pov_character_id: Option<Option<String>>,
-    #[serde(
-        default,
-        deserialize_with = "nullable_update",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub ai_summary: Option<Option<String>>,
 }
 
 /// Missing fields leave the stored value alone; a present null clears it.

@@ -46,7 +46,9 @@ struct StoryChapter {
 }
 
 pub fn validate_story_draft(value: &Value) -> Result<()> {
-    let draft: StoryDraft = serde_json::from_value(value.clone())?;
+    let draft: StoryDraft = serde_json::from_value(value.clone()).map_err(|e| {
+        LibraryError::Message(format!("模型返回的开书草案字段不完整（{e}），请重新生成"))
+    })?;
     let invalid = draft.project_name.trim().is_empty()
         || draft.protagonist.name.trim().is_empty()
         || draft.protagonist.summary.trim().is_empty()
